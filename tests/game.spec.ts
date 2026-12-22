@@ -107,13 +107,14 @@ for (const [width, height] of [
     await expect(page.getByLabel("公司名稱")).toHaveValue("晨露");
     await advance();
     await button("建立世界").click();
-    await expect(page.getByText("公司總覽")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "公司總覽" })).toBeVisible();
     await fits();
     await page.reload();
+    await page.getByText("返回首頁").click();
     await button("繼續遊戲").click();
-    await expect(page.getByText("晨露")).toBeVisible();
+    await expect(page.locator(".brand span")).toHaveText("晨露");
     expect(await brand()).toBe("#FFFF00");
-    await button("返回首頁").click();
+    await page.getByText("返回首頁").click();
     await button("開始新遊戲").click();
     await advance();
     await advance();
@@ -126,7 +127,7 @@ for (const [width, height] of [
     expect(await brand()).toBe("#FFFF00");
     await page.reload();
     await button("繼續遊戲").click();
-    await expect(page.getByText("晨露")).toBeVisible();
+    await expect(page.locator(".brand span")).toHaveText("晨露");
   });
 }
 test("同意覆蓋後讀取新公司", async ({ page }) => {
@@ -145,6 +146,6 @@ test("同意覆蓋後讀取新公司", async ({ page }) => {
   }
   await page.reload();
   await page.getByText("繼續遊戲").click();
-  await expect(page.getByText("二代")).toBeVisible();
+  await expect(page.locator(".brand span")).toHaveText("二代");
   await expect(page.locator(".page")).toHaveAttribute("style", /#128578/);
 });

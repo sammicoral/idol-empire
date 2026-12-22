@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Check, Users } from "lucide-react";
-import { levels, scenarios, rules, unit } from "../data/balance";
+import { Check } from "lucide-react";
+import { levels, scenarios, rules } from "../data/balance";
+import { amount } from "../platform/format";
+import { unit } from "../data/balance";
 import { generate } from "../engine/world";
 import type { Setup, World } from "../engine/model";
-import { summary } from "../engine/summary";
+
 import { slot } from "../save";
 import { colors } from "./colors";
 const titles = [
@@ -13,7 +15,7 @@ const titles = [
   "確認公司資訊",
   "生成初始世界",
 ];
-const money = (n: number) => n.toLocaleString("zh-TW") + " 億韓元";
+const money = (n: number) => amount(n * unit);
 type Resources = Record<"cash" | "artists" | "trainees" | "debt", number>;
 function resources({ cash, artists, trainees, debt }: Resources) {
   return [
@@ -252,43 +254,6 @@ export function Wizard({
           </button>
         </div>
       )}
-    </section>
-  );
-}
-export function Overview({
-  world: w,
-  home,
-}: {
-  world: World;
-  home: () => void;
-}) {
-  const { company, stats, ...counts } = summary(w);
-  return (
-    <section className="game">
-      <div className="heading">
-        <strong>公司總覽</strong>
-        <button onClick={home}>返回首頁</button>
-      </div>
-      <p>{w.gameDate.replaceAll("-", ".")}　已儲存於此瀏覽器</p>
-      <Details
-        {...counts}
-        {...w.settings}
-        name={company.name}
-        cash={company.cashKRW! / unit}
-        debt={company.debtKRW! / unit}
-      />
-      <h3>
-        <Users /> 世界統計
-      </h3>
-      <dl>
-        {Object.entries(stats).map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v.toLocaleString("zh-TW")}</dd>
-          </div>
-        ))}
-      </dl>
-      <p>經營模擬、時間推進與多存檔管理尚未開放。清除網站資料會移除存檔。</p>
     </section>
   );
 }
