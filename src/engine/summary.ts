@@ -1,0 +1,92 @@
+import type { World } from "./model";
+export function summary(w: World) {
+  const people = Object.values(w.people),
+    contracts = Object.values(w.contracts);
+  const owned = contracts.filter((c) => c.companyId === w.playerCompanyId);
+  return {
+    company: w.companies[w.playerCompanyId],
+    artists: owned.filter((c) => c.kind === "artist" || c.kind === "solo")
+      .length,
+    trainees: owned.filter((c) => c.kind === "trainee").length,
+    staff: owned.filter((c) => c.kind === "staff").length,
+    stats: {
+      其他公司: Object.keys(w.companies).length - 1,
+      出道團體: Object.keys(w.groups).length,
+      出道藝人: people.filter((p) => p.debutOn).length,
+      其中獨唱藝人: people.filter((p) => p.roles.includes("soloist")).length,
+      練習生: people.filter((p) => p.roles.includes("trainee")).length,
+      核心員工: people.filter((p) => p.roles.includes("staff")).length,
+      歷史歌曲: Object.keys(w.songs).length,
+    },
+  };
+}
+import { scenarios, unit } from "../data/balance";
+export function validate(w: World) {
+  if (
+    w.schemaVersion !== 1 ||
+    !w.companies[w.playerCompanyId]?.brandColor ||
+    !Object.keys(w.people).length
+  )
+    throw Error();
+  const { company, artists, trainees, staff } = summary(w);
+  const mode = scenarios[w.settings.mode];
+  if (
+    company.cashKRW !== mode.cash * unit ||
+    company.debtKRW !== mode.debt * unit ||
+    artists !== mode.artists ||
+    trainees !== mode.trainees ||
+    staff !== mode.staff
+  )
+    throw Error();
+  const people = new Set<string>();
+  for (const c of Object.values(w.contracts)) {
+    const p = w.people[c.personId];
+    if (
+      people.has(c.personId) ||
+      c.startOn < w.companies[c.companyId].foundedOn ||
+      c.startOn > w.gameDate
+    )
+      throw Error();
+    people.add(c.personId);
+    if (p.debutOn) {
+      const age =
+        Number(p.debutOn.slice(0, 4)) -
+        Number(p.birthDate.slice(0, 4)) -
+        Number(p.debutOn.slice(5) < p.birthDate.slice(5));
+      if (
+        age < 15 ||
+        age >= 20 ||
+        !p.trainingStartOn ||
+        p.trainingStartOn >= p.debutOn ||
+        p.debutOn > w.gameDate
+      )
+        throw Error();
+    }
+    if (
+      !w.people[c.personId] ||
+      !w.companies[c.companyId] ||
+      (c.groupId && w.groups[c.groupId]?.companyId !== c.companyId)
+    )
+      throw Error();
+  }
+  if (people.size !== Object.keys(w.people).length) throw Error();
+  const acts: Record<string, { debutOn: string | null }> = {
+    ...w.groups,
+    ...w.people,
+  };
+  for (const g of Object.values(w.groups)) {
+    if (!w.companies[g.companyId]) throw Error();
+    for (const id of g.membershipIds) {
+      const m = w.memberships[id];
+      if (m.groupId !== g.id || w.people[m.personId]?.debutOn !== g.debutOn)
+        throw Error();
+    }
+  }
+  for (const s of Object.values(w.songs))
+    if (
+      !acts[s.performerId]?.debutOn ||
+      acts[s.performerId].debutOn! > s.releasedOn ||
+      s.releasedOn >= w.gameDate
+    )
+      throw Error();
+}
