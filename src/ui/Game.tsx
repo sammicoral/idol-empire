@@ -14,6 +14,19 @@ const titles = [
   "生成初始世界",
 ];
 const money = (n: number) => n.toLocaleString("zh-TW") + " 億韓元";
+type Resources = Record<"cash" | "artists" | "trainees" | "debt", number>;
+function resources({ cash, artists, trainees, debt }: Resources) {
+  return [
+    { label: "初始資金", value: money(cash) },
+    { label: "已出道藝人", value: artists + " 人" },
+    { label: "練習生", value: trainees + " 人" },
+    {
+      label: "初始債務",
+      value: debt ? money(debt) : "無債務",
+      className: debt ? "debt" : undefined,
+    },
+  ];
+}
 function Details({
   name,
   mode,
@@ -40,18 +53,18 @@ function Details({
         {scenarios[mode].name}　／　{levels[difficulty].name}
       </p>
       <dl>
-        {Object.entries({
-          初始資金: money(cash),
-          初始債務: money(debt),
-          旗下藝人: artists,
-          練習生: trainees,
-          核心員工: staff,
-        }).map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
+        {resources({ cash, artists, trainees, debt }).map(
+          ({ label, value, className }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={className}>{value}</dd>
+            </div>
+          ),
+        )}
+        <div>
+          <dt>核心員工</dt>
+          <dd>{staff} 人</dd>
+        </div>
       </dl>
     </>
   );
@@ -119,16 +132,23 @@ export function Wizard({
       {step === 0 &&
         scenarios.map((v, i) => (
           <button
-            className="choice"
+            className="choice scenario"
             key={v.name}
             aria-pressed={mode === i}
             onClick={() => select(i)}
           >
-            {v.name}
-            <small>
-              {v.debt ? "另有債務 · " : ""}
-              {money(v.cash)}
-            </small>
+            <span className="heading">
+              {v.name}
+              {mode === i && <Check size={20} aria-hidden="true" />}
+            </span>
+            <span className="resource-grid">
+              {resources(v).map(({ label, value, className }) => (
+                <span key={label}>
+                  <small>{label}</small>
+                  <strong className={className}>{value}</strong>
+                </span>
+              ))}
+            </span>
           </button>
         ))}
       {step === 1 &&
