@@ -5,6 +5,7 @@ import { validate, summary } from "../src/engine/summary";
 import { levels } from "../src/data/balance";
 import { rose, palette } from "../src/ui/colors";
 const setup = {
+  ceo: "김하늘",
   name: "櫻空",
   color: rose,
   difficulty: "normal" as const,

@@ -1,3 +1,10 @@
+import {
+  Summary,
+  TraineeFilters,
+  traineeRows,
+  defaults,
+  numeric,
+} from "./Trainees";
 import { useState } from "react";
 import {
   Building2,
@@ -55,7 +62,7 @@ export function directoryRows(
     )
     .sort((a, b) =>
       order === "人氣等級"
-        ? rank(b.grade ?? "F") - rank(a.grade ?? "F")
+        ? (b.grade ? rank(b.grade) : -1) - (a.grade ? rank(a.grade) : -1)
         : order === "名稱"
           ? collator.compare(a.name, b.name)
           : order === "年齡"
@@ -112,7 +119,16 @@ export function Directory({
     [order, sort] = useState(history ? "日期由新到舊" : "名稱"),
     [index, set] = useState(0);
   const tabular = key ? prefs[key] : table;
-  const result = directoryRows(items, query, tag, order),
+  const [f, update] = useState(defaults),
+    [desc, reverse] = useState(true);
+  const training = page === "練習生";
+  const filtered = directoryRows(
+    items,
+    query,
+    tag,
+    training && numeric.includes(order) ? "名稱" : order,
+  );
+  const result = training ? traineeRows(filtered, f, order, desc) : filtered,
     batch = result.slice(index * size, (index + 1) * size);
   const tags = [...new Set(items.map((e) => e.tag))].sort();
   function row(e: Entry) {
@@ -124,14 +140,20 @@ export function Directory({
           <Avatar item={e} />
           <Link v={v} id={e.id} />
         </span>
-        <span role={role}>
-          {history ? e.kind + " · " : ""}
-          {e.tag}
-          {e.grade && <b className="grade">{e.grade}</b>}
-          {e.age != null ? " · " + e.age + " 歲" : ""}
-        </span>
-        <span role={role}>{id && <Link v={v} id={id} />}</span>
-        <span role={role}>{e.date}</span>
+        {training ? (
+          <Summary e={e} role={role} />
+        ) : (
+          <>
+            <span role={role}>
+              {history ? e.kind + " · " : ""}
+              {e.tag}
+              {e.grade && <b className="grade">{e.grade}</b>}
+              {e.age != null ? " · " + e.age + " 歲" : ""}
+            </span>
+            <span role={role}>{id && <Link v={v} id={id} />}</span>
+            <span role={role}>{e.date}</span>
+          </>
+        )}
       </>
     );
   }
@@ -160,19 +182,30 @@ export function Directory({
             set(0);
           }}
         />
-        <select
-          aria-label="篩選"
-          value={tag}
-          onChange={(e) => {
-            filter(e.target.value);
-            set(0);
-          }}
-        >
-          <option value="">全部分類</option>
-          {tags.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
+        {training ? (
+          <TraineeFilters
+            items={items}
+            f={f}
+            set={(next) => {
+              update(next);
+              set(0);
+            }}
+          />
+        ) : (
+          <select
+            aria-label="篩選"
+            value={tag}
+            onChange={(e) => {
+              filter(e.target.value);
+              set(0);
+            }}
+          >
+            <option value="">全部分類</option>
+            {tags.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        )}
         <select
           aria-label="排序"
           value={order}
@@ -186,11 +219,22 @@ export function Directory({
             ...(items.some((e) => e.grade) ? ["人氣等級"] : []),
             "日期由新到舊",
             "日期由舊到新",
-            ...(items[0].age != null ? ["年齡"] : []),
+            ...(training ? numeric : items[0].age != null ? ["年齡"] : []),
           ].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
+        {training && numeric.includes(order) && (
+          <button
+            className="direction"
+            onClick={() => {
+              reverse(!desc);
+              set(0);
+            }}
+          >
+            {desc ? "由高至低" : "由低至高"}
+          </button>
+        )}
         <div className="pair">
           {[LayoutGrid, Table2].map((Icon, i) => (
             <button
@@ -211,9 +255,16 @@ export function Directory({
       {!batch.length ? (
         <Empty>沒有符合條件的資料。</Empty>
       ) : tabular ? (
-        <div className="rows" role="table" aria-label={page}>
+        <div
+          className={training ? "rows trainees" : "rows"}
+          role="table"
+          aria-label={page}
+        >
           <div className="line headings" role="row">
-            {["名稱", "分類", "關聯", "日期"].map((k) => (
+            {(training
+              ? ["本名", "基本資料", "核心能力", "綜合實力"]
+              : ["名稱", "分類", "關聯", "日期"]
+            ).map((k) => (
               <span key={k} role="columnheader">
                 {k}
               </span>
@@ -228,7 +279,10 @@ export function Directory({
       ) : (
         <div className="tiles">
           {batch.map((e) => (
-            <article key={e.id + e.date + e.tag} className="panel entity">
+            <article
+              key={e.id + e.date + e.tag}
+              className={training ? "panel entity trainee" : "panel entity"}
+            >
               {row(e)}
             </article>
           ))}

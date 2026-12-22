@@ -719,3 +719,124 @@
 .birthDialog [role="alert"] {
   color: light-dark(#a12334, #ff9aac);
 }
+.ceoForm,
+.traineeFilters label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ceoForm input,
+.traineeFilters input,
+.traineeFilters select {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--panel);
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 8px;
+  font-size: 16px;
+}
+.traineeFilters {
+  max-width: 100%;
+  min-width: 0;
+}
+.traineeFilters summary {
+  line-height: 1.5;
+  cursor: pointer;
+  padding: 11px 0;
+  color: var(--accent);
+}
+.traineeFilters[open] {
+  flex-basis: 100%;
+}
+.traineeFilters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 10px;
+}
+.platform .entity.trainee {
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+.platform .skillGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  font-size: 13px;
+}
+.skillGrid span,
+.platform .entity .total {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.skillGrid b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.platform .total b {
+  color: var(--accent);
+  font-size: 16px;
+}
+.trainees .line {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(
+      205px,
+      1.6fr
+    ) minmax(80px, 0.7fr);
+}
+.platform .filters select {
+  flex: 1 1 160px;
+  max-width: 100%;
+  min-width: min(145px, 100%);
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .trainees .line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .trainees .line .skillGrid {
+    grid-column: 1/-1;
+  }
+  .trainees .headings {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .filters .query,
+  .platform .filters > select,
+  .traineeFilters {
+    width: 100%;
+    flex: 1 0 100%;
+    font-size: 16px;
+  }
+  .platform .filters > select {
+    padding-inline: 12px;
+  }
+  .platform .traineeFilters > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .platform .filters .traineeFilters select {
+    min-width: 0;
+  }
+}
+.platform .results.tracks a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  line-height: 1.6;
+}
+.platform .results.tracks small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.platform .summaryBar > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform .summaryBar > button {
+  flex-shrink: 0;
+}

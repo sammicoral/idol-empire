@@ -27,7 +27,8 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 export function validateContent(w: World) {
   verify(
-    w.gameDate === "2020-01-01" && w.worldContentVersion === "0.1.3.1",
+    w.gameDate === "2020-01-01" &&
+      ["0.1.3.1", "0.1.3.2"].includes(w.worldContentVersion ?? ""),
     "版本或開局日",
   );
   const ids = new Set<string>();
@@ -185,9 +186,13 @@ export function validateContent(w: World) {
             m.leaderFlag === member.position.includes("隊長"),
           member.stage,
         );
-        if (member.skills)
+        if (w.worldContentVersion === "0.1.3.1" && member.skills)
           verify(same(profile.skills, member.skills), member.stage + " 能力");
-        if (spec[8])
+        if (
+          spec[8] &&
+          (w.worldContentVersion !== "0.1.3.1" ||
+            !["TWICE", "BTS"].includes(g.name))
+        )
           verify(profile.share === spec[8][index], member.stage + " 占比");
         if (g.name === "Red Velvet")
           verify(person.nationality === "韓國", member.stage);
@@ -254,7 +259,17 @@ export function validateContent(w: World) {
       );
     if (p.profile)
       verify(
-        grades.includes(p.profile.grade) &&
+        (w.worldContentVersion === "0.1.3.1"
+          ? grades.includes(p.profile.grade!)
+          : p.roles.includes("soloist")
+            ? grades.includes(p.profile.soloGrade!)
+            : !p.profile.soloGrade && !p.profile.grade) &&
+          (!p.profile.potentialBySkill ||
+            p.profile.skills.every(
+              (s, i) =>
+                s <= p.profile!.potentialBySkill![i] &&
+                p.profile!.potentialBySkill![i] <= 100,
+            )) &&
           p.profile.skills.length === 6 &&
           p.profile.skills.every((v) => v >= 0 && v <= 100),
         p.id + " 能力",

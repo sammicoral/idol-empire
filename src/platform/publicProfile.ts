@@ -1,10 +1,28 @@
-import type { Person } from "../engine/model";
+import { relativePopularity, strength } from "../engine/ability";
+import type { World, Group, Person } from "../engine/model";
 import { rank, skillLabels } from "../data/content/core";
 export type Facts = Record<string, string | number>;
-export function publicProfile(p: Person, own: boolean) {
+export function publicProfile(
+  p: Person,
+  own: boolean,
+  group: Group | undefined,
+  w: World,
+) {
   const id = p.identity,
     profile = p.profile;
-  const detailed = !!profile && (own || rank(profile.grade) >= rank("B"));
+  const grade =
+    p.debutOn && p.roles.includes("soloist")
+      ? (profile?.soloGrade ?? profile?.grade)
+      : undefined;
+  const detailed =
+    own || rank(group?.brand?.grade ?? grade ?? "F") >= rank("B");
+  const shares = group?.membershipIds.map(
+    (id) => w.people[w.memberships[id].personId].profile?.share ?? 0,
+  );
+  const relative =
+    detailed && shares && profile?.share != null
+      ? relativePopularity(profile.share, shares)
+      : undefined;
   const facts: Facts = {};
   if (id) {
     Object.assign(facts, {
@@ -24,11 +42,16 @@ export function publicProfile(p: Person, own: boolean) {
   }
   if (profile) {
     facts.定位 = profile.position;
-    facts.人氣等級 = profile.grade;
+    if (grade) facts.Solo人氣等級 = grade;
     facts.健康狀態 = profile.health;
     if (detailed) {
-      facts.個人人氣 = profile.popularity;
-      if (profile.share != null) facts.團內人氣占比 = profile.share + "%";
+      if (grade) facts.Solo人氣 = profile.popularity;
+      if (relative)
+        Object.assign(facts, {
+          團內相對人氣: relative.score.toFixed(1),
+          團內人氣排名: "第 " + relative.rank + " 名",
+          團內人氣占比: relative.share + "%",
+        });
       facts.事業目標 = profile.goal;
     }
     if (own) {
@@ -40,12 +63,12 @@ export function publicProfile(p: Person, own: boolean) {
   return {
     facts,
     nationality: id?.nationality,
-    grade: profile?.grade,
+    grade,
+    relative,
+    average: profile ? strength(profile.skills) : undefined,
     skills: profile
       ? Object.fromEntries(
-          skillLabels
-            .slice(0, detailed ? 6 : 4)
-            .map((label, i) => [label, profile.skills[i]]),
+          skillLabels.map((label, i) => [label, profile.skills[i]]),
         )
       : undefined,
     keywords: [

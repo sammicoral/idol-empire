@@ -84,6 +84,7 @@ for (const [width, height] of [
     await advance();
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByLabel("公司名稱").fill("晨露");
+    await page.getByLabel("CEO 姓名").fill("林青");
     await button("松石綠").click();
     expect(await brand()).toBe("#128578");
     await page.locator("input[type=color]").fill("#ffff00");
@@ -120,6 +121,7 @@ for (const [width, height] of [
     await advance();
     await button("海洋藍").click();
     await page.getByLabel("公司名稱").fill("新月");
+    await page.getByLabel("CEO 姓名").fill("林青");
     await advance();
     await button("覆蓋並建立世界").click();
     await expect(page.getByRole("alert")).toBeVisible();
@@ -138,6 +140,7 @@ test("同意覆蓋後讀取新公司", async ({ page }) => {
     await page.getByText("下一步").click();
     await page.getByText("下一步").click();
     await page.getByLabel("公司名稱").fill(name);
+    await page.getByLabel("CEO 姓名").fill("林青");
     if (name === "二代") await page.getByLabel("松石綠").click();
     await page.getByText("下一步").click();
     if (name === "二代") await page.getByRole("checkbox").check();

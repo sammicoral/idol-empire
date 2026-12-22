@@ -6,7 +6,14 @@ import { publicProfile, type Facts } from "./publicProfile";
 import type { Grade } from "../data/content/core";
 import { strategyLabels } from "../data/content/companies";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
+import { displayName } from "../engine/displayName";
 export interface Entry {
+  relative?: { score: number; share: number; rank: number };
+  average?: number;
+  trainingMonths?: number;
+  participants?: string[];
+  creators?: string[];
+  collaborators?: string[];
   editable?: BirthName;
   facts?: Facts;
   keywords?: string;
@@ -39,13 +46,28 @@ export function project(w: World) {
   const owner = w.playerCompanyId,
     me = w.companies[owner],
     mode = scenarios[w.settings.mode];
+  const oldStages = new Map<string, string>();
+  for (const person of Object.values(w.people)) {
+    if (
+      person.debutOn &&
+      person.identity &&
+      /[가-힣]/.test(person.identity.stage)
+    )
+      oldStages.set(person.identity.stage, displayName(person));
+  }
+  function historyText(s: string) {
+    return s.replace(
+      /旗下 (.+) 出道$/,
+      (_, n) => "旗下 " + (oldStages.get(n) ?? n) + " 出道",
+    );
+  }
   const companies: Entry[] = Object.values(w.companies).map((c) => ({
     id: c.id,
     name: c.name,
     kind: "公司",
     date: c.foundedOn,
     tag: c.id === owner ? "玩家公司" : (c.profile?.size ?? "競爭公司"),
-    history: c.profile?.history,
+    history: c.profile?.history.map(historyText),
     facts: c.profile
       ? {
           定位: c.profile.focus,
@@ -105,14 +127,18 @@ export function project(w: World) {
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
     people.push({
       id: p.id,
-      name: p.identity?.stage ?? p.legalName,
+      name: displayName(p),
+      trainingMonths:
+        own && p.trainingStartOn
+          ? months(p.trainingStartOn, w.gameDate)
+          : undefined,
       legal: p.legalName,
       editable:
         own && c.kind === "trainee" && c.status === "active" && eligible(p)
           ? spelling(p)
           : undefined,
       archived: p.archived || p.retired,
-      ...publicProfile(p, own),
+      ...publicProfile(p, own, c.groupId ? w.groups[c.groupId] : undefined, w),
       kind,
       company: c.companyId,
       group: c.groupId ?? undefined,
@@ -127,11 +153,9 @@ export function project(w: World) {
         ? c.groupId
           ? "團體成員"
           : "獨唱藝人"
-        : age < 16
-          ? "未滿 16 歲"
-          : age < 18
-            ? "16 至 17 歲"
-            : "18 歲以上",
+        : kind === "員工"
+          ? "在職"
+          : "培訓中",
     });
   }
   const songs: Entry[] = Object.values(w.songs).map((s) => ({
@@ -164,6 +188,18 @@ export function project(w: World) {
     performer: a.performerId,
     company: a.companyId,
     tracks: a.tracks,
+    creators: a.creatorIds,
+    collaborators: a.collaboratorIds,
+    participants:
+      a.participantIds ??
+      w.groups[a.performerId as keyof World["groups"]]?.membershipIds
+        .map((id) => w.memberships[id])
+        .filter(
+          (m) =>
+            m.joinedOn <= a.releasedOn &&
+            (!m.leftOn || m.leftOn > a.releasedOn),
+        )
+        .map((m) => m.personId),
     lead: a.lead,
     facts: {
       類型: a.type,
@@ -237,6 +273,7 @@ export function project(w: World) {
     date: w.gameDate,
     week: w.weekIndex + 1,
     name: me.name,
+    ceo: me.ceo,
     color: me.brandColor,
     mode: mode.name,
     difficulty: levels[w.settings.difficulty].name,

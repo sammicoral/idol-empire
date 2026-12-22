@@ -29,7 +29,9 @@ function resources({ cash, artists, trainees, debt }: Resources) {
     },
   ];
 }
+import { validCEO } from "../engine/ceo";
 function Details({
+  ceo,
   name,
   mode,
   difficulty,
@@ -52,7 +54,7 @@ function Details({
         {name}
       </h3>
       <p>
-        {scenarios[mode].name}　／　{levels[difficulty].name}
+        CEO　{ceo} · {scenarios[mode].name}　／　{levels[difficulty].name}
       </p>
       <dl>
         {resources({ cash, artists, trainees, debt }).map(
@@ -87,6 +89,7 @@ export function Wizard({
   const [step, go] = useState(0),
     [mode, select] = useState(0),
     [difficulty, level] = useState<Setup["difficulty"]>("normal"),
+    [ceo, setCEO] = useState(""),
     [name, rename] = useState(""),
     [error, fail] = useState(""),
     [confirmed, confirm] = useState(false);
@@ -104,13 +107,15 @@ export function Wizard({
         /[\u0000-\u001f\u200b-\u200f]/.test(name))
     )
       return fail("請輸入 1 至 " + rules.nameLimit + " 個可見字元的公司名稱。");
+    if (step === 2 && !validCEO(ceo))
+      return fail("請輸入 1 至 80 個字元的 CEO 姓名。");
     if (step < 3) return move(step + 1);
     if (saved && !confirmed) return fail("請先確認是否覆蓋原存檔。");
     move(4);
     await new Promise((resolve) => setTimeout(resolve, 100));
     try {
       const w = generate(
-        { name: name.trim(), difficulty, mode, color },
+        { ceo, name: name.trim(), difficulty, mode, color },
         crypto.getRandomValues(new Uint32Array(1))[0],
       );
       await slot(w, saved?.worldSeed);
@@ -185,6 +190,20 @@ export function Wizard({
               placeholder="請輸入公司名稱"
             />
           </label>
+          <label>
+            CEO 姓名
+            <input
+              type="text"
+              required
+              autoComplete="off"
+              value={ceo}
+              onChange={(e) => {
+                setCEO(e.target.value);
+                fail("");
+              }}
+              placeholder="請輸入執行長姓名"
+            />
+          </label>
           <p>公司代表色</p>
           <div className="swatches">
             {colors.map((c, i) => (
@@ -219,6 +238,7 @@ export function Wizard({
           <Details
             {...s}
             name={name.trim()}
+            ceo={ceo.trim()}
             mode={mode}
             difficulty={difficulty}
           />

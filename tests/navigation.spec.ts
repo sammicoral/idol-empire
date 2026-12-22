@@ -10,6 +10,7 @@ test("最窄手機逐頁檢查功能入口、未開放提示及固定工具列",
   await page.getByText("下一步").click();
   await page.getByText("下一步").click();
   await page.getByLabel("公司名稱").fill("長名稱測試娛樂公司股份有限公司");
+  await page.getByLabel("CEO 姓名").fill("林青");
   await page.getByText("下一步").click();
   await page.getByText("建立世界").click();
   await page.getByRole("heading", { name: "公司總覽" }).waitFor();

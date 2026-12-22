@@ -1,6 +1,7 @@
 import type { Grade, Gender } from "../data/content/core";
 import type { levels } from "../data/balance";
 export type Setup = {
+  ceo: string;
   mode: number;
   difficulty: keyof typeof levels;
   name: string;
@@ -13,6 +14,8 @@ type Entity<K extends string> = {
   updatedOn: string;
 };
 export type Company = Entity<"company"> & {
+  ceo?: string;
+  debutPolicy?: import("./ability").Policy;
   profile?: {
     size: string;
     focus: string;
@@ -31,6 +34,8 @@ export type Company = Entity<"company"> & {
 };
 export type Role = "idol" | "soloist" | "trainee" | "staff";
 export type Person = Entity<"person"> & {
+  trainedBy?: Company["id"];
+  debutCompanyId?: Company["id"];
   legalName: string;
   birthNameEdited?: boolean;
   everDebuted?: boolean;
@@ -133,8 +138,10 @@ export interface Identity {
 export interface Profile {
   position: string;
   skills: number[];
+  potentialBySkill?: number[];
   popularity: number;
-  grade: Grade;
+  /** Legacy snapshots only. */ grade?: Grade;
+  soloGrade?: Grade;
   share?: number;
   goal: string;
   health: "健康" | "短期病休" | "長期病休";
@@ -165,6 +172,9 @@ export type Album = Entity<"album"> & {
     | "合作單曲"
     | "特別專輯"
     | "海外版本";
+  participantIds?: Person["id"][];
+  creatorIds?: Person["id"][];
+  collaboratorIds?: Person["id"][];
   sourceId?: Id<"album">;
 };
 export interface Award {

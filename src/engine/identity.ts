@@ -1,3 +1,4 @@
+import { translatedAlias } from "./displayName";
 import * as n from "../data/content/names";
 import {
   core,
@@ -28,6 +29,12 @@ export function near(code: string, reserved: Set<string>) {
   if (!/^[a-z0-9]{5,}$/.test(code)) return false;
   for (const other of reserved) {
     if (Math.abs(code.length - other.length) > 1 || other.length < 5) continue;
+    // One edit cannot change both ends. Skip unrelated names before slicing.
+    if (
+      code[0] !== other[0] &&
+      code[code.length - 1] !== other[other.length - 1]
+    )
+      continue;
     let i = 0;
     while (code[i] === other[i] && i < code.length) i++;
     if (
@@ -71,7 +78,12 @@ export function portrait(p: Person, player: boolean, group?: Grade) {
   const allowed =
     player ||
     (!p.roles.includes("trainee") &&
-      rank(group ?? p.profile?.grade ?? "F") >= rank("S"));
+      rank(
+        group ??
+          p.profile?.soloGrade ??
+          (p.roles.includes("soloist") ? p.profile?.grade : undefined) ??
+          "F",
+      ) >= rank("S"));
   return allowed ? "portrait:" + p.id : null;
 }
 const aliases = ["完整本名", "名字", "衍生", "韓文", "英文"];
@@ -194,14 +206,15 @@ export function identityFactory(seed: number) {
           legal,
           given,
           short,
-          pick(n.stageKorean),
+          translatedAlias(pick(n.stageKorean)),
           pick(n.stageEnglish),
         ];
         for (const candidate of [type, 1, 2, 3, 4, 0]) {
           const option = choices[candidate];
           if (!near(key(option), stages)) {
             stage = option;
-            aliasType = aliases[candidate];
+            aliasType =
+              candidate === 2 && k === 0 ? "英文音譯" : aliases[candidate];
             break;
           }
         }
