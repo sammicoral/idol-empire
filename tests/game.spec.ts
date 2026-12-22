@@ -26,6 +26,54 @@ for (const [width, height] of [
     expect(await brand()).toBe("#C15C8C");
     await button("開始新遊戲").click();
     await expect(page.locator(".choice")).toHaveCount(5);
+    const cards = page.locator(".scenario");
+    await expect(cards.locator(".resource-grid strong")).toHaveText([
+      "8 億韓元",
+      "0 人",
+      "0 人",
+      "無債務",
+      "30 億韓元",
+      "0 人",
+      "12 人",
+      "無債務",
+      "10 億韓元",
+      "10 人",
+      "8 人",
+      "20 億韓元",
+      "150 億韓元",
+      "20 人",
+      "30 人",
+      "無債務",
+      "1,500 億韓元",
+      "60 人",
+      "75 人",
+      "無債務",
+    ]);
+    await expect(cards.locator(".debt")).toHaveCSS("color", "rgb(165, 29, 37)");
+    expect(
+      await cards.locator(".resource-grid").evaluateAll((grids) =>
+        grids.every((grid) => {
+          const [a, b, c, d] = Array.from(grid.children, (cell) =>
+            cell.getBoundingClientRect(),
+          );
+          return (
+            a.y === b.y &&
+            c.y === d.y &&
+            a.right <= b.left &&
+            c.right <= d.left &&
+            a.bottom <= c.top &&
+            Array.from(grid.querySelectorAll("small,strong")).every(
+              (el) => el.scrollWidth <= el.clientWidth,
+            )
+          );
+        }),
+      ),
+    ).toBeTruthy();
+    if (process.env.SNAP)
+      await page.screenshot({
+        path: "/tmp/cards" + width + ".png",
+        fullPage: true,
+      });
     await button("瀕臨破產").click();
     await fits();
     await advance();
@@ -43,6 +91,18 @@ for (const [width, height] of [
     expect(await brand()).toBe("#FFFF00");
     await fits();
     await advance();
+    await expect(page.locator("dl dd")).toHaveText([
+      "10 億韓元",
+      "10 人",
+      "8 人",
+      "20 億韓元",
+      "3 人",
+    ]);
+    await expect(page.locator("dl .debt")).toHaveCSS(
+      "color",
+      "rgb(255, 171, 178)",
+    );
+    await fits();
     await button("上一步").click();
     await expect(page.getByLabel("公司名稱")).toHaveValue("晨露");
     await advance();

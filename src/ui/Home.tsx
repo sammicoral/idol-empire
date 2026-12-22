@@ -126,7 +126,7 @@ export function Home() {
         <RecordArt />
       </main>
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.2
+        <span>© IDOL EMPIRE</span>開發版本　V0.1.2.1
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -156,7 +156,7 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.2</p>
+            <p>IDOL EMPIRE　V0.1.2.1</p>
             <p>
               在虛構的韓國娛樂圈中，你將經營一家經紀公司，培育練習生、策劃出道，並為每一次發片安排資源。
             </p>

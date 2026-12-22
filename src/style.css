@@ -438,7 +438,7 @@ nav button:first-child:enabled:hover,
 }
 .switch,
 .game button,
-.game strong,
+.game > .heading strong,
 .game h3 svg {
   color: var(--accent);
 }
@@ -566,4 +566,37 @@ dd {
   main:not(.home) .orbit {
     transform: rotate(-12deg);
   }
+}
+.game button.scenario {
+  display: block;
+  text-align: left;
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+.scenario .heading {
+  min-height: 22px;
+}
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.resource-grid small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.resource-grid strong {
+  display: block;
+  font-weight: 600;
+}
+.debt {
+  color: var(--loss);
 }
