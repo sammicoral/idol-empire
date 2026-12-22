@@ -1,0 +1,124 @@
+# IDOL EMPIRE — 遊戲資料結構規格
+版本 0.1｜2026-12-22｜依據 GDD v0.1、TDD v0.1
+
+本文件是資料契約提案，不是已實作的 TypeScript 或資料庫。V0.1 先實作世界、公司、人物、時間、財務、NPC 與存檔；其他欄位依版本逐步加入。數值公式、初始值、機率與門檻除 GDD 已定案者外，留待 GAME_BALANCE.md 與測試。欄位名稱採英文，介面採繁體中文。
+
+## 1. 共用型別與規則
+| 型別 | 規格 |
+|---|---|
+| ID | 不可變且唯一的字串，建立後不因改名而改變；不同實體使用型別化 ID |
+| GameDate | YYYY-MM-DD，純遊戲日期，不受裝置時區影響 |
+| Score | 0–100 有限數值；精度及公式待平衡 |
+| Money | 整數韓元，安全整數範圍內；超界拒絕交易 |
+| Count | 非負安全整數 |
+| Rate | 0–1 有限數值；股權與分潤另以整數基點儲存（10000=100%） |
+| EntityMap<T> | Record<ID,T>，以 ID 關聯，不重複嵌入整個實體 |
+| Optional | 未知或不適用用 null；未開發模組可缺省，遷移時補齊 |
+
+所有實體含 id、createdOn；可變實體含 updatedOn。年齡由生日與遊戲日期計算，不獨立累加。歷史資料以快照保存當時名稱、陣容及數值。以下欄位為最小契約，未列出的衍生值由系統計算，不設第二份互相矛盾的真實來源。
+
+## 2. 世界根狀態（V0.1）
+```ts
+interface WorldState {
+  schemaVersion: number;
+  gameDate: string;
+  weekIndex: number;
+  playerCompanyId: string;
+  companies: Record<string, Company>;
+  people: Record<string, Person>;
+  groups: Record<string, Group>;
+  contracts: Record<string, Contract>;
+  songs: Record<string, Song>;
+  releases: Record<string, Release>;
+  schedules: Record<string, Schedule>;
+  ledger: LedgerEntry[];
+  market: MarketState;
+  fanCohorts: Record<string, FanCohort>;
+  relationships: Record<string, Relationship>;
+  events: Record<string, GameEvent>;
+  news: Record<string, NewsItem>;
+  history: HistoryEntry[];
+  settings: GameSettings;
+  pendingDecision: PendingDecision | null;
+  rngState: RngState;
+}
+```
+上述型別名稱為後續實作契約，非可直接編譯的完整程式。擴充表可按模組加入。worldId、revision、simulationCursor（目標日期、日步驟、階段）、gameStatus（active/gameOver）、rescueUsed、worldSeed 為根狀態附加欄位。初始化後驗證所有外鍵；2020 年開局，固定核心與部分隨機，2000–2019 歷史，不生成疫情。中型規模目標依 GDD。
+
+## 3. 公司、部門與人員（V0.1 / V0.6）
+- Company：id、name、foundedOn、country、status、reputation、cashKRW、parentCompanyId、strategy、simulationTier、departmentIds、facilityIds、goals、governanceStatus、listedOn、brandColor。status: active/distressed/restructuring/acquired/bankrupt/closed。公司現金為帳本結算快取，須對帳。
+- CompanyStrategy：riskTolerance、artistCare、qualityPriority、innovation、financialDiscipline、globalAmbition、ethics、planningHorizon、targetSegments。均為獨立傾向，不直接等同事件機率。
+- Department：companyId、type、managerPersonId、headcount、payrollKRW、capacity、delegationMode（manual/approval/auto）、budgetLimitKRW。普通員工群體管理；核心員工透過人物與雇用合約連結。
+- Facility：companyId、type、level、capacity、maintenanceKRW、availability、status。使用排程不得超容量。
+- StaffProfile：personId、specialties、management、production、training、negotiation、network、experience、loyalty、salaryExpectation。僅核心職位具個別屬性。
+- Ownership：companyId、holderType、holderId、basisPoints、votingBasisPoints、effectiveFrom、effectiveTo；同公司有效股權合計 10000，禁止循環控股。FundingRound、Debt、StockQuote、Acquisition 各含公司、日期、金額、條款、狀態；上市前無公開股價。
+- 玩家經營權由治理狀態與股權判定；一次天使投資救援使用 world.rescueUsed，不得重複領取。注資額待定。
+
+## 4. 人物與練習生（V0.1 / V0.2 / V0.5）
+| 欄位群 | 欄位 |
+|---|---|
+| 基本 | legalName、stageName、birthDate、nationality、gender、heightCm、portraitAssetId、roles、careerStatus |
+| 技能 | vocal、dance、rap、stagePresence、facialExpression、lyrics、composition、variety、acting、hosting、languages（語言代碼→能力） |
+| 明星特質 | innateAppearance、currentAppearance、charm、distinctiveness、conceptFit（概念→分數） |
+| 人格 | workEthic、ambition、resilience、teamwork、loyalty、riskTolerance、privacyPreference |
+| 即時狀態 | health、stamina、mentalWellbeing、stress、satisfaction、availableFrom、recoveryUntil |
+| 職涯 | debutOn、trainingStartOn、careerGoals、experienceBySkill、careerHistoryIds |
+| 隱藏 | potentialBySkill、privateGoals、privateOrientation、privateEventRefs |
+
+roles 可多重（trainee、idol、soloist、producer、trainer、manager、staff、industryContact）；careerStatus 區分 candidate、training、active、hiatus、retired、withdrawn。公司歸屬由有效合約推導。ScoutReport 記錄觀察者、人物、評估日期、潛力區間、可信度，不顯示真實潛力。
+TrainingRecord：personId、trainerId、skill、startOn、endOn、hours、quality、result；WorkExperience：personId、scheduleId、skill、hours、gain。工作與培訓皆可成長，避免重複計入同一活動。招募 12–18 歲、14–16 為大宗；滿六個日曆月才能出道，年滿 20 歲未出道退訓；未滿 15 歲出道可能引起輿論，另須遵守兒少保護與適齡排程。退訓違約金依已確認條款與事實判斷。
+AppearanceRecord：personId、date、type（aging/adultVoluntaryCare/adultVoluntaryProcedure）、costKRW、change、recoveryUntil、consentStatus、eventId。一般訓練不增加外貌，約 30 歲後老化、40 歲後加速；成年自願外貌維護與調整才可改變相關值，成本及效果待平衡。未成年不得進入手術流程。固定頭像不必隨每次分數變動更換。
+
+## 5. 團體、關係及人氣（V0.2 / V0.5）
+- Group：name、companyId、debutOn、status、conceptTags、brandIdentity、fandomId、parentGroupId（分隊）、cohesion、chemistry、membershipIds。
+- Membership：groupId、personId、joinedOn、leftOn、positions、leaderFlag、status；保留歷史成員，允許分隊與主團並存。
+- Relationship：personAId、personBId、type、affinity、trust、conflict、closeness、visibility、startedOn、endedOn、lastInteractionOn。友情與信任可有方向性，互惠關係用標準化配對避免重複；戀愛為私人關係，僅適齡且不生成成人與未成年交往或未成年性事件。
+- Popularity：subjectType（person/group）、subjectId、region、recognition、publicFavor、coreFanCount、commercialValue、momentum、asOf。團體與個人分開計算，區域如 KR/JP/TW/SEA/NA/EU/OTHER；不可將跨區重疊受眾直接相加。
+- GroupMetrics：popularityConcentration、starDependency、resourcePressure、cohesion、chemistry；衍生值由成員人氣及關係計算。人氣不均衡、排擠、粉絲爭執、續約意願連動，並非必然發生。
+
+## 6. 合約與排程（V0.2 / V0.6）
+Contract：companyId、personId、groupId（可空）、kind（trainee/artist/solo/staff）、startOn、endOn、status、signingBonusKRW、revenueShareBpsByCategory、salaryKRW、terminationFeeKRW、autonomyTerms、datingPolicy（none/firstThreeYears/fullTerm）、breachRecords、renewalOfId。練習生預設禁戀；出道藝人條款可談判，前三年由出道日期計算。團體與個人合約可並存，但同一排他範圍不得重疊。違約、傳聞、解約須分開記錄。
+Negotiation：parties、contractDraft、offers、deadline、status、acceptanceFactors；新人與高人氣藝人接受度差異由談判引擎計算。
+Schedule：companyId、participantIds、facilityIds、type、startOn、endOn、hoursPerDay、budgetKRW、status、priority、sourceId。驗證工時、休息、教育、年齡、健康、合約、預算及場地；不得同時安排互斥活動。活動完成後發出唯一領域事件供能力成長及財務入帳。
+
+## 7. 歌曲、專輯與市場（V0.3 / V0.7）
+- Song：title、genreTags、conceptTags、quality、melody、commercialPotential、innovation、accessibility、performancePotential、shortVideoPotential、difficulty、longevity、creatorCredits、ownerId、acquisitionCostKRW、rightsTerms、status。
+- Release：artistRef、title、type、trackIds、releaseOn、conceptTags、coverAssetId、productionBudgets、credits、lineAllocations、exposureAllocations、promotionIds、physicalVersionIds、lineupSnapshot、status。
+- PhysicalVersion：releaseId、name、priceKRW、manufacturedCount、soldCount、unitCostKRW；銷量不得超庫存，退貨另記。
+- Credit / Allocation：songId、releaseId、personId、role、shareBps 或 seconds；創作權利分配與舞台曝光分開，需符合各自總量限制。
+- TrackMetrics：songId、releaseId、region、date、streams、downloads、sales、heat、wordOfMouth；累計與期間值區分，長尾及翻紅保留歷史。
+- ChartDefinition：platformKey、displayName、validFrom、validTo、period、eligibilityRuleId、scoreRuleId；ChartSnapshot：chartId、periodStart、periodEnd、rankedEntries（trackId、rank、score）。榜單為虛構數據，名稱權利待查核。
+- MusicShow / Award：definitionId、date、eligibilityRuleId、nominees、scores、winnerIds、category、historyId。各節目規則獨立。
+- Trend：region、genreOrConcept、phase、demand、saturation、fatigue、startedOn、lastUpdatedOn。MarketState 含趨勢、榜單、區域需求、競爭及市場總量。創新與跟風不保證成功。
+
+## 8. 粉絲、媒體及社群（V0.4）
+FanCohort：subjectRef、region、tags、count、loyalty、spendingPower、mobilization、emotion、satisfaction、preferredMemberIds、lastUpdatedOn。tags 可包含 groupFan、biasedGroupFan、romanticFan、maternalFan、shipFan、soloFan、toxicSoloFan、careerFan；團粉與毒唯互斥，夢女與媽粉可共存。支持對象與標籤分離；同一群體只計一次，遷移時保持總數一致。私生騷擾以獨立安全風險及事件記錄，不等同一般粉絲支持。
+Fandom：groupId、name、color、membershipCount、merchIds；FanAction：cohortId、targetRef、demand、intensity、participants、status、eventId，記錄支持、抗議、抵制及流失。
+SocialAccount：platform、ownerRef、createdOn、followers、status；團體 IG 優先，個人帳號須符合團體粉絲門檻且經玩家或 NPC 核准。Post：accountId、publishedOn、templateId、text、likes、commentsCount、shares、eventId、visibility。Comment：postId、cohortId（可空）、authorAlias、stance、emotion、text、likes、createdOn。NewsItem：headline、body、publishedOn、subjectRefs、eventId、publicClaimIds、reach、sentiment、correctionOfId。論壇、新聞、IG、官方粉絲俱樂部以平台欄位區分；不直接輸出私密真相。熱門貼文及歷史分段儲存。
+
+## 9. 事件、私密資訊及通知（V0.1 / V0.5）
+EventTemplate：type、conditions、baseWeight、cooldownDays、eligibleRoles、severity、choices、effectRuleIds、visibilityRules。GameEvent：templateId、occurredOn、subjectRefs、causeEventId、status、privateTruth、publicClaims、evidenceIds、decisionId、resolvedOn、scheduledEffects。真相在事件生成時確定，重新讀檔不改寫已生成真相；尚未生成事件可重新隨機。
+Evidence：eventId、sourceType、reliability、discoveredOn、knownByCompanyIds、claimId。PendingDecision：eventId、companyId、choices、deadline、simulationCursor；重大事件才阻塞時間，決策後從游標續行。Notification：severity、category、subjectRef、readOn、actionRef。
+成年角色性取向為隱藏欄位，生成權重 85/7/8 為虛構設定，與道德或能力無關。成年私人事件、戀愛曝光、虛假指控、健康、騷擾、灰色經營等各自具有真相與曝光條件；不生成疫情。灰色策略僅抽象成本、風險及後果。玩家可見投影不得包含未發現真相、私人取向或真實潛力；本機存檔不構成安全保密邊界。
+
+## 10. 財務、商務及治理（V0.1 / V0.6）
+LedgerEntry：id、companyId、date、category、direction（in/out）、amountKRW、sourceType、sourceId、transactionId、memo。金額非負；方向決定正負。同一來源同一結算項目具冪等鍵，避免重複付款。公司間交易使用共同 transactionId，雙方金額一致。初始現金以開局入帳記錄；現金可因已承諾支出陷入危機，新增可選支出須通過資源驗證。
+Revenue categories：music、royalty、concert、endorsement、soloActivity、merch、other；Expense：payroll、training、production、promotion、facility、artistShare、legal、interest、other；融資、股權及資產交易獨立分類，不當作營業收入。
+BusinessDeal：companyId、artistRefs、partnerId、type、startOn、endOn、feeKRW、costKRW、exclusivity、status、cancellationTerms。Tour：artistRef、venueDates、ticketPriceKRW、capacity、soldTickets、budgetKRW、status；每場售票不得超容量。BrandRelationship：brandId、companyId、artistRef、trust、tier、historyIds。財務報表由帳本及期間彙總，不獨立手改。
+
+## 11. 歷史、成就、美術及自訂（V0.1 / V0.7–1.0）
+HistoryEntry：date、type、subjectRefs、sourceEventId、snapshot、summary；保留退休、解散、收購及破產實體的歷史引用。Achievement：definitionId、unlockedOn、subjectRefs、progress、hidden；HallOfFameEntry：subjectRef、inductedOn、reason、snapshot。
+AssetManifest：assetId、relativePath、kind（portrait/cover/placeholder）、genderTag、ageRange、appearanceBand、styleTags、conceptTags、rightsNote、version。頭像依適齡及屬性標籤選擇，優先避免同團重複；缺圖使用佔位圖。目標 100 男、100 女、50 員工、80 封面；實際素材後續分批生成並匯入，不將圖片二進位寫入存檔。
+Customization：只允許玩家公司、旗下藝人及團體基本資料（名稱、代表色等白名單欄位），不提供完整世界編輯器；不得直接改動隱藏潛力、歷史 ID 或合約。具體可編輯欄位待 UI 規格確認。
+
+## 12. 存檔、索引及遷移（V0.1）
+SaveEnvelope：schemaVersion、gameVersion、saveId、slotName、savedAt（真實 UTC 時間）、worldId、revision、worldState、checksum（損壞檢查，非防竄改）。IndexedDB stores 建議 saves、backups、preferences；大型歷史後續可拆 historyChunks，以 manifest 索引，匯出須包含完整引用資料。保留上一有效備份，交易原子提交，多分頁 revision 檢查。
+GameSettings：difficulty、eventFrequencyByType、notificationPreferences、theme、accentColor、tutorialEnabled、autosaveEnabled、reloadRandomization（預設允許）、locale（zh-TW）。RngState：algorithmVersion、seed、streamStates；測試固定種子，正式讀檔可重新取未來亂數種子。不可重寫已提交歷史或已確定事件。
+索引：公司→有效合約、人物→成員紀錄、團體→作品、日期→排程/帳本/事件、作品→榜單、人物→關係、存檔→revision。索引可重建，不是第二份真實來源。匯入先驗證版本、大小、型別、數值、引用及日期，再建立新槽；未知新版本拒絕，舊版逐級遷移並保留原檔。Safari 可能清除本機資料，鼓勵定期匯出。
+
+## 13. 指令、驗證與驗收
+Command：commandId、actorCompanyId、type、payload、expectedRevision；Result：ok、errors、newRevision、domainEvents。領域事件含 eventId、type、gameDate、sourceId、causeId、payload。UI 不直接改 WorldState；玩家與 NPC 共用驗證。失敗不留下部分扣款或重複活動。時間中斷保存游標及 pendingDecision。
+必測：唯一 ID、外鍵完整、日期順序、年齡與六個月門檻、20 歲退訓、合約範圍、排程衝突、能力範圍、粉絲標籤與數量、股權合計、帳本對帳、庫存、隱藏資訊投影、重大事件續行、重複指令、存檔往返與遷移、長期 NPC 模擬。低頻角色仍處理到期合約及必要支出。
+
+## 14. 尚待定案
+開局資金、公司固定名單、技能精度與成長公式、人氣與粉絲轉換、薪資、復活注資額、榜單計分、事件頻率、個人 IG 門檻、素材分配及手機效能門檻均待後續規格與測試。此版採用整數韓元、基點、穩定 ID、分表及欄位命名等技術決策；未改變已確認的玩法。尚未建立 TypeScript 型別、IndexedDB 或實際網站。
