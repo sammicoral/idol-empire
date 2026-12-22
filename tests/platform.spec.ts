@@ -245,7 +245,9 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
   await go(page, "產業歷史");
   await expect(main.locator(".line:not(.headings)")).toHaveCount(24);
   await page.getByLabel("全站搜尋").click();
-  const input = main.getByRole("searchbox");
+  const input = main.getByRole("searchbox", {
+    name: "搜尋公司、藝人、團體、作品或功能",
+  });
   for (const q of ["私人分數", "秘密關係"]) {
     await input.fill(q);
     await expect(main).toContainText("找到 0 筆");
@@ -261,6 +263,7 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
     await expect(main.locator(".results a").first()).toBeVisible();
   }
   await main.locator(".results a").first().click();
+  await expect(main.locator("h2")).toHaveText("財務總覽");
   await page.reload();
   await expect(main.locator("h2")).toHaveText("財務總覽");
   await fits(page);
