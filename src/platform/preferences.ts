@@ -14,7 +14,6 @@ export const cards = [
   "娛樂產業動態",
 ];
 const defaults = {
-  compact: false,
   collapsed: false,
   badge: true,
   artists: false,
@@ -46,7 +45,10 @@ export function useLocal<T>(key: string, initial: T) {
 }
 export function usePrefs() {
   const [data, save, failed] = useLocal("idol.platform.1", defaults);
-  const prefs = { ...defaults, ...data };
+  const { compact: _obsolete, ...current } = data as Prefs & {
+    compact?: boolean;
+  };
+  const prefs = { ...defaults, ...current };
   const change: Change = (patch) => save({ ...prefs, ...patch });
   return { prefs, change, failed };
 }

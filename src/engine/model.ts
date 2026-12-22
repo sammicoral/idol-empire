@@ -1,3 +1,4 @@
+import type { Grade, Gender } from "../data/content/core";
 import type { levels } from "../data/balance";
 export type Setup = {
   mode: number;
@@ -12,6 +13,14 @@ type Entity<K extends string> = {
   updatedOn: string;
 };
 export type Company = Entity<"company"> & {
+  profile?: {
+    size: string;
+    focus: string;
+    strategy?: number[];
+    listed?: boolean;
+    target?: number;
+    history: string[];
+  };
   name: string;
   brandColor: string | null;
   cashKRW: number | null;
@@ -26,20 +35,36 @@ export type Person = Entity<"person"> & {
   roles: Role[];
   trainingStartOn: string | null;
   debutOn: string | null;
-  portraitAssetId: null;
+  portraitAssetId: string | null;
+  identity?: Identity;
+  profile?: Profile;
+  archived?: boolean;
+  retired?: boolean;
+  opinion?: { pressure: number; confidence: number; requests: string[] };
 };
 type Contract = Entity<"contract"> & {
   personId: Person["id"];
   companyId: Company["id"];
   groupId: Group["id"] | null;
   kind: "artist" | "solo" | "staff" | "trainee";
-  status: "active";
+  status: "active" | "ended";
+  endOn?: string;
   startOn: string;
 };
 export type Group = Entity<"group"> & {
   name: string;
   debutOn: string;
   companyId: Company["id"];
+  brand?: {
+    gender: Gender;
+    concepts: string[];
+    grade: Grade;
+    fandom: string;
+    activity: string;
+    market: string;
+    disbandedOn?: string;
+    generation: number;
+  };
   membershipIds: Id<"membership">[];
 };
 type Membership = Entity<"membership"> & {
@@ -47,9 +72,20 @@ type Membership = Entity<"membership"> & {
   groupId: Group["id"];
   joinedOn: string;
   leaderFlag: boolean;
-  leftOn: null;
+  leftOn: string | null;
 };
-type Song = Entity<"song"> & {
+export type Song = Entity<"song"> & {
+  music?: {
+    albumId: Id<"album">;
+    genre: string;
+    secondary: string;
+    theme: string;
+    language: string;
+    lead: boolean;
+    credits: Record<string, string>;
+    peak: number;
+    derivedFrom?: Id<"song">;
+  };
   title: string;
   performerId: Group["id"] | Person["id"];
   releasedOn: string;
@@ -57,6 +93,11 @@ type Song = Entity<"song"> & {
 type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
   schemaVersion: 1;
+  worldContentVersion?: string;
+  albums?: Table<Album>;
+  awards?: Award[];
+  marketTargets?: number[];
+
   balanceVersion: string;
   worldSeed: number;
   rngState: number;
@@ -70,4 +111,59 @@ export interface World {
   groups: Table<Group>;
   memberships: Table<Membership>;
   songs: Table<Song>;
+}
+export interface Identity {
+  stage: string;
+  local: string;
+  roman: string;
+  gender: "男" | "女";
+  ancestry: string;
+  background: string;
+  nationality: string;
+  born: string;
+  raised: string;
+  native: string;
+  aliasType: string;
+}
+export interface Profile {
+  position: string;
+  skills: number[];
+  popularity: number;
+  grade: Grade;
+  share?: number;
+  goal: string;
+  health: "健康" | "短期病休" | "長期病休";
+  personality?: string;
+  stressTolerance?: number;
+  psychology?: string;
+  relationships?: string[];
+}
+export type Album = Entity<"album"> & {
+  title: string;
+  performerId: Song["performerId"];
+  companyId: Company["id"];
+  releasedOn: string;
+  tracks: Song["id"][];
+  lead: Song["id"];
+  concept: string;
+  market: string;
+  sales: number;
+  medium: string;
+  type:
+    | "數位單曲"
+    | "Single Album"
+    | "Mini Album"
+    | "Full Album"
+    | "Repackage"
+    | "精選專輯"
+    | "OST"
+    | "合作單曲"
+    | "特別專輯"
+    | "海外版本";
+  sourceId?: Id<"album">;
+};
+export interface Award {
+  year: number;
+  name: "年度大賞" | "新人獎";
+  albumId: Id<"album">;
 }

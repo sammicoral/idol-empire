@@ -126,3 +126,9 @@ Command：commandId、actorCompanyId、type、payload、expectedRevision；Resul
 ### V0.1.3 相容性補充
 
 V0.1.2 與 V0.1.2.1 的 schemaVersion 1 初始快照維持原樣。畫面讀取時由既有資料衍生統計及歷史索引。儀表板順序、隱藏項目、密度、側欄、名單及通知偏好皆為獨立介面設定。舊存檔缺少設定時使用預設配置。通知由 ID、標題、類別、重要度、日期及目標頁組成，已讀 ID 按世界種子區隔。
+
+### V0.1.3.1 內容層
+
+世界根新增可選 worldContentVersion、albums、awards、marketTargets。schemaVersion 1 保留。舊版缺少這些欄位時不重建。公司 profile 含規模、定位、沿革及可選策略和營收目標。團體 brand 保存概念、目標市場、粉絲名、活動狀態、解散日界線、世代和等級。成員及合約可結束，歷史身份 archived 與個人 retired 分開。Person.identity 保存多語姓名、國籍、背景、出生及成長地、母語。profile 分開個人等級、人氣、團內占比、能力與私人欄位。portraitAssetId 為持久素材鍵。opinion 預留壓力、自信和主動需求。
+
+歌曲 music 關聯專輯、曲風、語言、主題、創作者、主打狀態與歷史名次。Album 以演出者、公司、主打歌及曲目 ID 相連，保留來源專輯欄位。Award 關聯獎項年份、名稱及發行 ID。初始目錄並非動態播放、銷售或財務帳本。具體規則與權利限制見 WORLD_CONTENT.md。

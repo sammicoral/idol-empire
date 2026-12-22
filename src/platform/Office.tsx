@@ -188,7 +188,6 @@ export function Preferences({
   only = false,
 }: Config & { dark: boolean; toggle: () => void; only?: boolean }) {
   const switches = {
-    compact: "緊湊模式",
     artists: "藝人預設表格模式",
     trainees: "練習生預設表格模式",
     collapsed: "收合桌面選單",
@@ -222,7 +221,7 @@ export function Preferences({
       </div>
       {!only && (
         <>
-          <p>關閉緊湊模式即使用舒適模式。關閉表格模式即使用卡片。</p>
+          <p>關閉表格模式即使用卡片。</p>
           <h3>儀表板配置</h3>
           <Customize prefs={prefs} change={change} />
         </>

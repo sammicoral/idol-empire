@@ -8,3 +8,4 @@
 - GAME_BALANCE.md：數值平衡規格
 - UI_UX.md：介面設計規格
 - ROADMAP.md：開發路線圖
+- WORLD_CONTENT.md：世界觀、命名、公開資訊與核心公司及成員名冊

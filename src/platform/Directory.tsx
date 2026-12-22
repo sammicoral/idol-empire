@@ -8,6 +8,7 @@ import {
   Table2,
 } from "lucide-react";
 import { type Entry, type View } from "./view";
+import { rank } from "../data/content/core";
 import { normalize } from "./format";
 import { pages, href, upcoming } from "./routes";
 import { type Prefs, type Change } from "./preferences";
@@ -46,14 +47,21 @@ export function directoryRows(
   const collator = new Intl.Collator("zh-TW");
   return items
     .filter(
-      (e) => (!filter || e.tag === filter) && normalize(e.name).includes(key),
+      (e) =>
+        (!filter || e.tag === filter) &&
+        normalize(
+          e.name + " " + ("keywords" in e ? (e.keywords ?? "") : ""),
+        ).includes(key),
     )
     .sort((a, b) =>
-      order === "名稱"
-        ? collator.compare(a.name, b.name)
-        : order === "年齡"
-          ? a.age! - b.age!
-          : (order === "日期由新到舊" ? -1 : 1) * a.date.localeCompare(b.date),
+      order === "人氣等級"
+        ? rank(b.grade ?? "F") - rank(a.grade ?? "F")
+        : order === "名稱"
+          ? collator.compare(a.name, b.name)
+          : order === "年齡"
+            ? a.age! - b.age!
+            : (order === "日期由新到舊" ? -1 : 1) *
+              a.date.localeCompare(b.date),
     );
 }
 const size = 24;
@@ -119,6 +127,7 @@ export function Directory({
         <span role={role}>
           {history ? e.kind + " · " : ""}
           {e.tag}
+          {e.grade && <b className="grade">{e.grade}</b>}
           {e.age != null ? " · " + e.age + " 歲" : ""}
         </span>
         <span role={role}>{id && <Link v={v} id={id} />}</span>
@@ -127,17 +136,20 @@ export function Directory({
     );
   }
   if (!items.length)
-    return (
-      <Empty>
-        目前沒有
-        {page === "個人藝人"
-          ? "已出道藝人"
-          : page === "員工管理"
-            ? "核心員工"
-            : page}
-        。
-      </Empty>
-    );
+    if (page === "歷史陣容" || page === "專輯與單曲")
+      return <Empty>此存檔沒有這類歷史資料。</Empty>;
+    else
+      return (
+        <Empty>
+          目前沒有
+          {page === "個人藝人"
+            ? "已出道藝人"
+            : page === "員工管理"
+              ? "核心員工"
+              : page}
+          。
+        </Empty>
+      );
   return (
     <>
       <div className="filters">
@@ -171,6 +183,7 @@ export function Directory({
         >
           {[
             "名稱",
+            ...(items.some((e) => e.grade) ? ["人氣等級"] : []),
             "日期由新到舊",
             "日期由舊到新",
             ...(items[0].age != null ? ["年齡"] : []),
@@ -207,7 +220,7 @@ export function Directory({
             ))}
           </div>
           {batch.map((e) => (
-            <div role="row" key={e.id} className="line">
+            <div role="row" key={e.id + e.date + e.tag} className="line">
               {row(e)}
             </div>
           ))}
@@ -215,7 +228,7 @@ export function Directory({
       ) : (
         <div className="tiles">
           {batch.map((e) => (
-            <article key={e.id} className="panel entity">
+            <article key={e.id + e.date + e.tag} className="panel entity">
               {row(e)}
             </article>
           ))}
@@ -240,7 +253,11 @@ export function GlobalSearch({ v }: { v: View }) {
     .map((name) => ({ name, id: name, kind: "功能" }));
   const key = normalize(q);
   const result = key
-    ? [...links, ...v.search].filter((e) => normalize(e.name).includes(key))
+    ? [...links, ...v.search].filter((e) =>
+        normalize(
+          e.name + " " + ("keywords" in e ? (e.keywords ?? "") : ""),
+        ).includes(key),
+      )
     : links;
   return (
     <>

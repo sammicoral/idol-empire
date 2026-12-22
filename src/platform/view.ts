@@ -2,7 +2,21 @@ import { levels, scenarios, unit } from "../data/balance";
 import type { World } from "../engine/model";
 import { months } from "./format";
 
+import { publicProfile, type Facts } from "./publicProfile";
+import type { Grade } from "../data/content/core";
+import { strategyLabels } from "../data/content/companies";
 export interface Entry {
+  facts?: Facts;
+  keywords?: string;
+  grade?: Grade;
+  skills?: Facts;
+  nationality?: string;
+  legal?: string;
+  archived?: boolean;
+  album?: string;
+  tracks?: string[];
+  lead?: string;
+  history?: string[];
   id: string;
   name: string;
   kind: string;
@@ -28,7 +42,26 @@ export function project(w: World) {
     name: c.name,
     kind: "公司",
     date: c.foundedOn,
-    tag: c.id === owner ? "玩家公司" : "競爭公司",
+    tag: c.id === owner ? "玩家公司" : (c.profile?.size ?? "競爭公司"),
+    history: c.profile?.history,
+    facts: c.profile
+      ? {
+          定位: c.profile.focus,
+          規模: c.profile.size,
+          ...(c.profile.strategy
+            ? {
+                上市狀態: c.profile.listed ? "已上市" : "尚未上市",
+                初始營收占比目標: c.profile.target + "%（非實際營收）",
+                ...Object.fromEntries(
+                  strategyLabels.map((label, i) => [
+                    label,
+                    c.profile!.strategy![i],
+                  ]),
+                ),
+              }
+            : {}),
+        }
+      : undefined,
   }));
   const groups: Entry[] = Object.values(w.groups).map((g) => ({
     id: g.id,
@@ -37,6 +70,20 @@ export function project(w: World) {
     date: g.debutOn,
     company: g.companyId,
     members: g.membershipIds.map((id) => w.memberships[id].personId),
+    grade: g.brand?.grade,
+    keywords: g.brand?.fandom,
+    archived: !!g.brand?.disbandedOn,
+    facts: g.brand
+      ? {
+          活動狀態: g.brand.activity,
+          人氣等級: g.brand.grade,
+          類型: g.brand.gender === "混合" ? "混合團體" : g.brand.gender + "團",
+          粉絲名稱: g.brand.fandom,
+          品牌概念: g.brand.concepts.join("、"),
+          世代: "第 " + g.brand.generation + " 代",
+          目標市場: g.brand.market,
+        }
+      : undefined,
     tag: g.membershipIds.length + " 人團體",
   }));
   const leaders = new Set(
@@ -53,7 +100,10 @@ export function project(w: World) {
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
     people.push({
       id: p.id,
-      name: p.legalName,
+      name: p.identity?.stage ?? p.legalName,
+      legal: p.legalName,
+      archived: p.archived || p.retired,
+      ...publicProfile(p, own),
       kind,
       company: c.companyId,
       group: c.groupId ?? undefined,
@@ -81,17 +131,81 @@ export function project(w: World) {
     kind: "作品",
     date: s.releasedOn,
     performer: s.performerId,
+    album: s.music?.albumId,
+    company: s.music ? w.albums?.[s.music.albumId].companyId : undefined,
+    facts: s.music
+      ? {
+          類別: s.music.lead ? "主打歌" : "收錄曲",
+          主曲風: s.music.genre,
+          次曲風: s.music.secondary,
+          歌詞主題: s.music.theme,
+          演唱語言: s.music.language,
+          歷史最高名次: s.music.peak,
+          ...s.music.credits,
+        }
+      : undefined,
     tag: s.releasedOn.slice(0, 4) + " 年",
   }));
-  const all = [...companies, ...groups, ...people, ...songs];
+  const albums: Entry[] = Object.values(w.albums ?? {}).map((a) => ({
+    id: a.id,
+    name: a.title,
+    kind: "專輯",
+    tag: a.type,
+    date: a.releasedOn,
+    performer: a.performerId,
+    company: a.companyId,
+    tracks: a.tracks,
+    lead: a.lead,
+    facts: {
+      類型: a.type,
+      專輯概念: a.concept,
+      發行市場: a.market,
+      主要媒介: a.medium,
+      歷史銷量: a.sales.toLocaleString("zh-TW") + " 份",
+    },
+    history: w.awards
+      ?.filter((t) => t.albumId === a.id)
+      .map((t) => t.year + " " + t.name),
+  }));
+  const all = [...companies, ...groups, ...people, ...songs, ...albums];
   const byId = new Map(all.map((e) => [e.id, e]));
   const artists = people.filter((e) => e.kind === "藝人");
-  const history = [...companies, ...groups, ...artists, ...songs]
-    .filter((e) => e.date < w.gameDate && e.date >= "2000-01-01")
+  const history: Entry[] = [
+    ...companies,
+    ...groups,
+    ...artists,
+    ...songs,
+    ...albums,
+  ]
+    .filter(
+      (e) =>
+        e.date < w.gameDate &&
+        e.date >= (w.worldContentVersion ? "1990-01-01" : "2000-01-01"),
+    )
     .map((e) => ({
       ...e,
-      tag: e.kind === "公司" ? "成立" : e.kind === "作品" ? "發行" : "出道",
+      tag: e.kind === "公司" ? "成立" : e.performer ? "發行" : "出道",
     }));
+  for (const c of companies)
+    for (const milestone of c.history?.slice(1) ?? [])
+      history.push({
+        ...c,
+        date: milestone.slice(0, 4),
+        tag: milestone.slice(5),
+      });
+  for (const a of albums)
+    for (const award of a.history ?? [])
+      history.push({ ...a, date: award.slice(0, 4), tag: award.slice(5) });
+  for (const g of groups)
+    if (g.archived)
+      history.push({
+        ...g,
+        date: w.groups[g.id as keyof World["groups"]].brand!.disbandedOn!.slice(
+          0,
+          4,
+        ),
+        tag: "解散",
+      });
   const mine = (e: Entry) => e.company === owner;
   const lists: Record<string, Entry[]> = {
     旗下團體: groups.filter(mine),
@@ -100,8 +214,10 @@ export function project(w: World) {
     員工管理: people.filter((e) => e.kind === "員工"),
     競爭公司: companies.filter((e) => e.id !== owner),
     公司資料庫: companies,
-    藝人資料庫: artists,
-    團體資料庫: groups,
+    藝人資料庫: artists.filter((e) => !e.archived),
+    團體資料庫: groups.filter((e) => !e.archived),
+    歷史陣容: [...groups, ...artists].filter((e) => e.archived),
+    專輯與單曲: albums,
     音樂作品: songs,
     產業歷史: history,
   };

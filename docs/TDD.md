@@ -86,3 +86,7 @@ DATA_SCHEMA.md：欄位、型別、索引、資料關聯與驗證。GAME_BALANCE
 ## V0.1.3 管理平台
 
 src/platform/view.ts 明列玩家可見欄位，名單、詳情、資料庫與搜尋共用投影。雜湊路由僅解析已知功能與可見 ID。每批最多 24 筆。介面偏好與依世界區分的通知已讀紀錄使用 localStorage；讀取舊世界不寫回 IndexedDB。時間入口尚未提供 advanceWeek，行事曆暫列遊戲當日起七日。重要事件與活動留待模擬引擎提供。
+
+## V0.1.3.1 世界內容
+
+固定資料及名稱語料位於 src/data/content，生成流程分為 identity、world、music。新世界使用獨立內容版本，固定核心抽樣與世界種子分開。validateContent 驗證開局快照，不能當作未來動態世界的永久限制。舊版生成器僅在 tests/legacyWorld.ts 作相容測試，不隨網站打包。publicProfile 明列可見欄位後才交由搜尋、資料庫和詳情頁使用。載入不得用新內容替換舊快照。

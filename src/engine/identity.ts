@@ -1,0 +1,233 @@
+import * as n from "../data/content/names";
+import {
+  core,
+  readings,
+  type CoreMember,
+  rank,
+  type Grade,
+} from "../data/content/core";
+import type { Identity, Person } from "./model";
+import { random } from "./random";
+export type Draw = ReturnType<typeof random>["int"];
+export function shuffled<T>(list: T[], int: Draw) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = int(0, i);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+export const key = (text: string) =>
+  text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+// Reserve punctuation/case variants and one-letter English spelling neighbours.
+export function near(code: string, reserved: Set<string>) {
+  if (reserved.has(code)) return true;
+  if (!/^[a-z0-9]{5,}$/.test(code)) return false;
+  for (const other of reserved) {
+    if (Math.abs(code.length - other.length) > 1 || other.length < 5) continue;
+    let i = 0;
+    while (code[i] === other[i] && i < code.length) i++;
+    if (
+      code.slice(i + Number(code.length >= other.length)) ===
+      other.slice(i + Number(code.length <= other.length))
+    )
+      return true;
+  }
+  return false;
+}
+export const ancestry = [
+  "韓裔",
+  "日本",
+  "中國",
+  "台灣",
+  "混血",
+  "泰國",
+  "其他東南亞",
+];
+export const category = (s: string) =>
+  s.includes("混血")
+    ? 4
+    : s.startsWith("韓")
+      ? 0
+      : ({ 日本: 1, 中國: 2, 台灣: 3, 泰國: 5 }[s] ?? 6);
+export function pool(total: number, int: Draw, fixed: CoreMember[] = []) {
+  const counts = [0.7, 0.08, 0.06, 0.05, 0.04, 0.03, 0.04].map((v) =>
+    Math.floor(v * total),
+  );
+  let extra = total - counts.reduce((a, b) => a + b);
+  for (const i of [3, 5, 0, 1, 2, 4, 6]) if (extra-- > 0) counts[i]++;
+  for (const m of fixed) counts[category(m.background)]--;
+  return shuffled(
+    counts.flatMap((count, k) => Array<number>(count).fill(k)),
+    int,
+  );
+}
+export function portrait(p: Person, player: boolean, group?: Grade) {
+  if (p.portraitAssetId) return p.portraitAssetId;
+  if (p.roles.includes("staff") || p.archived || p.retired) return null;
+  const allowed =
+    player ||
+    (!p.roles.includes("trainee") &&
+      rank(group ?? p.profile?.grade ?? "F") >= rank("S"));
+  return allowed ? "portrait:" + p.id : null;
+}
+const aliases = ["完整本名", "名字", "衍生", "韓文", "英文"];
+const givenCountry = ["韓國", "日本", "中國", "台灣", "美國", "泰國", "越南"];
+const tongues: Record<string, string> = {
+  韓國: "韓語",
+  日本: "日語",
+  中國: "普通話",
+  台灣: "華語",
+  美國: "英語",
+  澳洲: "英語",
+  泰國: "泰語",
+  菲律賓: "菲律賓語",
+  越南: "越南語",
+  印尼: "印尼語",
+  加拿大: "英語",
+};
+export function identityFactory(seed: number) {
+  const { int } = random(seed);
+  const pick = <T>(a: readonly T[]) => a[int(0, a.length - 1)];
+  const fixed = core.flatMap((c) => c[9]);
+  const used = new Set(fixed.map((m) => key(m.legal))),
+    stages = new Set(fixed.map((m) => key(m.stage)));
+  const family = Object.keys(n.family);
+  return (
+    k: number,
+    gender: Identity["gender"],
+    born: number,
+    member?: CoreMember,
+    artist = true,
+  ): { legal: string; identity: Identity } => {
+    const sex = gender === "男" ? 0 : 1;
+    let country = givenCountry[k],
+      background = member?.background ?? country;
+    if (background.includes("澳洲")) country = "澳洲";
+    if (background.includes("美國")) country = "美國";
+    let legal = member?.legal ?? "",
+      local = legal,
+      roman = "",
+      given = "",
+      short = "",
+      stage = member?.stage ?? "",
+      aliasType = member ? "指定" : "本名";
+    if (member && readings[stage]) {
+      const [hangul, ...parts] = readings[stage].split(" ");
+      local = hangul;
+      roman = parts.join(" ");
+    }
+    if (!member) {
+      const era = (names: string[]) =>
+        pick(
+          born < 1989
+            ? names.slice(0, Math.ceil(names.length * 0.66))
+            : names.slice(Math.floor(names.length * 0.12)),
+        );
+      for (let attempt = 0; attempt < 128; attempt++) {
+        if (k === 0) {
+          const surname = pick(family),
+            g = era(n.korean[sex]),
+            syllables = [...g].map((c) => n.syllable[c]);
+          given = syllables.map((x) => x.zh).join("");
+          local = surname + g;
+          legal = n.family[surname].zh + given;
+          short = syllables[0].latin + syllables[1].latin.toLowerCase();
+          roman = n.family[surname].latin + " " + short;
+        } else if (k <= 3) {
+          const books = [n.japanese, n.china, n.taiwan],
+            families = [n.jpFamily, n.cnFamily, n.twFamily];
+          given = era(books[k - 1][sex]);
+          legal = pick(families[k - 1]) + given;
+          local = legal;
+          short = given.at(-1)! + given.at(-1)!;
+        } else if (k === 4) {
+          const mix = pick([
+            ["韓美混血", "美國", "Kim Park Moon Choi Han Jung Lee Shin"],
+            ["日美混血", "美國", "Mori Ito Yamada Sato Aoki"],
+            ["台加混血", "加拿大", "Lin Chen Wu Tsai Huang"],
+            ["韓澳混血", "澳洲", "Chung Yoon Seo Bae Kang"],
+          ]);
+          background = mix[0];
+          country = mix[1];
+          given = pick(n.western[sex]);
+          legal = given + " " + pick(n.words(mix[2]));
+          local = roman = legal;
+          short = given + " " + legal.split(" ")[1][0] + ".";
+        } else if (k === 5) {
+          given = pick(n.thai[sex]);
+          legal = given + " " + pick(n.thaiFamily);
+          local = roman = legal;
+          short = pick(n.nick);
+        } else {
+          const [origin, , families, men, women] = pick(n.other);
+          country = background = origin;
+          given = pick(sex ? women : men);
+          const last = pick(families);
+          legal =
+            origin === "越南"
+              ? last + " " + (sex ? "Thị" : "Văn") + " " + given
+              : given + " " + last;
+          local = roman = legal;
+          short = given + " " + last[0] + ".";
+        }
+        if (!used.has(key(legal)) && !stages.has(key(legal))) break;
+      }
+      if (used.has(key(legal))) throw Error("姓名素材不足");
+      used.add(key(legal));
+      if (artist) {
+        const value = int(0, 99),
+          type =
+            value < 20
+              ? 0
+              : value < 60
+                ? 1
+                : value < 75
+                  ? 2
+                  : value < 85
+                    ? 3
+                    : 4;
+        const choices = [
+          legal,
+          given,
+          short,
+          pick(n.stageKorean),
+          pick(n.stageEnglish),
+        ];
+        for (const candidate of [type, 1, 2, 3, 4, 0]) {
+          const option = choices[candidate];
+          if (!near(key(option), stages)) {
+            stage = option;
+            aliasType = aliases[candidate];
+            break;
+          }
+        }
+        if (!stage) {
+          stage =
+            n.stageEnglish.find((name) => !near(key(name), stages)) ?? legal;
+          aliasType = stage === legal ? aliases[0] : aliases[4];
+        }
+        stages.add(key(stage));
+      } else stage = legal;
+    }
+    return {
+      legal,
+      identity: {
+        stage,
+        aliasType,
+        local,
+        roman,
+        gender,
+        background,
+        ancestry: ancestry[k],
+        nationality: country,
+        born: country,
+        raised: country,
+        native: tongues[country],
+      },
+    };
+  };
+}

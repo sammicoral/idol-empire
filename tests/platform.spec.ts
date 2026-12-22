@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { generate } from "../src/engine/world";
+import { generate } from "./legacyWorld";
 import { project } from "../src/platform/view";
 import { amount, months, normalize, week } from "../src/platform/format";
 import { scenarios } from "../src/data/balance";
@@ -146,10 +146,10 @@ for (const [i, s] of scenarios.entries()) {
       await page.getByText("恢復預設配置").click();
       await expect(main.locator(".metric")).toHaveCount(12);
       await page.getByLabel("遊戲設定", { exact: true }).click();
-      await page.getByLabel("緊湊模式").check();
+      await expect(page.getByLabel("緊湊模式")).toHaveCount(0);
       await page.getByLabel("深色模式").check();
       await page.reload();
-      await expect(page.locator(".platform")).toHaveClass(/compact/);
+      await expect(page.locator(".platform")).not.toHaveClass(/compact/);
       await expect(page.locator(".managed")).toHaveAttribute(
         "data-theme",
         "dark",
