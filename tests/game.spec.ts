@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+  [768, 1024],
+  [1024, 768],
+  [1440, 900],
+]) {
+  test("建立與讀取 " + width, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width, height });
+    await page.goto("./");
+    const button = (name: string) => page.getByRole("button", { name });
+    const advance = () => button("下一步").click();
+    const brand = () =>
+      page
+        .locator(".page")
+        .evaluate((el) =>
+          getComputedStyle(el).getPropertyValue("--brand").trim(),
+        );
+    const fits = async () =>
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+    expect(await brand()).toBe("#C15C8C");
+    await button("開始新遊戲").click();
+    await expect(page.locator(".choice")).toHaveCount(5);
+    await button("瀕臨破產").click();
+    await fits();
+    await advance();
+    await expect(page.locator(".choice")).toHaveText(["輕鬆", "普通", "困難"]);
+    await expect(button("普通")).toHaveAttribute("aria-pressed", "true");
+    await button("困難").click();
+    await advance();
+    await advance();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.getByLabel("公司名稱").fill("晨露");
+    await button("松石綠").click();
+    expect(await brand()).toBe("#128578");
+    await page.locator("input[type=color]").fill("#ffff00");
+    await button("切換至深色主題").click();
+    expect(await brand()).toBe("#FFFF00");
+    await fits();
+    await advance();
+    await button("上一步").click();
+    await expect(page.getByLabel("公司名稱")).toHaveValue("晨露");
+    await advance();
+    await button("建立世界").click();
+    await expect(page.getByText("公司總覽")).toBeVisible();
+    await fits();
+    await page.reload();
+    await button("繼續遊戲").click();
+    await expect(page.getByText("晨露")).toBeVisible();
+    expect(await brand()).toBe("#FFFF00");
+    await button("返回首頁").click();
+    await button("開始新遊戲").click();
+    await advance();
+    await advance();
+    await button("海洋藍").click();
+    await page.getByLabel("公司名稱").fill("新月");
+    await advance();
+    await button("覆蓋並建立世界").click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await button("取消").click();
+    expect(await brand()).toBe("#FFFF00");
+    await page.reload();
+    await button("繼續遊戲").click();
+    await expect(page.getByText("晨露")).toBeVisible();
+  });
+}
+test("同意覆蓋後讀取新公司", async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto("./");
+  for (const name of ["初代", "二代"]) {
+    await page.getByText("開始新遊戲").click();
+    await page.getByText("下一步").click();
+    await page.getByText("下一步").click();
+    await page.getByLabel("公司名稱").fill(name);
+    if (name === "二代") await page.getByLabel("松石綠").click();
+    await page.getByText("下一步").click();
+    if (name === "二代") await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: /建立世界/ }).click();
+    await page.getByText("返回首頁").click();
+  }
+  await page.reload();
+  await page.getByText("繼續遊戲").click();
+  await expect(page.getByText("二代")).toBeVisible();
+  await expect(page.locator(".page")).toHaveAttribute("style", /#128578/);
+});

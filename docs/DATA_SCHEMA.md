@@ -46,7 +46,7 @@ interface WorldState {
 上述型別名稱為後續實作契約，非可直接編譯的完整程式。擴充表可按模組加入。worldId、revision、simulationCursor（目標日期、日步驟、階段）、gameStatus（active/gameOver）、rescueUsed、worldSeed 為根狀態附加欄位。初始化後驗證所有外鍵；2020 年開局，固定核心與部分隨機，2000–2019 歷史，不生成疫情。中型規模目標依 GDD。
 
 ## 3. 公司、部門與人員（V0.1 / V0.6）
-- Company：id、name、foundedOn、country、status、reputation、cashKRW、parentCompanyId、strategy、simulationTier、departmentIds、facilityIds、goals、governanceStatus、listedOn、brandColor。status: active/distressed/restructuring/acquired/bankrupt/closed。公司現金為帳本結算快取，須對帳。
+- Company：id、name、foundedOn、country、status、reputation、cashKRW、parentCompanyId、strategy、simulationTier、departmentIds、facilityIds、goals、governanceStatus、listedOn、brandColor。玩家公司的 brandColor 隨世界存檔，載入時套用全站，深淺偏好獨立於存檔。status: active/distressed/restructuring/acquired/bankrupt/closed。公司現金為帳本結算快取，須對帳。
 - CompanyStrategy：riskTolerance、artistCare、qualityPriority、innovation、financialDiscipline、globalAmbition、ethics、planningHorizon、targetSegments。均為獨立傾向，不直接等同事件機率。
 - Department：companyId、type、managerPersonId、headcount、payrollKRW、capacity、delegationMode（manual/approval/auto）、budgetLimitKRW。普通員工群體管理；核心員工透過人物與雇用合約連結。
 - Facility：companyId、type、level、capacity、maintenanceKRW、availability、status。使用排程不得超容量。

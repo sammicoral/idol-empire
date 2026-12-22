@@ -22,8 +22,9 @@ for (const [width, height] of [
         path: "/tmp/home" + width + ".png",
         fullPage: true,
       });
-    for (const name of ["開始新遊戲", "繼續遊戲"])
-      await expect(page.getByRole("button", { name })).toBeDisabled();
+    await expect(page.getByText("開始新遊戲")).toBeEnabled();
+    const name = "繼續遊戲";
+    await expect(page.getByRole("button", { name })).toBeDisabled();
     await page.getByRole("button", { name: "遊戲設定" }).click();
     await page.getByText("深色", { exact: true }).click();
     await page.keyboard.press("Escape");
@@ -32,7 +33,7 @@ for (const [width, height] of [
     await expect(page.locator(".page")).toHaveAttribute("data-theme", "dark");
     await page.getByLabel("切換至淺色主題").click();
     await page.getByText("關於遊戲").click();
-    await expect(page.getByRole("dialog")).toContainText("V0.1.1");
+    await expect(page.getByRole("dialog")).toContainText("V0.1.2");
     await page.getByLabel("關閉").click();
   });
 }

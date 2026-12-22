@@ -2,11 +2,9 @@
   box-sizing: border-box;
 }
 .page {
-  --bg: #f5f6fa;
   --ink: #202333;
   --muted: #626879;
-  --line: #dfe1eb;
-  --accent: #6957b8;
+
   --panel: white;
   background: var(--bg);
   color: var(--ink);
@@ -24,12 +22,10 @@
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #151722;
+
   --ink: #f2f3f8;
   --panel: #202332;
   --muted: #b3b8ca;
-  --line: #383d50;
-  --accent: #b2a3f5;
 }
 header,
 footer,
@@ -200,8 +196,13 @@ p {
   overflow: hidden;
   aspect-ratio: 1;
   border-radius: 24px;
-  background: linear-gradient(135deg, #e6e1ff, #b6a2f5 54%, #8570ce);
-  color: #292249;
+  background: linear-gradient(
+    135deg,
+    var(--soft),
+    var(--label) 54%,
+    var(--brand)
+  );
+  color: #211e24;
 }
 .poster:before {
   content: "";
@@ -256,7 +257,7 @@ p {
 }
 .label {
   inset: 31%;
-  background: #c0acf9;
+  background: var(--label);
   box-shadow: 0 0 0 9px #12111c;
   display: grid;
   place-items: center;
@@ -269,7 +270,7 @@ p {
 }
 .label i,
 .shine {
-  background: #251c48;
+  background: #211e24;
   clip-path: polygon(
     50% 0,
     60% 38%,
@@ -287,7 +288,7 @@ p {
 .label small {
   width: 8%;
   aspect-ratio: 1;
-  background: #c0acf9;
+  background: var(--label);
   font-size: 0;
 }
 .orbit {
@@ -400,5 +401,169 @@ p {
 @media (max-width: 767px) {
   .serial {
     display: none;
+  }
+}
+.page {
+  --error: #a51d25;
+  --warning: #864000;
+  --success: #126333;
+  --profit: var(--success);
+  --loss: var(--error);
+  accent-color: var(--accent);
+}
+[data-theme="dark"] {
+  --error: #ffabb2;
+  --warning: #ffca82;
+  --success: #7ad9a6;
+}
+[role="alert"] {
+  color: var(--error);
+}
+.warning {
+  color: var(--warning);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+}
+.warning input {
+  min-width: 22px;
+  height: 22px;
+}
+nav button:first-child:enabled:hover,
+.primary:enabled:hover,
+.options button[aria-pressed="true"]:hover {
+  background: var(--accent);
+  filter: brightness(0.96);
+}
+.switch,
+.game button,
+.game strong,
+.game h3 svg {
+  color: var(--accent);
+}
+.game {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.game h2 {
+  margin: 18px 0 24px;
+}
+.game h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 21px;
+}
+.dot {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: var(--brand);
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+progress {
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+}
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.game button.choice,
+.game input[type="text"] {
+  width: 100%;
+  margin: 10px 0;
+  min-height: 56px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: inherit;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 16px;
+}
+.game button.choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+}
+.actions,
+.custom,
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.game .primary {
+  background: var(--accent);
+  color: var(--panel);
+  flex: 1;
+  min-height: 52px;
+}
+.swatches button {
+  color: white;
+  border-radius: 50%;
+  height: 46px;
+}
+.swatches [aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.custom input {
+  width: 52px;
+  height: 46px;
+  border: none;
+  background: none;
+}
+dl {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+}
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  flex-wrap: wrap;
+}
+dl div + div {
+  border-top: 1px solid var(--line);
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 768px) {
+  main:not(.home) {
+    grid-template-columns: 44% 48%;
+  }
+}
+@media (max-width: 767px) {
+  main:not(.home) .poster {
+    aspect-ratio: 4;
+  }
+  main:not(.home) .disc {
+    top: -82%;
+  }
+  main:not(.home) .orbit {
+    transform: rotate(-12deg);
   }
 }
