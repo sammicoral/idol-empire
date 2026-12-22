@@ -1,3 +1,4 @@
+import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import { type Entry, type View } from "./view";
 import { Avatar, Link } from "./Directory";
@@ -163,7 +164,18 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
               ...(e.members
                 ? { 出道日期: e.date, 成員人數: e.members.length + " 人" }
                 : {
-                    本名: e.legal ?? e.name,
+                    本名: (
+                      <>
+                        {e.legal ?? e.name}
+                        {e.editable && (
+                          <NameEditor
+                            key={e.id}
+                            id={e.id}
+                            before={e.editable}
+                          />
+                        )}
+                      </>
+                    ),
                     生日: e.birth,
                     年齡: e.age + " 歲",
                     國籍: e.nationality ?? "未有資料",

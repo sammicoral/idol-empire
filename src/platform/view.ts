@@ -5,7 +5,9 @@ import { months } from "./format";
 import { publicProfile, type Facts } from "./publicProfile";
 import type { Grade } from "../data/content/core";
 import { strategyLabels } from "../data/content/companies";
+import { eligible, spelling, type BirthName } from "../engine/birthName";
 export interface Entry {
+  editable?: BirthName;
   facts?: Facts;
   keywords?: string;
   grade?: Grade;
@@ -50,6 +52,9 @@ export function project(w: World) {
           規模: c.profile.size,
           ...(c.profile.strategy
             ? {
+                ...(c.profile.listingYear
+                  ? { 上市年份: c.profile.listingYear + " 年" }
+                  : {}),
                 上市狀態: c.profile.listed ? "已上市" : "尚未上市",
                 初始營收占比目標: c.profile.target + "%（非實際營收）",
                 ...Object.fromEntries(
@@ -102,6 +107,10 @@ export function project(w: World) {
       id: p.id,
       name: p.identity?.stage ?? p.legalName,
       legal: p.legalName,
+      editable:
+        own && c.kind === "trainee" && c.status === "active" && eligible(p)
+          ? spelling(p)
+          : undefined,
       archived: p.archived || p.retired,
       ...publicProfile(p, own),
       kind,
@@ -235,7 +244,9 @@ export function project(w: World) {
     cash: me.cashKRW,
     debt: me.debtKRW,
     state: me.status === "distressed" ? "瀕臨破產" : "營運中",
-    search: all.filter((e) => !["員工", "練習生"].includes(e.kind)),
+    search: all.filter(
+      (e) => e.kind !== "員工" && (e.kind !== "練習生" || e.company === owner),
+    ),
     noticeKey: "idol.notice." + w.worldSeed,
   };
 }

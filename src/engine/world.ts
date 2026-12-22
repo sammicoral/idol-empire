@@ -1,6 +1,8 @@
+import { reserveGroup } from "./brandPool";
 import { rules as r, scenarios, unit } from "../data/balance";
 import {
   companies,
+  listingYears,
   milestones,
   revenueTargets,
   strategies,
@@ -135,9 +137,15 @@ function chooseBrand(
       points += 5;
     return points;
   }
-  let best = 0;
-  for (let j = 1; j < available.length; j++)
-    if (score(available[j]) > score(available[best])) best = j;
+  let best = 0,
+    top = score(available[0]);
+  for (let j = 1; j < available.length; j++) {
+    const points = score(available[j]);
+    if (points > top) {
+      best = j;
+      top = points;
+    }
+  }
   return available.splice(best, 1)[0];
 }
 export function generate(setup: Setup, seed: number): World {
@@ -147,6 +155,7 @@ export function generate(setup: Setup, seed: number): World {
   const w: World = {
     schemaVersion: 1,
     worldContentVersion: version,
+    contentRevision: 2,
     balanceVersion: "0.2",
     worldSeed: seed,
     rngState: seed,
@@ -202,7 +211,8 @@ export function generate(setup: Setup, seed: number): World {
         ...(i < 4
           ? {
               strategy: [...strategies[i]],
-              listed: i < 3,
+              listed: true,
+              listingYear: listingYears[i],
               target: revenueTargets[i],
             }
           : {}),
@@ -272,6 +282,7 @@ export function generate(setup: Setup, seed: number): World {
       id,
       ...stamp(trainingStartOn ?? startOn),
       legalName: legal,
+      everDebuted: !!date,
       identity,
       birthDate: birthYear + "-" + md,
       roles: [role],
@@ -417,11 +428,15 @@ export function generate(setup: Setup, seed: number): World {
       setup.name,
     ].map(key),
   );
-  const available = shuffled(brands, int).filter((pair) => {
-    if (pair.some((name) => near(key(name), reserved))) return false;
+  // Shuffle the entire catalogue but only compare a working set of
+  // candidates for 66 groups. Keep scanning past reserved names.
+  const available: string[][] = [];
+  for (const pair of shuffled(brands, int)) {
+    if (pair.some((name) => near(key(name), reserved))) continue;
     pair.forEach((name) => reserved.add(key(name)));
-    return true;
-  });
+    available.push(pair);
+    if (available.length === 120) break;
+  }
   const genders = shuffled<Gender>(
     [...Array(31).fill("男"), ...Array(32).fill("女"), "混合", "混合", "混合"],
     int,
@@ -454,15 +469,9 @@ export function generate(setup: Setup, seed: number): World {
         : year >= 2005 && int(0, 2) === 1
           ? "日本"
           : "韓國";
-    const [name, fandom] = chooseBrand(
-      available,
-      year,
-      count,
-      gender,
-      market,
-      tags[0],
-      focus,
-    );
+    const [name, fandom] = available.length
+      ? chooseBrand(available, year, count, gender, market, tags[0], focus)
+      : reserveGroup(reserved);
     makeGroup(
       j + core.length,
       company,

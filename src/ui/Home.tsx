@@ -15,6 +15,7 @@ import { RecordArt } from "./RecordArt";
 
 import { Wizard } from "./Game";
 import { rose, palette } from "./colors";
+import { NameWriter } from "../platform/NameEditor";
 import { slot } from "../save";
 import type { World } from "../engine/model";
 import { Layout } from "../platform/Layout";
@@ -91,12 +92,23 @@ export function Home() {
         data-theme={theme}
         style={palette(color, dark)}
       >
-        <Layout
-          route={route}
-          v={view}
-          dark={dark}
-          toggle={() => choose(dark ? "light" : "dark")}
-        />
+        <NameWriter.Provider
+          value={async (id, name) => {
+            const result = await slot(undefined, saved!.worldSeed, {
+              id,
+              name,
+            });
+            if (!result) throw Error();
+            save(result);
+          }}
+        >
+          <Layout
+            route={route}
+            v={view}
+            dark={dark}
+            toggle={() => choose(dark ? "light" : "dark")}
+          />
+        </NameWriter.Provider>
       </div>
     );
   return (

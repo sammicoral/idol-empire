@@ -17,6 +17,11 @@ export function publicProfile(p: Person, own: boolean) {
     if (id.local !== p.legalName) facts.原文姓名 = id.local;
     if (id.roman && id.roman !== p.legalName) facts.羅馬拼音 = id.roman;
   }
+  if (p.birthSpelling) {
+    if (p.birthSpelling.local !== p.legalName)
+      facts.原文姓名 = p.birthSpelling.local;
+    if (p.birthSpelling.roman) facts.羅馬拼音 = p.birthSpelling.roman;
+  }
   if (profile) {
     facts.定位 = profile.position;
     facts.人氣等級 = profile.grade;
@@ -43,6 +48,14 @@ export function publicProfile(p: Person, own: boolean) {
             .map((label, i) => [label, profile.skills[i]]),
         )
       : undefined,
-    keywords: [p.legalName, id?.local, id?.roman].filter(Boolean).join(" "),
+    keywords: [
+      p.legalName,
+      id?.local,
+      id?.roman,
+      p.birthSpelling?.local,
+      p.birthSpelling?.roman,
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }

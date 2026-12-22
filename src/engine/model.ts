@@ -18,6 +18,7 @@ export type Company = Entity<"company"> & {
     focus: string;
     strategy?: number[];
     listed?: boolean;
+    listingYear?: number;
     target?: number;
     history: string[];
   };
@@ -31,6 +32,9 @@ export type Company = Entity<"company"> & {
 export type Role = "idol" | "soloist" | "trainee" | "staff";
 export type Person = Entity<"person"> & {
   legalName: string;
+  birthNameEdited?: boolean;
+  everDebuted?: boolean;
+  birthSpelling?: { local: string; roman: string };
   birthDate: string;
   roles: Role[];
   trainingStartOn: string | null;
@@ -94,6 +98,7 @@ type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
   schemaVersion: 1;
   worldContentVersion?: string;
+  contentRevision?: 2;
   albums?: Table<Album>;
   awards?: Award[];
   marketTargets?: number[];

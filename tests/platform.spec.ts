@@ -80,7 +80,10 @@ test("格式、文字正規化、日期及公開欄位", () => {
     JSON.stringify([view.lists, view.search, ...view.byId.values()]),
   ).not.toMatch(/私人分數|秘密關係|potentialBySkill|privateGoals/);
   expect(
-    view.search.some((e) => ["員工", "練習生"].includes(e.kind)),
+    view.search.some(
+      (e) =>
+        e.kind === "員工" || (e.kind === "練習生" && e.company !== view.owner),
+    ),
   ).toBeFalsy();
   expect(view.lists.競爭公司).toHaveLength(35);
   expect(view.lists.團體資料庫).toHaveLength(80);

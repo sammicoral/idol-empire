@@ -1,5 +1,6 @@
 import {
   companies,
+  listingYears,
   strategies,
   revenueTargets,
 } from "../data/content/companies";
@@ -67,7 +68,16 @@ export function validateContent(w: World) {
     if (i < 4)
       verify(
         same(c.profile.strategy, strategies[i]) &&
-          c.profile.listed === (i !== 3) &&
+          (w.contentRevision === 2
+            ? c.profile.listed === true &&
+              c.profile.listingYear === listingYears[i] &&
+              listingYears[i] > year &&
+              listingYears[i] < Number(w.gameDate.slice(0, 4)) &&
+              c.profile.history.some(
+                (h) =>
+                  h.startsWith(listingYears[i] + " ") && h.includes("上市"),
+              )
+            : c.profile.listed === (i !== 3)) &&
           c.profile.target === revenueTargets[i],
         name,
       );

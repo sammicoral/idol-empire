@@ -87,5 +87,7 @@ export const milestones = [
     "2016 海外傳播成長",
     "2018 全球巡演擴張",
     "2019 推出 TXT 及 LE SSERAFIM",
+    "2019 受 BTS 全球人氣、海外巡演、專輯銷售及粉絲經濟帶動，正式上市",
   ],
 ];
+export const listingYears = [2001, 2012, 2011, 2019] as const;
