@@ -1,8 +1,12 @@
+import { validateContent } from "./validateContent";
+import { core } from "../data/content/core";
 import type { World } from "./model";
 export function summary(w: World) {
   const people = Object.values(w.people),
     contracts = Object.values(w.contracts);
-  const owned = contracts.filter((c) => c.companyId === w.playerCompanyId);
+  const owned = contracts.filter(
+    (c) => c.companyId === w.playerCompanyId && c.status === "active",
+  );
   return {
     company: w.companies[w.playerCompanyId],
     artists: owned.filter((c) => c.kind === "artist" || c.kind === "solo")
@@ -11,8 +15,10 @@ export function summary(w: World) {
     staff: owned.filter((c) => c.kind === "staff").length,
     stats: {
       其他公司: Object.keys(w.companies).length - 1,
-      出道團體: Object.keys(w.groups).length,
-      出道藝人: people.filter((p) => p.debutOn).length,
+      出道團體: Object.values(w.groups).filter((g) => !g.brand?.disbandedOn)
+        .length,
+      出道藝人: people.filter((p) => p.debutOn && !p.archived && !p.retired)
+        .length,
       其中獨唱藝人: people.filter((p) => p.roles.includes("soloist")).length,
       練習生: people.filter((p) => p.roles.includes("trainee")).length,
       核心員工: people.filter((p) => p.roles.includes("staff")).length,
@@ -55,7 +61,12 @@ export function validate(w: World) {
         Number(p.debutOn.slice(5) < p.birthDate.slice(5));
       if (
         age < 15 ||
-        age >= 20 ||
+        (age >= 20 &&
+          !(
+            w.worldContentVersion &&
+            c.groupId &&
+            core.some((m) => m[1] === w.groups[c.groupId!].name)
+          )) ||
         !p.trainingStartOn ||
         p.trainingStartOn >= p.debutOn ||
         p.debutOn > w.gameDate
@@ -89,4 +100,5 @@ export function validate(w: World) {
       s.releasedOn >= w.gameDate
     )
       throw Error();
+  if (w.worldContentVersion) validateContent(w);
 }

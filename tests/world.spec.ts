@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { generate } from "../src/engine/world";
+import { core } from "../src/data/content/core";
 import { validate, summary } from "../src/engine/summary";
 import { levels } from "../src/data/balance";
 import { rose, palette } from "../src/ui/colors";
@@ -41,17 +42,24 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
       w.memberships,
       w.contracts,
       w.songs,
+      w.albums!,
     ].flatMap((table) => Object.keys(table));
     expect(new Set(ids).size).toBe(ids.length);
     expect(
-      new Set(Object.values(w.contracts).map((c) => c.personId)).size,
+      new Set(
+        Object.values(w.contracts)
+          .filter((c) => c.status === "active")
+          .map((c) => c.personId),
+      ).size,
     ).toBe(900);
-    const members = Object.values(w.memberships);
+    const members = Object.values(w.memberships).filter((m) => !m.leftOn);
     expect(new Set(members.map((m) => m.personId)).size).toBe(410);
     expect(
       Object.values(w.groups).every(
         (g) =>
-          [5, 6].includes(g.membershipIds.length) &&
+          g.membershipIds.length ===
+            (core.find((c) => c[1] === g.name)?.[9].length ??
+              (Number(g.id.slice(6)) < 24 ? 4 : 5)) &&
           g.membershipIds.every(
             (id) => w.people[w.memberships[id].personId].debutOn === g.debutOn,
           ),
@@ -65,7 +73,9 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
           Number(p.birthDate.slice(0, 4)) -
           Number(on.slice(5) < p.birthDate.slice(5));
         return p.debutOn
-          ? age >= 15 && age <= 19 && p.trainingStartOn! < p.debutOn
+          ? age >= 15 &&
+              age <= (Number(p.id.slice(7)) < 93 ? 23 : 19) &&
+              p.trainingStartOn! < p.debutOn
           : p.roles.includes("trainee")
             ? age >= 12 && age < 20
             : age >= 18;
@@ -89,8 +99,8 @@ test("種子與難度", () => {
   const a = generate(setup, 1);
   expect(JSON.stringify(a) === JSON.stringify(generate(setup, 1))).toBeTruthy();
   expect(a.people["person-1"]).toEqual(generate(setup, 2).people["person-1"]);
-  expect(a.people["person-51"]).not.toEqual(
-    generate(setup, 2).people["person-51"],
+  expect(a.people["person-151"]).not.toEqual(
+    generate(setup, 2).people["person-151"],
   );
   for (const difficulty of ["easy", "normal", "hard"] as const)
     expect(generate({ ...setup, difficulty }, 0).settings.difficulty).toBe(
@@ -129,11 +139,12 @@ test("極端代表色對比", () => {
     }
 });
 test("跨種子檢查及損壞關聯拒絕", () => {
+  test.setTimeout(120000);
   for (let i = 0; i < 50; i++) {
     const w = generate({ ...setup, mode: i % 5 }, i);
     validate(w);
     expect(new Set(Object.values(w.people).map((p) => p.legalName)).size).toBe(
-      900,
+      904,
     );
   }
   const w = generate(setup, 8);

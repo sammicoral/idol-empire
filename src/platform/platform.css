@@ -17,10 +17,6 @@
 .platform.mini {
   --rail: 76px;
 }
-.platform.compact {
-  --pad: 12px;
-  --gap: 9px;
-}
 .platform :is(a, button, select, input, summary) {
   touch-action: manipulation;
 }
@@ -637,12 +633,89 @@
     display: none;
   }
 }
-.platform.compact .setting label {
-  min-height: 44px;
-}
 .platform .toolbar .brand span {
   max-width: 26vw;
 }
 .platform .content :is(button, a, select, input, summary) {
   scroll-margin-block: 120px 92px;
+}
+.platform .grade {
+  display: inline-block;
+  background: var(--tint);
+  color: var(--accent);
+  padding: 2px 6px;
+  border-radius: 6px;
+  margin-inline: 5px;
+  font-size: 12px;
+}
+.platform
+  :is(.identity, .line, .results, .entity, .pageTitle, dl)
+  :is(a, dd, span, h2, div) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.platform .identity a {
+  line-height: 1.45;
+}
+.platform .results small {
+  flex-shrink: 0;
+}
+.platform .content dd {
+  white-space: normal;
+  word-break: normal;
+}
+.platform .birthEdit {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+}
+.birthDialog form,
+.birthDialog label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.birthDialog input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  font-size: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.birthDialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.birthDialog button {
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--accent);
+  border-radius: 10px;
+}
+.birthDialog button[type="submit"] {
+  background: var(--tint);
+  font-weight: bold;
+}
+.birthDialog p,
+.birthDialog small {
+  color: var(--muted);
+  margin: 0;
+}
+.birthDialog [role="alert"] {
+  color: light-dark(#a12334, #ff9aac);
 }

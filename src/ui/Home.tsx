@@ -15,6 +15,7 @@ import { RecordArt } from "./RecordArt";
 
 import { Wizard } from "./Game";
 import { rose, palette } from "./colors";
+import { NameWriter } from "../platform/NameEditor";
 import { slot } from "../save";
 import type { World } from "../engine/model";
 import { Layout } from "../platform/Layout";
@@ -91,12 +92,23 @@ export function Home() {
         data-theme={theme}
         style={palette(color, dark)}
       >
-        <Layout
-          route={route}
-          v={view}
-          dark={dark}
-          toggle={() => choose(dark ? "light" : "dark")}
-        />
+        <NameWriter.Provider
+          value={async (id, name) => {
+            const result = await slot(undefined, saved!.worldSeed, {
+              id,
+              name,
+            });
+            if (!result) throw Error();
+            save(result);
+          }}
+        >
+          <Layout
+            route={route}
+            v={view}
+            dark={dark}
+            toggle={() => choose(dark ? "light" : "dark")}
+          />
+        </NameWriter.Provider>
       </div>
     );
   return (
@@ -174,7 +186,7 @@ export function Home() {
         <RecordArt />
       </main>
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.3
+        <span>© IDOL EMPIRE</span>開發版本　V0.1.3.1
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -204,9 +216,9 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.3</p>
+            <p>IDOL EMPIRE　V0.1.3.1</p>
             <p>
-              在虛構的韓國娛樂圈中，你將經營一家經紀公司，培育練習生、策劃出道，並為每一次發片安排資源。
+              本作採架空歷史。部分團名及粉絲名稱取自現實，人物、外貌、經歷、作品與事件均為虛構，與真實藝人無關，亦不代表官方合作或背書。
             </p>
             <p>可建立世界並繼續遊戲。經營模擬與多存檔管理尚未開放。</p>
           </>

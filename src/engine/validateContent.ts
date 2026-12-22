@@ -1,0 +1,344 @@
+import {
+  companies,
+  listingYears,
+  strategies,
+  revenueTargets,
+} from "../data/content/companies";
+import { core, grades } from "../data/content/core";
+import { compatible } from "../data/content/brands";
+import type { World, Person } from "./model";
+import { key, portrait } from "./identity";
+import { TitleIndex, era } from "./music";
+function verify(value: unknown, label: string): asserts value {
+  if (!value) throw Error("世界資料異常：" + label);
+}
+function age(birth: string, on: string) {
+  return (
+    +on.slice(0, 4) - +birth.slice(0, 4) - Number(on.slice(5) < birth.slice(5))
+  );
+}
+function validDate(d: string) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    new Date(d).toISOString().slice(0, 10) === d
+  );
+}
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+export function validateContent(w: World) {
+  verify(
+    w.gameDate === "2020-01-01" && w.worldContentVersion === "0.1.3.1",
+    "版本或開局日",
+  );
+  const ids = new Set<string>();
+  for (const table of [
+    w.people,
+    w.companies,
+    w.groups,
+    w.contracts,
+    w.memberships,
+    w.songs,
+    w.albums ?? {},
+  ]) {
+    for (const [id, row] of Object.entries(table)) {
+      verify(row.id === id && !ids.has(id), id);
+      ids.add(id);
+    }
+  }
+  const brands = new Set<string>(),
+    stages = new Set<string>();
+  function register(s: string) {
+    const code = key(s);
+    verify(code && !brands.has(code), s);
+    brands.add(code);
+  }
+  verify(
+    Object.keys(w.companies).length === 36 &&
+      same(w.marketTargets, revenueTargets),
+    "公司規模",
+  );
+  companies.forEach(([name, year, focus], i) => {
+    const c = w.companies[`company-${i + 1}`];
+    verify(
+      c.name === name &&
+        c.foundedOn === year + "-01-01" &&
+        c.profile?.focus === focus,
+      name,
+    );
+    if (i < 4)
+      verify(
+        same(c.profile.strategy, strategies[i]) &&
+          (w.contentRevision === 2
+            ? c.profile.listed === true &&
+              c.profile.listingYear === listingYears[i] &&
+              listingYears[i] > year &&
+              listingYears[i] < Number(w.gameDate.slice(0, 4)) &&
+              c.profile.history.some(
+                (h) =>
+                  h.startsWith(listingYears[i] + " ") && h.includes("上市"),
+              )
+            : c.profile.listed === (i !== 3)) &&
+          c.profile.target === revenueTargets[i],
+        name,
+      );
+    register(name);
+  });
+  verify(
+    Object.values(w.people).filter(
+      (p) => !p.archived && !p.retired && p.debutOn,
+    ).length === 450 &&
+      Object.values(w.groups).filter((g) => !g.brand?.disbandedOn).length ===
+        80,
+    "現役人數",
+  );
+  const contracts = new Map(
+    Object.values(w.contracts).map((c) => [c.personId, c]),
+  );
+  const grouped = new Set<string>();
+  let coreCount = 0,
+    portraits = 0;
+  for (const g of Object.values(w.groups)) {
+    const b = g.brand!,
+      members = g.membershipIds.map((id) => w.memberships[id]);
+    const spec = core.find((c) => c[1] === g.name);
+    verify(
+      b &&
+        b.generation === era(+g.debutOn.slice(0, 4)) &&
+        compatible(b.concepts) &&
+        members.length >= 2 &&
+        members.length <= 12 &&
+        validDate(g.debutOn) &&
+        g.debutOn < w.gameDate &&
+        w.companies[g.companyId].foundedOn < g.debutOn,
+      g.name,
+    );
+    register(g.name);
+    register(b.fandom);
+    verify(
+      grades.includes(b.grade) && (b.grade === "SSS") === (spec?.[4] === "SSS"),
+      g.name + " 初始等級",
+    );
+    if (b.disbandedOn)
+      verify(
+        b.disbandedOn === "2018-12-31" && b.disbandedOn > g.debutOn,
+        g.name + " 解散日",
+      );
+    if (spec) {
+      verify(
+        g.companyId === "company-" + spec[0] &&
+          g.debutOn === spec[2] &&
+          b.gender === spec[3] &&
+          b.grade === spec[4] &&
+          b.fandom === spec[5] &&
+          b.activity === spec[6] &&
+          same(b.concepts, spec[7]) &&
+          members.length === spec[9].length &&
+          !!b.disbandedOn === (spec[1] === "WILD CARD"),
+        g.name,
+      );
+    }
+    const youngest = members
+      .map((m) => w.people[m.personId].birthDate)
+      .sort()
+      .at(-1)!;
+    let total = 0;
+    members.forEach((m, index) => {
+      const p = w.people[m.personId],
+        profile = p.profile!,
+        person = p.identity!,
+        c = contracts.get(m.personId)!;
+      verify(
+        !grouped.has(m.personId) &&
+          m.groupId === g.id &&
+          c.groupId === g.id &&
+          c.companyId === g.companyId &&
+          m.joinedOn === g.debutOn &&
+          m.leftOn === (b.disbandedOn ?? null) &&
+          !!p.archived === !!b.disbandedOn,
+        m.id,
+      );
+      grouped.add(m.personId);
+      verify(
+        !profile.position.includes("忙內") || p.birthDate === youngest,
+        g.name + " 忙內",
+      );
+      verify(
+        b.gender === "混合" || person.gender === b.gender,
+        g.name + " 成員性別",
+      );
+      verify(
+        profile.share != null && profile.share >= 0 && profile.share <= 100,
+        p.id + " 人氣",
+      );
+      total += profile.share;
+      if (spec) {
+        const member = spec[9][index];
+        coreCount++;
+        if (p.portraitAssetId) portraits++;
+        verify(
+          person.stage === member.stage &&
+            p.legalName === member.legal &&
+            age(p.birthDate, w.gameDate) === member.age &&
+            person.background === member.background &&
+            person.gender === spec[3] &&
+            profile.position === member.position &&
+            m.leaderFlag === member.position.includes("隊長"),
+          member.stage,
+        );
+        if (member.skills)
+          verify(same(profile.skills, member.skills), member.stage + " 能力");
+        if (spec[8])
+          verify(profile.share === spec[8][index], member.stage + " 占比");
+        if (g.name === "Red Velvet")
+          verify(person.nationality === "韓國", member.stage);
+        if (member.stage === "YUNFEI")
+          verify(person.nationality === "台灣", member.stage);
+      }
+    });
+    verify(total === 100, g.name + " 占比合計");
+    if (!spec)
+      verify(
+        members.some((m) =>
+          w.people[m.personId].profile!.position.includes("忙內"),
+        ),
+        g.name + " 最年幼成員",
+      );
+    if (b.gender === "混合")
+      verify(
+        new Set(members.map((m) => w.people[m.personId].identity!.gender))
+          .size === 2,
+        g.name + " 混合團體",
+      );
+  }
+  verify(
+    coreCount === 93 &&
+      portraits === 43 &&
+      Object.keys(w.memberships).length === grouped.size,
+    "核心陣容",
+  );
+  for (const p of Object.values(w.people)) {
+    const c = contracts.get(p.id)!,
+      group = c.groupId ? w.groups[c.groupId] : null;
+    verify(
+      validDate(p.birthDate) &&
+        validDate(c.startOn) &&
+        p.birthDate < c.startOn &&
+        c.startOn <= w.gameDate &&
+        !!group === grouped.has(p.id) &&
+        c.status === (p.archived || p.retired ? "ended" : "active") &&
+        c.endOn === group?.brand?.disbandedOn,
+      p.id,
+    );
+    if (p.debutOn) {
+      const stage = key(p.identity!.stage);
+      verify(
+        !stages.has(stage) &&
+          p.trainingStartOn &&
+          validDate(p.trainingStartOn) &&
+          p.birthDate < p.trainingStartOn &&
+          c.startOn === p.debutOn,
+        p.id + " 藝名或日期",
+      );
+      stages.add(stage);
+      const trained = new Date(p.trainingStartOn);
+      trained.setUTCMonth(trained.getUTCMonth() + 6);
+      verify(trained.toISOString().slice(0, 10) <= p.debutOn, p.id + " 訓練");
+    }
+    if (p.roles.includes("trainee"))
+      verify(
+        p.trainingStartOn &&
+          p.trainingStartOn === c.startOn &&
+          age(p.birthDate, w.gameDate) < 20 &&
+          age(p.birthDate, p.trainingStartOn) >= 12,
+        p.id + " 練習生",
+      );
+    if (p.profile)
+      verify(
+        grades.includes(p.profile.grade) &&
+          p.profile.skills.length === 6 &&
+          p.profile.skills.every((v) => v >= 0 && v <= 100),
+        p.id + " 能力",
+      );
+    const expected = portrait(
+      { ...p, portraitAssetId: null },
+      c.companyId === w.playerCompanyId,
+      group?.brand?.grade,
+    );
+    verify(p.portraitAssetId === expected, p.id + " 頭像");
+  }
+  const songs = new TitleIndex(),
+    albums = new TitleIndex(),
+    tracks = new Set<string>();
+  verify(
+    w.albums && Object.keys(w.albums).length === 300 && w.awards?.length,
+    "專輯與獎項",
+  );
+  for (const album of Object.values(w.albums)) {
+    const { performerId: id, releasedOn: date } = album;
+    const g = w.groups[id as `group-${number}`],
+      c = contracts.get(id as Person["id"]);
+    const limits = {
+      數位單曲: [1, 2],
+      "Single Album": [1, 3],
+      "Mini Album": [4, 7],
+      "Full Album": [8, 15],
+      OST: [1, 1],
+      合作單曲: [1, 2],
+      精選專輯: [8, 20],
+      海外版本: [1, 20],
+      Repackage: [1, 24],
+      特別專輯: [1, 20],
+    }[album.type];
+    verify(
+      album.tracks.length >= limits[0] && album.tracks.length <= limits[1],
+      album.id + " 曲目數",
+    );
+    verify(
+      (g || c?.kind === "solo") &&
+        album.tracks.length >= 1 &&
+        album.sales >= 0 &&
+        Number.isSafeInteger(album.sales),
+      album.id + " 類型",
+    );
+    verify(
+      validDate(date) &&
+        date < w.gameDate &&
+        album.companyId === (g?.companyId ?? c?.companyId) &&
+        (!g?.brand?.disbandedOn || date <= g.brand.disbandedOn) &&
+        albums.reserve(album.title, date) &&
+        album.tracks.includes(album.lead),
+      album.id,
+    );
+    for (const tid of album.tracks) {
+      const t = w.songs[tid];
+      verify(
+        t.music?.genre &&
+          t.music?.secondary &&
+          t.music?.genre !== t.music?.secondary &&
+          t.music.theme &&
+          Object.keys(t.music.credits).length === 4,
+        tid + " 音樂資料",
+      );
+      verify(
+        !tracks.has(tid) &&
+          t.performerId === id &&
+          t.releasedOn === date &&
+          t.music?.albumId === album.id &&
+          t.music.lead === (tid === album.lead) &&
+          songs.reserve(t.title, date),
+        tid,
+      );
+      tracks.add(tid);
+    }
+  }
+  verify(
+    tracks.size === Object.keys(w.songs).length && tracks.size === 1500,
+    "曲目",
+  );
+  for (const award of w.awards)
+    verify(
+      award.year >= +w.albums[award.albumId].releasedOn.slice(0, 4) &&
+        award.year < 2020,
+      "獎項",
+    );
+}

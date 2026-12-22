@@ -188,13 +188,7 @@ export function Layout({
     }
   }
   return (
-    <div
-      className={
-        "platform " +
-        (prefs.compact ? "compact " : "") +
-        (prefs.collapsed ? "mini" : "")
-      }
-    >
+    <div className={"platform " + (prefs.collapsed ? "mini" : "")}>
       <aside>
         <div className="rail">
           <a href={href("公司總覽")} className="logo">

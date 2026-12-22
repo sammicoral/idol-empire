@@ -131,6 +131,11 @@ export function Wizard({
       </div>
       <progress max={5} value={step + 1} />
       <h2 aria-live="polite">{titles[step]}</h2>
+      {step === 0 && (
+        <p>
+          本作為架空歷史。部分團名與粉絲名稱取自現實，所有角色、作品與事件均為虛構。
+        </p>
+      )}
       {step === 0 &&
         scenarios.map((v, i) => (
           <button

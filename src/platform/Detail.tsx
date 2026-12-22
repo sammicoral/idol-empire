@@ -1,3 +1,4 @@
+import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import { type Entry, type View } from "./view";
 import { Avatar, Link } from "./Directory";
@@ -30,6 +31,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         <Fields
           values={{
             公司名稱: e.name,
+            ...e.facts,
             成立日期: e.date,
             旗下團體: groups.length + " 組",
             已出道藝人: artists.length + " 人",
@@ -56,6 +58,14 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
               : {}),
           }}
         />
+        {e.history && (
+          <>
+            <h3>公司沿革</h3>
+            {e.history.map((h) => (
+              <p key={h}>{h}</p>
+            ))}
+          </>
+        )}
         <h3>旗下團體</h3>
         {links(groups)}
         <h3>已出道藝人</h3>
@@ -71,29 +81,50 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
   }
   if (e.performer)
     return (
-      <Fields
-        values={{
-          作品名稱: e.name,
-          發行日期: e.date,
-          演出者: <Link v={v} id={e.performer} />,
-        }}
-      />
+      <>
+        <Fields
+          values={{
+            作品名稱: e.name,
+            發行日期: e.date,
+            演出者: <Link v={v} id={e.performer} />,
+            ...(e.company ? { 所屬公司: <Link v={v} id={e.company} /> } : {}),
+            ...(e.album ? { 收錄專輯: <Link v={v} id={e.album} /> } : {}),
+            ...e.facts,
+            ...(e.history?.length ? { 獎項: e.history.join("、") } : {}),
+          }}
+        />
+        {e.tracks && (
+          <>
+            <h3>曲目</h3>
+            <div className="panel results">
+              {e.tracks.map((id, i) => (
+                <a key={id} href={href(id)}>
+                  {i + 1}. {v.byId.get(id)?.name}
+                  {id === e.lead && <small>主打歌</small>}
+                </a>
+              ))}
+            </div>
+          </>
+        )}
+      </>
     );
   const tabs =
     e.kind === "員工"
       ? ["總覽"]
-      : [
-          "總覽",
-          ...(e.kind === "練習生"
-            ? ["培訓", "能力成長", "潛力評估", "出道", "退訓"]
-            : ["作品", "人氣", "粉絲"]),
-          "能力值",
-          "健康",
-          "關係",
-          "合約",
-          "活動",
-          "職涯紀錄",
-        ];
+      : e.company !== v.owner
+        ? ["總覽", ...(e.skills ? ["能力值"] : []), "作品"]
+        : [
+            "總覽",
+            ...(e.kind === "練習生"
+              ? ["培訓", "能力成長", "潛力評估", "出道", "退訓"]
+              : ["作品", "人氣", "粉絲"]),
+            "能力值",
+            "健康",
+            "關係",
+            "合約",
+            "活動",
+            "職涯紀錄",
+          ];
   return (
     <>
       <div className="identity">
@@ -107,7 +138,20 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
           </button>
         ))}
       </div>
-      {tab === "作品" ? (
+      {tab === "能力值" && e.skills ? (
+        <Fields values={e.skills} />
+      ) : tab === "健康" && e.facts?.健康狀態 ? (
+        <Fields values={{ 健康狀態: e.facts.健康狀態 }} />
+      ) : tab === "人氣" && e.grade ? (
+        <Fields
+          values={{
+            人氣等級: e.grade,
+            ...(e.facts?.個人人氣 != null
+              ? { 個人人氣: e.facts.個人人氣 }
+              : {}),
+          }}
+        />
+      ) : tab === "作品" ? (
         links(songs)
       ) : tab !== "總覽" ? (
         <Empty>{tab}尚未開放</Empty>
@@ -115,16 +159,29 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         <>
           <Fields
             values={{
+              ...e.facts,
               所屬公司: e.company && <Link id={e.company} v={v} />,
               ...(e.members
                 ? { 出道日期: e.date, 成員人數: e.members.length + " 人" }
                 : {
-                    姓名: e.name,
+                    本名: (
+                      <>
+                        {e.legal ?? e.name}
+                        {e.editable && (
+                          <NameEditor
+                            key={e.id}
+                            id={e.id}
+                            before={e.editable}
+                          />
+                        )}
+                      </>
+                    ),
                     生日: e.birth,
                     年齡: e.age + " 歲",
-                    國籍: "未有資料",
-                    狀態:
-                      e.kind === "員工"
+                    國籍: e.nationality ?? "未有資料",
+                    狀態: e.archived
+                      ? "歷史成員"
+                      : e.kind === "員工"
                         ? "在職"
                         : e.kind === "練習生"
                           ? "培訓中"

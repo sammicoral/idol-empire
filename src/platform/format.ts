@@ -1,5 +1,9 @@
 export const normalize = (s: string) =>
-  s.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
+  s
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .normalize("NFC");
 export function amount(n: number) {
   const a = Math.abs(n);
   const [unit, label] =
