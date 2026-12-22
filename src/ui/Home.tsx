@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines,
   Sun,
@@ -13,15 +13,44 @@ import {
 import { useTheme } from "./useTheme";
 import { RecordArt } from "./RecordArt";
 
-import { Wizard, Overview } from "./Game";
+import { Wizard } from "./Game";
 import { rose, palette } from "./colors";
 import { slot } from "../save";
 import type { World } from "../engine/model";
+import { Layout } from "../platform/Layout";
+import { current, href } from "../platform/routes";
+import { project } from "../platform/view";
 export function Home() {
   const { theme, choose, temporary } = useTheme();
   const dark = theme === "dark";
   const [saved, save] = useState<World>();
-  const [screen, show] = useState<"home" | "new" | "overview">("home");
+  const [screen, show] = useState<"home" | "new">("home");
+  const [route, navigate] = useState(current);
+  const view = useMemo(() => (saved ? project(saved) : null), [saved]);
+  useEffect(() => {
+    let last = location.hash;
+    function follow() {
+      if (
+        last.startsWith("#/") &&
+        last !== "#/" &&
+        location.hash &&
+        history.state == null
+      )
+        history.replaceState({ inside: true }, "");
+      last = location.hash;
+      navigate(current());
+      show("home");
+      setPreview(undefined);
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  function enter() {
+    show("home");
+    location.hash = href("公司總覽");
+    navigate("公司總覽");
+  }
   const [preview, setPreview] = useState<string>();
   const [status, setStatus] = useState("讀取存檔中…");
   useEffect(() => {
@@ -49,6 +78,27 @@ export function Home() {
     setPanel(title);
     dialog.current?.showModal();
   }
+  if (route && status)
+    return (
+      <div className="page" data-theme={theme} style={palette(color, dark)}>
+        <p role="status">{status}</p>
+      </div>
+    );
+  if (route && view)
+    return (
+      <div
+        className="page managed"
+        data-theme={theme}
+        style={palette(color, dark)}
+      >
+        <Layout
+          route={route}
+          v={view}
+          dark={dark}
+          toggle={() => choose(dark ? "light" : "dark")}
+        />
+      </div>
+    );
   return (
     <div className="page" data-theme={theme} style={palette(color, dark)}>
       <header>
@@ -74,11 +124,9 @@ export function Home() {
             done={(w) => {
               save(w);
               setPreview(undefined);
-              show("overview");
+              enter();
             }}
           />
-        ) : screen === "overview" && saved ? (
-          <Overview world={saved} home={home} />
         ) : (
           <section>
             <div className="kicker">偶像經紀公司經營模擬</div>
@@ -101,7 +149,7 @@ export function Home() {
               <button
                 disabled={!saved}
                 onClick={() => {
-                  show("overview");
+                  enter();
                   window.scrollTo(0, 0);
                 }}
               >
@@ -126,7 +174,7 @@ export function Home() {
         <RecordArt />
       </main>
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.2.1
+        <span>© IDOL EMPIRE</span>開發版本　V0.1.3
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -156,7 +204,7 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.2.1</p>
+            <p>IDOL EMPIRE　V0.1.3</p>
             <p>
               在虛構的韓國娛樂圈中，你將經營一家經紀公司，培育練習生、策劃出道，並為每一次發片安排資源。
             </p>

@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X, Inbox, Search } from "lucide-react";
+import { amount } from "./format";
+export function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="empty">
+      <Inbox size={20} />
+      {children}
+    </div>
+  );
+}
+export function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-label={title} onCancel={close}>
+      <div className="heading">
+        <h2>{title}</h2>
+        <button aria-label="關閉" onClick={close}>
+          <X />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+export function Money({
+  value,
+  debt = false,
+}: {
+  value: number | null;
+  debt?: boolean;
+}) {
+  const [full, toggle] = useState(false);
+  if (value === null) return <>未有資料</>;
+  return (
+    <button
+      className={"money " + (value < 0 || (debt && value > 0) ? "loss" : "")}
+      aria-pressed={full}
+      title="切換完整韓元金額"
+      onClick={() => toggle(!full)}
+    >
+      {full ? "₩" + value.toLocaleString("zh-TW") : amount(value)}
+    </button>
+  );
+}
+export function SearchBar({
+  value,
+  set,
+  label = "搜尋名稱",
+}: {
+  value: string;
+  set: (s: string) => void;
+  label?: string;
+}) {
+  return (
+    <label className="query">
+      <Search size={18} />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder={label}
+        aria-label={label}
+      />
+    </label>
+  );
+}
+export function Fields({ values }: { values: Record<string, ReactNode> }) {
+  return (
+    <dl>
+      {Object.entries(values).map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v ?? "未有資料"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
