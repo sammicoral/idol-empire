@@ -12,7 +12,13 @@ import { key, portrait, ancestry } from "../src/engine/identity";
 import { href } from "../src/platform/routes";
 const newGame = (seed = 73, mode = 0) =>
   generate(
-    { name: "自訂公司", mode, difficulty: "normal", color: "#CC6699" },
+    {
+      ceo: "森川光",
+      name: "自訂公司",
+      mode,
+      difficulty: "normal",
+      color: "#CC6699",
+    },
     seed,
   );
 test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
@@ -75,7 +81,7 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   p.portraitAssetId = portrait(p, false, "S");
   expect(portrait(p, false, "C")).toBe("portrait:" + p.id);
 });
-test("NPC 資訊投影、個人等級與心理欄位", () => {
+test("NPC 資訊投影、團體門檻與心理欄位", () => {
   const w = newGame();
   const p = w.people["person-0"];
   Object.assign(p.profile!, {
@@ -85,14 +91,17 @@ test("NPC 資訊投影、個人等級與心理欄位", () => {
     psychology: "內部心理",
     relationships: ["秘密關係"],
   });
+  w.groups["group-0"].brand!.grade = "C";
   const c = project(w).byId.get(p.id)!;
   expect(c.facts).not.toHaveProperty("個人人氣");
-  expect(c.skills).not.toHaveProperty("外貌");
+  expect(c.facts).not.toHaveProperty("團內人氣占比");
+  expect(c.skills).toHaveProperty("外貌");
   expect(c.facts).not.toHaveProperty("事業目標");
-  p.profile!.grade = "B";
+  w.groups["group-0"].brand!.grade = "B";
   const view = project(w),
     b = view.byId.get(p.id)!;
-  expect(b.facts).toHaveProperty("個人人氣");
+  expect(b.facts).toHaveProperty("團內人氣占比");
+  expect(b.grade).toBeUndefined();
   expect(b.skills).toHaveProperty("外貌");
   expect(b.facts).toHaveProperty("事業目標");
   expect(
@@ -211,6 +220,7 @@ for (const width of [320, 768, 1440]) {
     await page.getByText("下一步").click();
     await page.getByText("下一步").click();
     await page.getByLabel("公司名稱").fill("Long Name Music");
+    await page.getByLabel("CEO 姓名").fill("林青");
     await page.getByText("下一步").click();
     const start = Date.now();
     await page.getByText("建立世界").click();

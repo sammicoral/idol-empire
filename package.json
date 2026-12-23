@@ -1,13 +1,14 @@
 {
   "name": "idol-empire",
-  "version": "0.1.3+1",
+  "version": "0.1.3+2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "test": "playwright test"
+    "test": "playwright test",
+    "audit:world": "tsc --ignoreConfig --target es2022 --module commonjs --outDir node_modules/.cache/idol-audit scripts/audit.ts --types node --skipLibCheck && node node_modules/.cache/idol-audit/scripts/audit.js"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.1",

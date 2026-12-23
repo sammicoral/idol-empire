@@ -96,3 +96,9 @@ src/platform/view.ts 明列玩家可見欄位，名單、詳情、資料庫與�
 新世界由 listingYears、milestones 建立上市資料，驗證器核對四大公司年份、狀態與上市歷史。brands.ts 的團名及粉絲名按配對取用，brandPool.ts 接收已正規化的保留集合，英文名稱按同一近似規則排除。未來公司須先保留固定品牌、現役及歷史使用名稱，再呼叫 reserveCompany。候選不足時依有限次序使用色彩、地景與相應社群意象，避免無限隨機重試。
 
 本名修改在 IndexedDB 同一讀寫交易內重新取得目前存檔、比對世界種子，由 editBirthName 檢查角色與有效培訓合約、出道足跡、修改資格及輸入，再驗證世界並提交。成功後以新快照重建公開資料與搜尋，不保留舊名索引。失敗中止交易。未來出道流程須永久設 everDebuted，職務變更不得清除。
+
+### V0.1.3.2 分工與相容性
+
+ability.ts 的 strength 計算六項平均。qualifies 與 rosterQualifies 只檢查能力，V0.2 須合併培訓年資、合約及未成年保護檢查。balanceInitial 只由新世界建構呼叫。roster.ts 的隊長選擇只服務 NPC。執行 npm run audit:world 可驗證 100 組種子並更新驗收表。
+
+CEO 補填在 IndexedDB 同一交易中重讀並檢查既有姓名。舊世界不重算能力或隊長。displayName 與 publicProfile 提供統一顯示及分級，職涯發行物以發行 ID 去重，明示參與名單優先，否則依加入至退出前的日期區間判定。舊世界若無發行物，不由散曲推測專輯。

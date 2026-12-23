@@ -58,7 +58,7 @@ interface WorldState {
 | 欄位群 | 欄位 |
 |---|---|
 | 基本 | legalName、stageName、birthDate、nationality、gender、heightCm、portraitAssetId、roles、careerStatus |
-| 技能 | vocal、dance、rap、stagePresence、facialExpression、lyrics、composition、variety、acting、hosting、languages（語言代碼→能力） |
+| 技能 | vocal、dance、rap、stagePresence、lyrics、composition、variety、acting、hosting、languages（語言代碼→能力） |
 | 明星特質 | innateAppearance、currentAppearance、charm、distinctiveness、conceptFit（概念→分數） |
 | 人格 | workEthic、ambition、resilience、teamwork、loyalty、riskTolerance、privacyPreference |
 | 即時狀態 | health、stamina、mentalWellbeing、stress、satisfaction、availableFrom、recoveryUntil |
@@ -129,7 +129,7 @@ V0.1.2 與 V0.1.2.1 的 schemaVersion 1 初始快照維持原樣。畫面讀取�
 
 ### V0.1.3.1 內容層
 
-世界根新增可選 worldContentVersion、albums、awards、marketTargets。schemaVersion 1 保留。舊版缺少這些欄位時不重建。公司 profile 含規模、定位、沿革及可選策略和營收目標。團體 brand 保存概念、目標市場、粉絲名、活動狀態、解散日界線、世代和等級。成員及合約可結束，歷史身份 archived 與個人 retired 分開。Person.identity 保存多語姓名、國籍、背景、出生及成長地、母語。profile 分開個人等級、人氣、團內占比、能力與私人欄位。portraitAssetId 為持久素材鍵。opinion 預留壓力、自信和主動需求。
+世界根新增可選 worldContentVersion、albums、awards、marketTargets。schemaVersion 1 保留。舊版缺少這些欄位時不重建。公司 profile 含規模、定位、沿革及可選策略和營收目標。團體 brand 保存概念、目標市場、粉絲名、活動狀態、解散日界線、世代和等級。成員及合約可結束，歷史身份 archived 與個人 retired 分開。Person.identity 保存多語姓名、國籍、背景、出生及成長地、母語。profile 分開 Solo 事業等級、知名度、團內占比、能力與私人欄位。portraitAssetId 為持久素材鍵。opinion 預留壓力、自信和主動需求。
 
 歌曲 music 關聯專輯、曲風、語言、主題、創作者、主打狀態與歷史名次。Album 以演出者、公司、主打歌及曲目 ID 相連，保留來源專輯欄位。Award 關聯獎項年份、名稱及發行 ID。初始目錄並非動態播放、銷售或財務帳本。具體規則與權利限制見 WORLD_CONTENT.md。
 
@@ -137,3 +137,9 @@ V0.1.2 與 V0.1.2.1 的 schemaVersion 1 初始快照維持原樣。畫面讀取�
 
 - schemaVersion 仍為 1，worldContentVersion 仍為 0.1.3.1。修正後新世界使用 contentRevision = 2。舊世界缺欄時沿用原有上市狀態及姓名，不重新生成。Company.profile.listingYear 為上市年份，未指定月日。
 - Person.birthNameEdited 與 everDebuted 為持久布林值。缺值時仍檢查 debutOn、身分、團員與合約資料。出生姓名寫入 legalName、identity.local、identity.roman；沿用本名的 stage 同步更新。缺少 identity 的早期角色只在確認修改後補 birthSpelling.local、birthSpelling.roman，不猜測國籍。所有關聯沿用人物 ID，不保存舊名、修改日期或變更歷史。
+
+### V0.1.3.2 增量欄位
+
+schemaVersion 仍為 1。新世界 worldContentVersion 為 0.1.3.2。Company.ceo 只存姓名，舊檔選填。Company.debutPolicy.homegrownGroupMinimum 為自行培育新團員的強制門檻。Person.trainedBy、debutCompanyId 分開記錄培育及出道公司。
+
+Profile.skills 依序為歌唱、舞蹈、Rap、舞台表現、外貌、魅力。既有額外表情資料不參與計算。potentialBySkill 依同順序保密。團體使用 brand.grade，正式 Solo 使用 soloGrade，舊 grade 只供舊 Solo 讀取。share 為團內占比，排名與相對分數即時計算。Album 的 participantIds、creatorIds、collaboratorIds 為可選人物 ID，不靠同名推測關係。

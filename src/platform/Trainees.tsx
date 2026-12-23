@@ -1,0 +1,128 @@
+import { skillLabels } from "../data/content/core";
+import type { Entry } from "./view";
+export const defaults = {
+  性別: "",
+  國籍: "",
+  最低年齡: "",
+  最高年齡: "",
+  最短月數: "",
+  最長月數: "",
+};
+type Filters = typeof defaults;
+export const numeric = ["年齡", "練習年資", ...skillLabels, "綜合實力"];
+export function traineeRows(
+  items: Entry[],
+  f: Filters,
+  order: string,
+  desc: boolean,
+) {
+  function between(n: number | undefined, min: string, max: string) {
+    return (
+      (!min && !max) ||
+      (n != null && (!min || n >= +min) && (!max || n <= +max))
+    );
+  }
+  const rows = items.filter(
+    (e) =>
+      (!f.性別 || e.facts?.性別 === f.性別) &&
+      (!f.國籍 || e.nationality === f.國籍) &&
+      between(e.age, f.最低年齡, f.最高年齡) &&
+      between(e.trainingMonths, f.最短月數, f.最長月數),
+  );
+  function value(e: Entry) {
+    return order === "年齡"
+      ? e.age
+      : order === "練習年資"
+        ? e.trainingMonths
+        : order === "綜合實力"
+          ? e.average
+          : e.skills?.[order];
+  }
+  if (numeric.includes(order))
+    rows.sort((a, b) => {
+      const x = value(a),
+        y = value(b);
+      return x == null || y == null
+        ? Number(x == null) - Number(y == null)
+        : (+x - +y) * (desc ? -1 : 1);
+    });
+  return rows;
+}
+export function TraineeFilters({
+  items,
+  f,
+  set,
+}: {
+  items: Entry[];
+  f: Filters;
+  set: (f: Filters) => void;
+}) {
+  return (
+    <details className="traineeFilters">
+      <summary>篩選 · 性別、國籍、年齡及年資</summary>
+      <div>
+        {(["性別", "國籍"] as const).map((k) => (
+          <label key={k}>
+            {k}
+            <select
+              value={f[k]}
+              onChange={(e) => set({ ...f, [k]: e.target.value })}
+            >
+              <option value="">全部</option>
+              {[
+                ...new Set(
+                  items
+                    .map((i) => (k === "性別" ? i.facts?.性別 : i.nationality))
+                    .filter(Boolean),
+                ),
+              ].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {(["最低年齡", "最高年齡", "最短月數", "最長月數"] as const).map(
+          (k) => (
+            <label key={k}>
+              {k}
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                value={f[k]}
+                onChange={(e) => set({ ...f, [k]: e.target.value })}
+              />
+            </label>
+          ),
+        )}
+        <button onClick={() => set(defaults)}>清除條件</button>
+      </div>
+    </details>
+  );
+}
+export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
+  return (
+    <>
+      <span role={role}>
+        {[e.facts?.性別, e.age + " 歲", e.nationality ?? e.facts?.背景]
+          .filter(Boolean)
+          .join(" · ")}
+        <br />
+        練習{" "}
+        {e.trainingMonths == null ? "未有資料" : e.trainingMonths + " 個月"}
+      </span>
+      <span role={role} className="skillGrid">
+        {e.skills
+          ? skillLabels.map((k) => (
+              <span key={k}>
+                {k} <b>{e.skills![k]}</b>
+              </span>
+            ))
+          : "此存檔沒有能力資料"}
+      </span>
+      <span role={role} className="total">
+        綜合實力 <b>{e.average?.toFixed(1) ?? "—"}</b>
+      </span>
+    </>
+  );
+}

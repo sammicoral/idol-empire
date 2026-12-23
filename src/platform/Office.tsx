@@ -290,6 +290,11 @@ export function Dashboard({
     <>
       <div className="summaryBar">
         <span>
+          {v.ceo ? (
+            <>CEO　{v.ceo} · </>
+          ) : (
+            <a href={href("公司資訊")}>補填 CEO 姓名 · </a>
+          )}
           {v.mode}　／　{v.difficulty}
         </span>
         <button onClick={() => set(!edit)}>

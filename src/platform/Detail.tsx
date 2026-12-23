@@ -1,3 +1,5 @@
+import { CEOForm } from "./CEO";
+import { Releases } from "./Releases";
 import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import { type Entry, type View } from "./view";
@@ -10,22 +12,9 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
   const owned = e.id === v.owner;
   const related = (list: string) =>
     v.lists[list].filter((x) => x.company === e.id);
-  const links = (items: Entry[]) =>
-    items.length ? (
-      <div className="chips">
-        {items.map((x) => (
-          <Link key={x.id} id={x.id} v={v} />
-        ))}
-      </div>
-    ) : (
-      <Empty>目前沒有紀錄。</Empty>
-    );
-  const songs = v.lists.音樂作品.filter(
-    (s) => s.performer === e.id || s.performer === e.group,
-  );
   if (e.kind === "公司") {
     const groups = related("團體資料庫"),
-      artists = related("藝人資料庫");
+      artists = related("藝人資料庫").filter((p) => !p.group);
     return (
       <>
         <Fields
@@ -34,9 +23,10 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             ...e.facts,
             成立日期: e.date,
             旗下團體: groups.length + " 組",
-            已出道藝人: artists.length + " 人",
+
             ...(owned
               ? {
+                  CEO: v.ceo ?? <CEOForm />,
                   代表色: (
                     <>
                       <i className="dot" />
@@ -67,13 +57,28 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
           </>
         )}
         <h3>旗下團體</h3>
-        {links(groups)}
-        <h3>已出道藝人</h3>
-        {links(artists)}
-        {owned && (
+        {!groups.length && <Empty>目前沒有旗下團體。</Empty>}
+        <div className="panel results">
+          {groups.map((g) => (
+            <a key={g.id} href={href(g.id)}>
+              {g.name}
+              <small>
+                {g.tag} · {g.grade} {g.facts?.活動狀態}
+              </small>
+            </a>
+          ))}
+        </div>
+        {artists.length > 0 && (
           <>
-            <h3>核心員工</h3>
-            {links(v.lists.員工管理)}
+            <h3>旗下 Solo 藝人</h3>
+            <div className="panel results">
+              {artists.map((a) => (
+                <a key={a.id} href={href(a.id)}>
+                  {a.name}
+                  <small>{a.grade} · 現役</small>
+                </a>
+              ))}
+            </div>
           </>
         )}
       </>
@@ -96,11 +101,17 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         {e.tracks && (
           <>
             <h3>曲目</h3>
-            <div className="panel results">
+            <div className="panel results tracks">
               {e.tracks.map((id, i) => (
                 <a key={id} href={href(id)}>
                   {i + 1}. {v.byId.get(id)?.name}
                   {id === e.lead && <small>主打歌</small>}
+                  <small>
+                    {Object.entries(v.byId.get(id)?.facts ?? {})
+                      .filter(([k]) => k !== "類別")
+                      .map(([k, value]) => k + " " + value)
+                      .join(" · ")}
+                  </small>
                 </a>
               ))}
             </div>
@@ -139,20 +150,23 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         ))}
       </div>
       {tab === "能力值" && e.skills ? (
-        <Fields values={e.skills} />
+        <Fields values={{ ...e.skills, 綜合實力: e.average?.toFixed(1) }} />
       ) : tab === "健康" && e.facts?.健康狀態 ? (
         <Fields values={{ 健康狀態: e.facts.健康狀態 }} />
-      ) : tab === "人氣" && e.grade ? (
+      ) : tab === "人氣" && (e.grade || e.relative) ? (
         <Fields
-          values={{
-            人氣等級: e.grade,
-            ...(e.facts?.個人人氣 != null
-              ? { 個人人氣: e.facts.個人人氣 }
-              : {}),
-          }}
+          values={
+            e.relative
+              ? {
+                  團內相對人氣: e.relative.score.toFixed(1),
+                  團內人氣排名: e.relative.rank,
+                  團內人氣占比: e.relative.share + "%",
+                }
+              : { 人氣等級: e.grade }
+          }
         />
       ) : tab === "作品" ? (
-        links(songs)
+        <Releases v={v} artist={e} />
       ) : tab !== "總覽" ? (
         <Empty>{tab}尚未開放</Empty>
       ) : (
@@ -224,6 +238,13 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                   <a key={id} href={href(id)}>
                     {v.byId.get(id)?.name}
                     {v.byId.get(id)?.leader && <small>隊長</small>}
+                    {v.byId.get(id)?.relative && (
+                      <small>
+                        團內第 {v.byId.get(id)?.relative?.rank} 名 ·{" "}
+                        {v.byId.get(id)?.relative?.share}% ·{" "}
+                        {v.byId.get(id)?.relative?.score.toFixed(1)} 分
+                      </small>
+                    )}
                   </a>
                 ))}
               </div>

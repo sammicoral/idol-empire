@@ -10,6 +10,7 @@ import { project } from "../src/platform/view";
 import { href } from "../src/platform/routes";
 import type { Person } from "../src/engine/model";
 const setup = {
+  ceo: "김하늘",
   name: "海洋",
   mode: 4,
   color: "#CC6699",

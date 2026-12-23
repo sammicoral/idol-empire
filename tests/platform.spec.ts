@@ -7,7 +7,13 @@ import { href } from "../src/platform/routes";
 test.setTimeout(120000);
 function legacy(mode: number) {
   const w = generate(
-    { mode, name: "晨星 Studio 한빛", color: "#146B64", difficulty: "normal" },
+    {
+      ceo: "林青",
+      mode,
+      name: "晨星 Studio 한빛",
+      color: "#146B64",
+      difficulty: "normal",
+    },
     4321,
   );
   Object.assign(w.people["person-0"], {
@@ -217,7 +223,12 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
     }
     await main.getByLabel("卡片模式").click();
     await main.getByLabel("排序").selectOption("日期由舊到新");
-    await main.getByLabel("篩選").selectOption({ index: 1 });
+    if (route !== "練習生")
+      await main.getByLabel("篩選").selectOption({ index: 1 });
+    else {
+      await main.locator(".traineeFilters summary").click();
+      await main.getByLabel("最低年齡").fill("10");
+    }
     const link = main.locator(".identity a").first();
     const name = await link.innerText();
     await main.getByLabel("搜尋名稱").fill(name);
@@ -283,6 +294,7 @@ for (const [i, s] of scenarios.entries()) {
     await page.getByText("下一步").click();
     await page.getByText("下一步").click();
     await page.getByLabel("公司名稱").fill("晨星工作室");
+    await page.getByLabel("CEO 姓名").fill("林青");
     await page.getByText("下一步").click();
     await page.getByText("建立世界").click();
     await expect(page.locator(".summaryBar")).toContainText(s.name);
@@ -292,3 +304,30 @@ for (const [i, s] of scenarios.entries()) {
     await fits(page);
   });
 }
+test("早期存檔可由公司資訊補填 CEO", async ({ page }) => {
+  const original = await open(page, 1, 390, 844);
+  await go(page, "公司資訊");
+  await page.getByLabel("CEO 姓名").fill("林尚賢");
+  await page.getByText("儲存姓名").click();
+  await expect(page.locator(".content")).toContainText("林尚賢");
+  await page.reload();
+  await expect(page.locator(".content")).toContainText("林尚賢");
+  const saved = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const req = indexedDB.open("idol-empire", 1);
+        req.onsuccess = () => {
+          const get = req.result
+            .transaction("games")
+            .objectStore("games")
+            .get("initial");
+          get.onsuccess = () => {
+            const w = get.result;
+            delete w.companies[w.playerCompanyId].ceo;
+            resolve(JSON.stringify(w));
+          };
+        };
+      }),
+  );
+  expect(saved === JSON.stringify(original)).toBeTruthy();
+});
