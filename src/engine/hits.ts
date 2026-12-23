@@ -9,6 +9,8 @@ export const hitPolicy = {
   scales: [21, 6, 100],
   closeGap: 7,
   maximum: 8,
+  initialLeadBonus: 3,
+  thirdPlaceMargin: 2,
 };
 export type Impact = {
   id: Song["id"];
@@ -33,12 +35,63 @@ export function score(x: Impact, scales = hitPolicy.scales) {
     unit(x.popularity),
   ].reduce((sum, n, i) => sum + n * hitPolicy.weights[i], 0);
 }
+type RankedSong = { id: Song["id"]; value: number };
+
+function initialWinners(
+  w: World,
+  year: number,
+  ranked: RankedSong[],
+  limit: number,
+) {
+  const chosen = new Set<Song["id"]>();
+  const counts = new Map<Song["performerId"], number>();
+  const add = (id: Song["id"]) => {
+    const act = w.songs[id].performerId;
+    chosen.add(id);
+    counts.set(act, (counts.get(act) ?? 0) + 1);
+  };
+  // Reserve only the best new release per qualifying act, including both in 2016.
+  for (const { id } of ranked) {
+    const song = w.songs[id],
+      act = song.performerId;
+    if (
+      !counts.has(act) &&
+      +song.releasedOn.slice(0, 4) === year &&
+      peakYear(w.groups[act as keyof World["groups"]]?.name, year)
+    )
+      add(id);
+  }
+  const dominant =
+    limit >= 6 &&
+    ranked[2].value - ranked[3].value >= hitPolicy.thirdPlaceMargin &&
+    ranked
+      .slice(0, 3)
+      .every(
+        ({ id }) =>
+          w.songs[id].performerId === w.songs[ranked[0].id].performerId,
+      )
+      ? w.songs[ranked[0].id].performerId
+      : undefined;
+  for (const { id } of ranked) {
+    if (chosen.size === limit) break;
+    const act = w.songs[id].performerId;
+    const cap = Math.min(Math.floor(limit / 2), act === dominant ? 3 : 2);
+    if (!chosen.has(id) && (counts.get(act) ?? 0) < cap) add(id);
+  }
+  if (
+    chosen.size < 5 ||
+    [...counts.values()].some((n) => n > Math.floor(chosen.size / 2))
+  )
+    throw Error(year + " 年熱門歌曲缺少符合上限的事業");
+  return ranked.filter((x) => chosen.has(x.id)).map((x) => x.id);
+}
+
 export function settle(
   w: World,
   through: string,
   inputs: Impact[],
   start = 2020,
-  peakAct?: Song["performerId"],
+  initial = false,
 ) {
   const end = +through.slice(0, 4);
   const ledger = (w.annualHits ??= {});
@@ -67,8 +120,16 @@ export function settle(
     const scales = (["days", "wins", "discussion"] as const).map(
       (k) => batch.reduce((sum, x) => sum + x[k], 0) / batch.length || 1,
     );
+    const opening = initial && y < 2020;
     const ranked = batch
-      .map((x) => ({ id: x.id, value: score(x, scales) }))
+      .map((x) => ({
+        id: x.id,
+        value:
+          score(x, scales) +
+          (opening && w.songs[x.id].music?.lead
+            ? hitPolicy.initialLeadBonus
+            : 0),
+      }))
       .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
     const limit =
       ranked.length < 5
@@ -80,17 +141,9 @@ export function settle(
               (x, i) =>
                 ranked[4].value - x.value <= hitPolicy.closeGap / (i + 1),
             ).length;
-    const winners = ranked.slice(0, limit).map((x) => x.id);
-    if (peakAct && peakYear(y)) {
-      const best = ranked.find(
-        ({ id }) =>
-          w.songs[id].performerId === peakAct &&
-          +w.songs[id].releasedOn.slice(0, 4) === y,
-      );
-      if (best && !winners.includes(best.id))
-        winners[winners.length - 1] = best.id;
-    }
-    ledger[y] = winners;
+    ledger[y] = opening
+      ? initialWinners(w, y, ranked, limit)
+      : ranked.slice(0, limit).map((x) => x.id);
     ledger[y].forEach((id) => used.add(id));
   }
 }
@@ -172,7 +225,7 @@ export function initialInputs(w: World, acts: Act[]) {
       100;
     // Late releases may make their main impact in the following completed year.
     const carry =
-      !(name === "BIGBANG" && peakYear(released)) &&
+      !peakYear(name, released) &&
       released < 2019 &&
       +s.releasedOn.slice(5, 7) >= 11 &&
       int(1, 3) === 1;
@@ -194,9 +247,7 @@ export function historicalHits(w: World, acts?: Act[]) {
     w.gameDate,
     acts ? initialInputs(w, acts) : historicalInputs(w),
     2000,
-    acts?.find(
-      (a) => w.groups[a.id as keyof World["groups"]]?.name === "BIGBANG",
-    )?.id,
+    !!acts,
   );
 }
 export function hitIndex(w: World) {
