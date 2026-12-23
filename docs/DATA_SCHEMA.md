@@ -110,7 +110,11 @@ Evidence：eventId、sourceType、reliability、discoveredOn、knownByCompanyIds
 成年角色性取向為隱藏欄位，生成權重 85/7/8 為虛構設定，與道德或能力無關。成年私人事件、戀愛曝光、虛假指控、健康、騷擾、灰色經營等各自具有真相與曝光條件；不生成疫情。灰色策略僅抽象成本、風險及後果。玩家可見投影不得包含未發現真相、私人取向或真實潛力；本機存檔不構成安全保密邊界。
 
 ## 10. 財務、商務及治理（V0.1 / V0.6）
-V0.1.4.2 實作沿用 schemaVersion 1、dataRevision 4。可選 World.finance 保存 start 及按公司 ID 分組的 accounts，包含 opened、last、week 與 rows。明細以公司和結算鍵組合為永久 ID，記錄 date、direction、category、item、整數 amount、memo、refs、settlement、status 及未付到期日 due。未付款與待核資均不影響現金、不併入 debtKRW。公司 cashKRW 為可用現金唯一來源。無資料時不初始化虛構過去月份。月摘要及預算從帳本和資源投影，不另存餘額。公司可選 operations 登記設施與部門，合約可選 salaryKRW、trainer、intensity。以下為後續完整帳務契約。
+V0.1.4.2 實作沿用 schemaVersion 1、dataRevision 4。可選 World.finance 保存 start 及按公司 ID 分組的 accounts，包含 opened、last、week 與 rows。明細以公司和結算鍵組合為永久 ID，記錄 date、direction、category、item、整數 amount、memo、refs、settlement、status 及未付到期日 due。未付款與待核資均不影響現金、不併入 debtKRW。公司 cashKRW 為可用現金唯一來源。無資料時不初始化虛構過去月份。預算由資源投影。公司可選 operations 登記設施與部門，合約可選 salaryKRW、trainer、intensity。
+
+每家公司以 rows 保存最近 12 個曆月及當月的實收實付，obligations 獨立保存未付款與待核資。舊檔缺少 obligations 時從 rows 的 due 辨識。archive.months 依序永久保存到期月的 month、opening、closing、income、expense、net、byCategory、unpaid 與 pending。後兩項是該月新增未付款及待核資金額，未核定現金以 null 表示。保留期內摘要從明細及義務產生，年度按月加總。archive.operationKeys 只存已移除自訂交易的防重鍵。archive.records 保存 retention 標示為 permanent 的重大交易與 pending 的未完成交易所需紀錄。負債、合約與公司沿革獨立於明細清理。
+
+以下為後續完整帳務契約。
 
 LedgerEntry：id、companyId、date、category、direction（in/out）、amountKRW、sourceType、sourceId、transactionId、memo。金額非負；方向決定正負。同一來源同一結算項目具冪等鍵，避免重複付款。公司間交易使用共同 transactionId，雙方金額一致。初始現金以開局入帳記錄；現金可因已承諾支出陷入危機，新增可選支出須通過資源驗證。
 Revenue categories：music、royalty、concert、endorsement、soloActivity、merch、other；Expense：payroll、training、production、promotion、facility、artistShare、legal、interest、other；融資、股權及資產交易獨立分類，不當作營業收入。

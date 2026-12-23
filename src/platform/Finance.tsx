@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useDisclosure, useVisitState } from "./visit";
+import type { ReactNode } from "react";
 import type { View } from "./view";
 import { Fields, Money, Empty } from "./Common";
 import { categories } from "../engine/finance";
@@ -63,7 +64,7 @@ export function Finance({ v }: Props) {
               items.set(x.item, (items.get(x.item) ?? 0) + x.amount);
             }
           return (
-            <details key={category}>
+            <BookDetails key={category} id={category}>
               <summary>
                 {category} · {expense ? ((sum / expense) * 100).toFixed(1) : 0}%
               </summary>
@@ -76,7 +77,7 @@ export function Finance({ v }: Props) {
               ) : (
                 <Empty>本月無此類支出</Empty>
               )}
-            </details>
+            </BookDetails>
           );
         })}
       </section>
@@ -99,41 +100,68 @@ export function Finance({ v }: Props) {
       <section className="panel">
         <h3>月度財務歷史</h3>
         {Object.keys(f.history).length === 1 && <Empty>尚無已結算月份</Empty>}
-        {Object.entries(f.history)
-          .reverse()
-          .slice(1)
-          .map(([m, x]) => (
-            <details key={m}>
-              <summary>
-                {m} · 淨流量 <Money value={x.income - x.expense} />
-              </summary>
-              <Fields
-                values={{
-                  收入: <Money value={x.income} />,
-                  支出: <Money value={x.expense} />,
-                }}
-              />
-            </details>
-          ))}
+        <History entries={Object.values(f.history).slice(0, -1)} />
+      </section>
+      <section className="panel">
+        <h3>年度財務歷史（本年至今）</h3>
+        <History entries={Object.values(f.years)} />
       </section>
     </div>
   );
 }
+function BookDetails({ id, children }: { id: string; children: ReactNode }) {
+  const disclosure = useDisclosure("finance:" + id);
+  return <details {...disclosure}>{children}</details>;
+}
+function History({ entries }: { entries: View["finance"]["current"][] }) {
+  return entries.reverse().map((x) => (
+    <BookDetails id={x.month} key={x.month}>
+      <summary>
+        {x.month} · 淨流量 <Money value={x.net} />
+      </summary>
+      <Fields
+        values={{
+          期初現金: <Money value={x.opening} />,
+          期末現金: <Money value={x.closing} />,
+          收入: <Money value={x.income} />,
+          支出: <Money value={x.expense} />,
+          ...Object.fromEntries(
+            Object.entries(x.byCategory).map(([name, n]) => [
+              name,
+              <Money value={n} />,
+            ]),
+          ),
+          新增未付款: <Money value={x.unpaid} debt />,
+          新增待核資: <Money value={x.pending} debt />,
+        }}
+      />
+    </BookDetails>
+  ));
+}
 export function Transactions({ v }: Props) {
-  const [month, setMonth] = useState(""),
-    [direction, setDirection] = useState(""),
-    [category, setCategory] = useState(""),
-    [limit, setLimit] = useState(24);
+  const [selected, setMonth] = useVisitState("month", ""),
+    [direction, setDirection] = useVisitState("direction", ""),
+    [category, setCategory] = useVisitState("category", ""),
+    [limit, setLimit] = useVisitState("limit", 24);
+  const [olderLimit, setOlderLimit] = useVisitState("olderLimit", 24);
+  const months = [...new Set(v.finance.rows.map((x) => x.date.slice(0, 7)))];
+  const month = months.includes(selected) ? selected : "";
   const rows = v.finance.rows.filter(
     (x) =>
       x.date.startsWith(month) &&
       (!direction || direction === x.direction) &&
       (!category || category === x.category),
   );
-  function filter(label: string, values: string[], set: (s: string) => void) {
+  function filter(
+    label: string,
+    value: string,
+    values: string[],
+    set: (s: string) => void,
+  ) {
     return (
       <select
         aria-label={label}
+        value={value}
         onChange={(e) => {
           set(e.target.value);
           setLimit(24);
@@ -150,32 +178,60 @@ export function Transactions({ v }: Props) {
     <div className="books">
       <section className="panel">
         <h3>財務交易紀錄</h3>
+        <p>交易明細保留最近12個月，含起始月及當月，最多顯示 13 個月份。</p>
         <div className="bookFilters">
-          {filter("月份", Object.keys(v.finance.history).reverse(), setMonth)}
-          {filter("方向", ["收入", "支出"], setDirection)}
-          {filter("分類", [...categories, "營業收入"], setCategory)}
+          {filter("月份", month, months, setMonth)}
+          {filter("方向", direction, ["收入", "支出"], setDirection)}
+          {filter("分類", category, [...categories, "營業收入"], setCategory)}
         </div>
         {!rows.length && <Empty>目前沒有符合條件的紀錄</Empty>}
-        {rows.slice(0, limit).map((x) => (
-          <div className="bookLine" key={x.id}>
-            <span>
-              {x.memo}
-              {x.item === "核心員工薪資" && v.byId.has(x.refs[0])
-                ? " · " + v.byId.get(x.refs[0])!.name
-                : ""}
-              <br />
-              <small>
-                {x.date} · {x.category} · {x.direction} · {x.status}
-                {x.due && "（當日到期，未扣款）"}
-              </small>
-            </span>
-            <Money value={x.amount} debt={!!x.due} />
-          </div>
-        ))}
-        {rows.length > limit && (
-          <button onClick={() => setLimit(limit + 24)}>顯示更多</button>
-        )}
+        <Lines
+          rows={rows}
+          v={v}
+          limit={limit}
+          more={() => setLimit(limit + 24)}
+        />
       </section>
+      {v.finance.olderDue.length > 0 && (
+        <section className="panel">
+          <h3>早期未清償款項</h3>
+          <Lines
+            rows={v.finance.olderDue}
+            v={v}
+            limit={olderLimit}
+            more={() => setOlderLimit(olderLimit + 24)}
+          />
+        </section>
+      )}
     </div>
+  );
+}
+function Lines({
+  rows,
+  v,
+  limit,
+  more,
+}: Props & { rows: View["finance"]["rows"]; limit: number; more: () => void }) {
+  return (
+    <>
+      {" "}
+      {rows.slice(0, limit).map((x) => (
+        <div className="bookLine" key={x.id}>
+          <span>
+            {x.memo}
+            {x.item === "核心員工薪資" && v.byId.has(x.refs[0])
+              ? " · " + v.byId.get(x.refs[0])!.name
+              : ""}
+            <br />
+            <small>
+              {x.date} · {x.category} · {x.direction} · {x.status}
+              {x.due && "（當日到期，未扣款）"}
+            </small>
+          </span>
+          <Money value={x.amount} debt={!!x.due} />
+        </div>
+      ))}
+      {rows.length > limit && <button onClick={more}>顯示更多</button>}
+    </>
   );
 }

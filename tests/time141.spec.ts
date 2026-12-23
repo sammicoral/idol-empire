@@ -1,5 +1,7 @@
 import {
   daily,
+  archiveFinance,
+  detailStart,
   report,
   postOperation,
   financeDraft,
@@ -16,7 +18,7 @@ import {
   resolveDecision,
   destination,
 } from "../src/engine/time";
-import { age, plusMonths, week } from "../src/engine/calendar";
+import { daysBetween, age, plusMonths, week } from "../src/engine/calendar";
 import { validate } from "../src/engine/summary";
 import { migrate } from "../src/engine/migration";
 const game = (
@@ -358,7 +360,7 @@ test("財務首週、首月、閏月、跨月及資源計費", () => {
   expect(w.companies[id].cashKRW).toBe(3e9);
   const feb = advanceUntil(first, "2020-02-01");
   const jan = report(feb);
-  expect(jan.history["2020-01"]).toEqual({
+  expect(jan.history["2020-01"]).toMatchObject({
     income: 0,
     expense: 12 * 50000 * 21 + 2 * 2700000 + Math.round((1000000 * 27) / 31),
   });
@@ -418,11 +420,105 @@ test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () 
   );
   expect(
     Object.values(accounts).some((a) =>
-      a.rows.some((x) => x.status === "待核資"),
+      a.obligations?.some((x) => x.status === "待核資"),
     ),
   ).toBe(true);
   expect(co.cashKRW).toBe(1e10);
   validate(next);
+});
+function legacyBooks() {
+  const w = game(0),
+    id = w.playerCompanyId;
+  const [npc, unknown] = Object.values(w.companies).filter((c) => c.id !== id);
+  npc.cashKRW = 10000;
+  w.finance = financeDraft(w);
+  w.gameDate = "2020-03-01";
+  const bill = {
+    category: "專案支出" as const,
+    item: "測試",
+    amount: 500,
+    refs: ["test"],
+  };
+  postOperation(
+    w,
+    id,
+    "sale",
+    { ...bill, category: "營業收入", amount: 700 },
+    "三月收入",
+  );
+  postOperation(w, id, "paid", bill, "三月支出");
+  postOperation(w, id, "asset", { ...bill, retention: "permanent" }, "資產");
+  postOperation(w, id, "due", { ...bill, amount: 1e10 }, "三月欠款");
+  postOperation(w, npc.id, "paid", bill, "已付");
+  postOperation(w, unknown.id, "pending", bill, "待核資");
+  w.gameDate = "2020-04-01";
+  postOperation(w, id, "april", bill, "四月支出");
+  w.gameDate = "2021-03-31";
+  w.weekIndex = Math.floor(daysBetween(w.clock!.start, w.gameDate) / 7);
+  for (const a of Object.values(w.finance.accounts)) {
+    a.rows.push(...a.obligations!);
+    delete a.obligations;
+    a.last = "2021-03-30";
+  }
+  return { w, id, npc, unknown, bill };
+}
+test("交易跨月封存、永久摘要、舊檔及中斷續行", () => {
+  const { w, id, npc, unknown, bill } = legacyBooks();
+  expect(detailStart("2022-01-31")).toBe("2021-01");
+  expect(detailStart(w.gameDate)).toBe("2020-03");
+  const original = report(w);
+  expect(original.rows.some((x) => x.memo === "三月支出")).toBe(true);
+  w.clock!.agenda.push({
+    id: "pause",
+    title: "暫停",
+    date: w.gameDate,
+    level: 1,
+  });
+  const draft = begin(migrate(structuredClone(w)), "day");
+  expect(runner(draft)(1)).toBe("blocked");
+  const next = resolveDecision(migrate(structuredClone(draft)), "pause");
+  expect(runner(next)(1)).toBe("done");
+  expect(next.gameDate).toBe("2021-04-01");
+  const accounts = next.finance.accounts,
+    a = accounts[id];
+  expect(w.finance!.accounts[id].archive).toBeUndefined();
+  expect(a.rows.map((x) => x.memo)).toEqual(["四月支出", "水電與行政"]);
+  expect(a.archive!.records.map((x) => x.memo)).toEqual(["資產"]);
+  expect(a.archive!.months.at(-1)).toMatchObject({
+    month: "2020-03",
+    income: 700,
+    expense: 1000,
+    net: -300,
+    unpaid: 1e10,
+    byCategory: { 營業收入: 700, 專案支出: 1000 },
+  });
+  expect(accounts[npc.id].archive!.months.at(-1)).toMatchObject({
+    opening: 10000,
+    closing: 9500,
+    expense: 500,
+  });
+  expect(accounts[npc.id].rows.some((x) => x.date === "2020-03-01")).toBe(
+    false,
+  );
+  expect(accounts[unknown.id].obligations![0].status).toBe("待核資");
+  expect(accounts[unknown.id].archive!.months.at(-1)).toMatchObject({
+    pending: 500,
+    expense: 0,
+    closing: null,
+  });
+  const after = report(next);
+  expect(after.years["2020"]).toEqual(original.years["2020"]);
+  expect(after.history["2020-03"]).toEqual(original.history["2020-03"]);
+  expect(after.outstanding).toBe(1e10);
+  expect(after.olderDue.map((x) => x.memo)).toEqual(["三月欠款"]);
+  expect(next.companies[id].cashKRW).toBe(w.companies[id].cashKRW! - 285000);
+  const snapshot = structuredClone(next.finance);
+  archiveFinance(next);
+  postOperation(next, id, "paid", bill, "重試");
+  expect(next.finance).toEqual(snapshot);
+  validate(next);
+  a.archive!.months[0].closing!++;
+  expect(() => validate(next)).toThrow("財務摘要異常");
 });
 function lowCash() {
   const w = game(1),
@@ -493,6 +589,7 @@ test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.locator(".books summary").first().click();
     await page.getByText("查看交易紀錄", { exact: false }).click();
     await page.getByLabel("分類", { exact: true }).selectOption("培育與管理");
     await expect(page.locator(".bookLine")).toHaveCount(1);
@@ -502,22 +599,20 @@ test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.getByLabel("返回上一頁").click();
+    await expect(page.locator(".books details").first()).toHaveJSProperty(
+      "open",
+      true,
+    );
   }
+  await page.goto("./?direct=1" + href("收入及支出"));
+  await page.getByLabel("返回上一頁").click();
+  await expect(page.getByText("查看交易紀錄", { exact: false })).toBeVisible();
 });
 test("結算後寫入失敗，重新載入保留原有現金與待續目標", async ({ page }) => {
   const w = game();
   await loadMobile(page, w);
-  await page.evaluate(() => {
-    const put = IDBObjectStore.prototype.put;
-    let calls = 0;
-    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-      if (++calls === 2) {
-        this.transaction.abort();
-        throw Error("test");
-      }
-      return put.apply(this, args);
-    };
-  });
+  await failSecondWrite(page);
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
     timeout: 15000,
@@ -559,4 +654,41 @@ test("藝人週中改變活動強度按日計費，資金警告使用未取整�
     w.companies[w.playerCompanyId].cashKRW = monthly * months;
     expect(report(w).warning).toBe(status);
   }
+});
+async function failSecondWrite(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    let calls = 0;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      if (++calls === 2) {
+        this.transaction.abort();
+        throw Error("test");
+      }
+      return put.apply(this, args);
+    };
+  });
+}
+test("跨月封存寫入失敗後重載及重試", async ({ page }) => {
+  await loadMobile(page, legacyBooks().w);
+  await failSecondWrite(page);
+  await page.getByRole("button", { name: "推進一日" }).click();
+  await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
+    timeout: 15000,
+  });
+  await page.reload();
+  await expect(page.locator(".datebar time")).toContainText("2021.03.31");
+  await page.evaluate((hash) => (location.hash = hash), href("收入及支出"));
+  const months = page.getByLabel("月份", { exact: true });
+  await expect(months).toContainText("2020-03");
+  await page.getByRole("button", { name: "繼續推進" }).click();
+  await expect(page.locator(".datebar time")).toContainText("2021.04.01", {
+    timeout: 15000,
+  });
+  await page.reload();
+  await expect(months).toContainText("2020-04");
+  await expect(months).not.toContainText("2020-03");
+  await expect(page.getByText("三月欠款", { exact: false })).toHaveCount(1);
+  await expect(
+    page.getByText("交易明細保留最近12個月", { exact: false }),
+  ).toBeVisible();
 });

@@ -1,4 +1,4 @@
-import { financeDraft, settlement } from "./finance";
+import { archiveFinance, financeDraft, settlement } from "./finance";
 import type { World } from "./model";
 import {
   daysBetween,
@@ -126,6 +126,8 @@ export function begin(w: World, advance?: Advance) {
     finance: financeDraft(w),
   };
   checkClock(copy);
+  if (w.finance && !w.finance.accounts[w.playerCompanyId].obligations)
+    archiveFinance(copy);
   // Legacy continuations may finish the current day, never replay its opening.
   if (hasLongTarget(copy)) clock.target = destination(copy, "day");
   return copy;
@@ -219,6 +221,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         if (m === 12) hook?.(w, "year:end");
       }
       w.gameDate = next;
+      if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
       if (next === c.target) delete c.target;
