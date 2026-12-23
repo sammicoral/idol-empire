@@ -1,3 +1,4 @@
+import { planner } from "./officeView";
 import { report } from "../engine/finance";
 import { companySize } from "../engine/companySize";
 import { hitIndex } from "../engine/hits";
@@ -55,7 +56,7 @@ export interface Entry {
   leader?: boolean;
   portrait?: string | null;
 }
-import { age as ageAt, daysBetween, week } from "../engine/calendar";
+import { age as ageAt, daysBetween } from "../engine/calendar";
 export function project(w: World) {
   const owner = w.playerCompanyId,
     me = w.companies[owner],
@@ -336,6 +337,7 @@ export function project(w: World) {
     音樂作品: songs,
     產業歷史: history,
   };
+  const finance = report(w);
   return {
     owner,
     byId,
@@ -344,21 +346,7 @@ export function project(w: World) {
     lists,
     date: w.gameDate,
     week: w.weekIndex + 1,
-    opening: w.clock?.start ?? w.gameDate,
-    reminders:
-      w.clock?.reminders.map((r) => ({
-        id: r.personId + ":" + r.days,
-        page: r.personId,
-        date: r.date,
-        title:
-          w.people[r.personId].legalName + " 距離 20 歲還有 " + r.days + " 天",
-        category: "培育",
-        priority: "資訊" as const,
-      })) ?? [],
-    activities:
-      w.clock?.agenda
-        .filter((a) => week(w.gameDate).some((d) => d.date === a.date))
-        .map((a) => ({ date: a.date, name: a.title })) ?? [],
+    ...planner(w, finance),
     name: me.name,
     ceo: me.ceo,
     color: me.brandColor,
@@ -366,7 +354,7 @@ export function project(w: World) {
     difficulty: levels[w.settings.difficulty].name,
     initial: mode.cash * unit,
     cash: me.cashKRW,
-    finance: report(w),
+    finance,
     debt: me.debtKRW,
     state: me.status === "distressed" ? "瀕臨破產" : "營運中",
     search: all.filter(

@@ -1,3 +1,5 @@
+import { ThisWeek } from "./Planner";
+import { type Notice, labels } from "./officeView";
 import { Outlook } from "./Finance";
 import { useVisitState } from "./visit";
 import { useState, type ReactNode } from "react";
@@ -17,119 +19,80 @@ import {
 } from "lucide-react";
 import { type View } from "./view";
 import { cards, type Prefs, type Change } from "./preferences";
-import { week } from "./format";
-import { href } from "./routes";
-import { Empty, Modal, Money } from "./Common";
 
-export interface Notice {
-  id: string;
-  title: string;
-  category: string;
-  priority: "資訊" | "需處理" | "重大阻塞";
-  page: string;
-  date: string;
-}
+import { href } from "./routes";
+import { Empty, Money } from "./Common";
+
 export type Inbox = {
   messages: Notice[];
   read: string[];
   mark: (ids: string[]) => void;
 };
-export function NotificationCenter({
-  box,
-  short = false,
-}: {
-  box: Inbox;
-  short?: boolean;
-}) {
+export function NotificationCenter({ box }: { box: Inbox }) {
   const { messages, read, mark } = box;
-  const [filter, set] = useVisitState("filter", "");
-  const list = messages.filter((n) => !filter || n.category === filter);
+  const [filter, set] = useVisitState("filter", ""),
+    [unread, toggle] = useVisitState("unread", false),
+    [limit, more] = useVisitState("limit", 24);
+  const seen = new Set(read);
+  const list = messages.filter(
+    (n) => (!filter || n.category === filter) && (!unread || !seen.has(n.id)),
+  );
   return (
-    <>
-      {!short && (
-        <div className="filters">
-          <select
-            aria-label="通知分類"
-            value={filter}
-            onChange={(e) => set(e.target.value)}
-          >
-            <option value="">全部分類</option>
-            {[...new Set(messages.map((n) => n.category))].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          <button
-            disabled={messages.every((n) => read.includes(n.id))}
-            onClick={() => mark(messages.map((n) => n.id))}
-          >
-            全部標記為已讀
-          </button>
+    <div className="planner">
+      <div className="calHead">
+        <div className="calModes">
+          {["全部通知", "未讀通知"].map((name, i) => (
+            <button
+              key={name}
+              aria-pressed={unread === !!i}
+              onClick={() => toggle(!!i)}
+            >
+              {name}
+            </button>
+          ))}
         </div>
-      )}
-      {!list.length ? (
-        <Empty>尚無通知</Empty>
-      ) : (
-        list.slice(0, short ? 2 : undefined).map((n) => (
-          <a
-            className="message"
-            key={n.id}
-            onClick={() => mark([...new Set([...read, n.id])])}
-            href={href(n.page)}
-          >
-            <small>
-              {read.includes(n.id) ? "已讀" : "未讀"} · {n.category} ·{" "}
-              {n.priority} · {n.date}
-            </small>
-            {n.title}
-          </a>
-        ))
-      )}
-    </>
-  );
-}
-export function ImportantEvent({
-  notice,
-  close,
-}: {
-  notice: Notice;
-  close: () => void;
-}) {
-  return (
-    <Modal title="重要事件" close={close}>
-      <p>{notice.title}</p>
-      <a href={href(notice.page)} onClick={close}>
-        查看詳情
-      </a>
-    </Modal>
-  );
-}
-export function Calendar({
-  date,
-  activities = [],
-}: {
-  date: string;
-  activities?: { date: string; name: string }[];
-}) {
-  return (
-    <>
-      <div className="week">
-        {week(date).map((d) => (
-          <time key={d.date} dateTime={d.date} title={d.date}>
-            <small>{d.weekday}</small>
-            {d.date.slice(-2)}
-          </time>
-        ))}
+        <button
+          disabled={messages.every((n) => seen.has(n.id))}
+          onClick={() =>
+            mark([...new Set([...read, ...messages.map((n) => n.id)])])
+          }
+        >
+          全部標記為已讀
+        </button>
       </div>
-      {activities.length ? (
-        activities.map((a) => (
-          <p key={a.date + a.name}>
-            {a.date} {a.name}
-          </p>
-        ))
-      ) : (
-        <p>本週尚無活動安排</p>
+      <select
+        aria-label="通知分類"
+        value={filter}
+        onChange={(e) => set(e.target.value)}
+      >
+        <option value="">全部分類</option>
+        {[...new Set(messages.map((n) => n.category))].map((c) => (
+          <option key={c}>{c}</option>
+        ))}
+      </select>
+      {!list.length && <Empty>尚無通知</Empty>}
+      {list.slice(0, limit).map((n) => {
+        const done = seen.has(n.id);
+        const open = () => {
+          if (!done) mark([...read, n.id]);
+        };
+        return (
+          <div key={n.id} className="noticeRow">
+            <a className="message" onClick={open} href={href(n.page)}>
+              <small>
+                {done ? "已讀" : "未讀"} · {n.category} · {labels[n.level]} ·{" "}
+                {n.date}
+              </small>
+              {n.title}
+            </a>
+            {!done && <button onClick={open}>標記已讀</button>}
+          </div>
+        );
+      })}
+      {list.length > limit && (
+        <button onClick={() => more(limit + 24)}>顯示更多</button>
       )}
-    </>
+    </div>
   );
 }
 type Config = { prefs: Prefs; change: Change };
@@ -283,14 +246,22 @@ export function Dashboard({
     已出道藝人: ["個人藝人", <b>{v.lists.個人藝人.length} 人</b>],
     練習生: ["練習生", <b>{v.lists.練習生.length} 人</b>],
     核心員工: ["員工管理", <b>{v.lists.員工管理.length} 人</b>],
-    待辦事項: ["待辦事項", <p>待辦管理尚未開放</p>],
-    本週行事曆: [
-      "行事曆",
-      <Calendar date={v.date} activities={v.activities} />,
-    ],
-    最新通知: ["通知中心", <NotificationCenter box={box} short />],
-    娛樂產業動態: ["產業歷史", <p>即時產業動態尚未開放，可查看歷史紀錄。</p>],
   };
+  const pending = v.tasks.filter((t) => t.status === "待處理");
+  const notices = box.messages.filter(
+    (n) => n.level === 3 && !box.read.includes(n.id),
+  );
+  const latest = v.reports.at(-1);
+  function highlights(kind: string) {
+    const entries = v.highlights.filter((x) => x.kind === kind);
+    return entries.length ? (
+      <DashboardCard name={kind} to="行事曆">
+        {entries.map((x) => (
+          <p key={x.id}>{x.title}</p>
+        ))}
+      </DashboardCard>
+    ) : null;
+  }
   return (
     <>
       <div className="summaryBar">
@@ -307,7 +278,7 @@ export function Dashboard({
           {edit ? "完成配置" : "自訂儀表板"}
         </button>
       </div>
-      <Outlook v={v} />
+      <h3>公司概況</h3>
       {edit && <Customize prefs={prefs} change={change} />}
       <div className="dashboard">
         {prefs.order
@@ -317,6 +288,54 @@ export function Dashboard({
               {info[n][1]}
             </DashboardCard>
           ))}
+        <DashboardCard name="待辦事項及重要提醒" to="待辦事項">
+          <p>
+            {pending.length ? pending.length + " 項待處理" : "目前無待辦事項"}
+          </p>
+          {pending.slice(0, 3).map((t) => (
+            <p key={t.id}>
+              {t.title} {t.deadline && " · " + t.deadline}
+            </p>
+          ))}
+          {notices.slice(0, 2).map((n) => (
+            <p key={n.id}>{n.title}</p>
+          ))}
+          <a href={href("通知中心")}>
+            通知中心 ·{" "}
+            {box.messages.filter((n) => !box.read.includes(n.id)).length} 則未讀
+          </a>
+        </DashboardCard>
+        <DashboardCard name="本週行事曆" to="行事曆">
+          <ThisWeek v={v} />
+        </DashboardCard>
+        {highlights("旗下藝人活動")}
+        <DashboardCard name="財務概況" to="財務總覽">
+          <p>
+            本月收入 <Money value={v.finance.current.income} /> · 實際支出{" "}
+            <Money value={v.finance.current.expense} />
+          </p>
+          <Outlook v={v} />
+        </DashboardCard>
+        {highlights("練習生培育活動")}
+        <DashboardCard name="最新營運週報" to="營運週報">
+          {latest ? (
+            <>
+              <p>
+                第 {latest.number} 週 · {latest.start} ～ {latest.end}
+                {latest.partial && "（部分週期）"}
+              </p>
+              <p>
+                淨流量 <Money value={latest.net} />
+              </p>
+              <p>
+                期末現金 <Money value={latest.closing} />
+              </p>
+            </>
+          ) : (
+            <p>週六結算後即可查看首份週報</p>
+          )}
+        </DashboardCard>
+        {highlights("產業資訊")}
       </div>
       <a className="backhome" href={href("返回主選單")}>
         返回首頁

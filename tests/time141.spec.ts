@@ -130,6 +130,8 @@ test("星期日逐日推進七次等同推進至下週，跨年結算不重複",
   }
   expect(daily.clock).toEqual(weekly.clock);
   expect(daily.npc).toEqual(weekly.npc);
+  expect(daily.office).toEqual(weekly.office);
+  expect(weekly.office.reports).toHaveLength(1);
   expect(daily.finance).toEqual(weekly.finance);
   expect(daily.companies).toEqual(weekly.companies);
   expect(daily.gameDate).toBe(weekly.gameDate);
@@ -192,6 +194,8 @@ test("行程中斷與決策存檔均可續行，不重複結算", () => {
   expect(log.filter((s) => s.endsWith("week:end"))).toHaveLength(1);
   const uninterrupted = begin(game(), "week");
   runner(uninterrupted)(7);
+  expect(resumed.office.reports).toHaveLength(1);
+  expect(resumed.office.reports[0].events).toHaveLength(3);
   expect(resumed.npc).toEqual(uninterrupted.npc);
   expect(resumed.finance).toEqual(uninterrupted.finance);
   validate(resumed);
@@ -572,6 +576,13 @@ test("支付危機不重複扣款，讀檔確認後只結算一次", () => {
   expect(next.gameDate).toBe("2020-01-12");
   expect(next.companies[next.playerCompanyId].cashKRW).toBe(1);
   expect(report(next).rows).toEqual(f.rows);
+  expect(next.office.reports).toHaveLength(1);
+  expect(next.office.reports[0]).toMatchObject({
+    opening: 3e9,
+    expense: 2999999999,
+    unpaid: f.outstanding,
+    closing: 1,
+  });
   const tampered = structuredClone(next);
   tampered.companies[tampered.playerCompanyId].cashKRW = 2;
   expect(() => validate(tampered)).toThrow("現金與交易不符");
@@ -629,7 +640,7 @@ test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
 test("結算後寫入失敗，重新載入保留原有現金與待續目標", async ({ page }) => {
   const w = game();
   await loadMobile(page, w);
-  const readNPC = () =>
+  const readCheckpoint = () =>
     page.evaluate(
       () =>
         new Promise((ok, no) => {
@@ -640,7 +651,7 @@ test("結算後寫入失敗，重新載入保留原有現金與待續目標", as
               .transaction("games")
               .objectStore("games")
               .get("initial");
-            r.onsuccess = () => ok(r.result.npc);
+            r.onsuccess = () => ok([r.result.npc, r.result.office?.reports]);
             r.onerror = () => no();
             db.result.close();
           };
@@ -651,7 +662,7 @@ test("結算後寫入失敗，重新載入保留原有現金與待續目標", as
   await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
     timeout: 15000,
   });
-  expect(await readNPC()).toEqual(w.npc);
+  expect(await readCheckpoint()).toEqual([w.npc, []]);
   await page.reload();
   await expect(page.locator(".datebar time")).toContainText("2020.01.05");
   await page.evaluate((hash) => (location.hash = hash), href("收入及支出"));
@@ -660,7 +671,10 @@ test("結算後寫入失敗，重新載入保留原有現金與待續目標", as
   await expect(page.locator(".bookLine")).toHaveCount(1, { timeout: 15000 });
   const expected = begin(w, "week");
   runner(expected)(7);
-  expect(await readNPC()).toEqual(expected.npc);
+  expect(await readCheckpoint()).toEqual([
+    expected.npc,
+    expected.office.reports,
+  ]);
 });
 test("藝人週中改變活動強度按日計費，資金警告使用未取整續航", () => {
   const w = game(2, "hard");
@@ -765,4 +779,100 @@ test("NPC 舊檔先封存後核資，跨越核資月仍可核對現金", () => {
   validate(next);
   next.companies[id].cashKRW!++;
   expect(() => validate(next)).toThrow("現金與交易不符");
+});
+
+test("辦公室手機日曆、通知、待辦與週報導覽", async ({ page }) => {
+  page.setDefaultTimeout(8000);
+  const w = game(1);
+  w.clock!.agenda.push({
+    id: "review",
+    date: w.gameDate,
+    level: 2,
+    title: "確認收到計畫",
+    actions: ["已完成", "已拒絕"],
+    deadline: "2020-01-10",
+  });
+  await loadMobile(page, w);
+  const go = async (name: string) => {
+    await page.evaluate((hash) => (location.hash = hash), href(name));
+    await expect(page.locator(".pageTitle h2")).toHaveText(name);
+  };
+  const fits = async () =>
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  const main = page.getByRole("main");
+  for (const [width, theme] of [
+    [320, "dark"],
+    [390, "light"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.evaluate(
+      (t) => localStorage.setItem("idol-empire.theme", t),
+      theme,
+    );
+    await page.reload();
+    await go("公司總覽");
+    await expect(page.locator(".managed")).toHaveAttribute("data-theme", theme);
+    await expect(main).not.toContainText("初始資金");
+    await fits();
+    await main.getByText("本週行事曆", { exact: true }).click();
+    await expect(page.locator(".calGrid button")).toHaveCount(31);
+    await fits();
+    expect(
+      await page
+        .locator(".calGrid button")
+        .evaluateAll((bs) =>
+          bs.every(
+            (b) =>
+              b.getBoundingClientRect().width >= 44 &&
+              b.getBoundingClientRect().height >= 44,
+          ),
+        ),
+    ).toBe(true);
+    await page.getByLabel("下個月").click();
+    await expect(page.locator(".calGrid button")).toHaveCount(29);
+    await page.getByLabel("活動類型").selectOption("財務");
+    await page.getByRole("button", { name: /2020-02-25/ }).click();
+    await main.getByRole("link", { name: "人事薪資" }).click();
+    await page.getByLabel("返回上一頁").click();
+    await expect(page.getByLabel("活動類型")).toHaveValue("財務");
+    await expect(main).toContainText("2020-02-25");
+    await main.getByText("今天", { exact: true }).click();
+    await main.getByText("週檢視").click();
+    await expect(main).toContainText("2020-01-05 ～ 2020-01-11");
+    await page.getByLabel("下一週", { exact: true }).click();
+    await expect(main).toContainText("2020-01-12 ～ 2020-01-18");
+    await fits();
+    await main.getByText("列表檢視").click();
+    await expect(main).toContainText("人事薪資");
+    await fits();
+    await expect(page.locator(".datebar time")).toContainText("2020.01.05");
+  }
+  await go("通知中心");
+  await main.getByText("未讀通知", { exact: true }).click();
+  await main.getByLabel("通知分類").selectOption("待決策");
+  await main.getByText("標記已讀", { exact: true }).click();
+  await expect(main.locator(".message")).toHaveCount(0);
+  await main.getByText("全部標記為已讀").click();
+  await page.reload();
+  await expect(
+    page.locator(".tools").getByLabel("通知中心，0 則未讀"),
+  ).toBeVisible();
+  await go("待辦事項");
+  await expect(main).toContainText("待處理");
+  await main.getByText("確認完成").click();
+  await expect(main).toContainText("已完成");
+  await page.reload();
+  await expect(main).toContainText("已完成");
+  await page.getByRole("button", { name: "推進至下週" }).click();
+  await expect(page.locator(".datebar time")).toContainText("2020.01.12", {
+    timeout: 15000,
+  });
+  await go("營運週報");
+  await main.locator("summary").click();
+  await expect(main).toContainText("已完成 · 確認收到計畫");
+  await fits();
 });

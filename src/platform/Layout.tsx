@@ -1,3 +1,5 @@
+import { Calendar, Tasks, Reports } from "./Planner";
+import { visibleNotices, type Decide } from "./officeView";
 import { VisitContext, type Visit } from "./visit";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,14 +21,7 @@ import { Swatches } from "../ui/Swatches";
 import { menu, href, pages, upcoming } from "./routes";
 import { type View } from "./view";
 import { usePrefs, useLocal } from "./preferences";
-import {
-  Dashboard,
-  Calendar,
-  NotificationCenter,
-  Preferences,
-  ImportantEvent,
-  type Notice,
-} from "./Office";
+import { Dashboard, NotificationCenter, Preferences } from "./Office";
 import { Detail } from "./Detail";
 import { Finance, Transactions } from "./Finance";
 import { Directory, GlobalSearch, GradeBadge } from "./Directory";
@@ -96,30 +91,22 @@ export function Layout({
   dark,
   toggle,
   dateBar,
+  decide,
 }: {
   v: View;
   route: string;
   dark: boolean;
   toggle: () => void;
   dateBar: React.ReactNode;
+  decide: Decide;
 }) {
   const { prefs, change, failed } = usePrefs();
   const [drawer, open] = useState(false);
   const [read, mark, readError] = useLocal<string[]>(v.noticeKey, []);
-  const messages: Notice[] = [
-    ...v.reminders.slice().reverse(),
-    {
-      id: "created",
-      title: "遊戲世界已建立",
-      date: v.opening,
-      category: "系統",
-      priority: "資訊",
-      page: "公司資訊",
-    },
-  ];
+  const messages = visibleNotices(v.messages, read, v.date);
   const box = { messages, read, mark };
   const unread = messages.filter((m) => !read.includes(m.id));
-  const important = unread.find((m) => m.priority === "重大阻塞");
+  const important = unread.find((m) => m.level === 3);
   const settings = route === "介面設定";
   const visits = useRef(new Map<string, Visit>());
   const visit = useMemo(() => {
@@ -176,12 +163,11 @@ export function Layout({
       case "通知中心":
         return <NotificationCenter box={box} />;
       case "行事曆":
-        return (
-          <div className="panel">
-            <h3>本週行事曆</h3>
-            <Calendar date={v.date} activities={v.activities} />
-          </div>
-        );
+        return <Calendar v={v} />;
+      case "營運週報":
+        return <Reports v={v} />;
+      case "待辦事項":
+        return <Tasks v={v} decide={decide} />;
       case "收入及支出":
         return <Transactions v={v} />;
       case "財務總覽":
@@ -281,8 +267,23 @@ export function Layout({
           {failed || readError ? (
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
+          {important && page !== "通知中心" && (
+            <div className="noticeStrip" role="status">
+              <a href={href("通知中心")}>重要通知 · {important.title}</a>
+            </div>
+          )}
           <div className="pageTitle">
-            {(settings || item || route === "收入及支出") && (
+            {(settings ||
+              item ||
+              [
+                "公司資訊",
+                "財務總覽",
+                "收入及支出",
+                "行事曆",
+                "待辦事項",
+                "通知中心",
+                "營運週報",
+              ].includes(route)) && (
               <button aria-label="返回上一頁" onClick={back}>
                 <ArrowLeft />
               </button>
@@ -343,12 +344,6 @@ export function Layout({
             close={() => open(false)}
           />
         </Modal>
-      )}
-      {important && (
-        <ImportantEvent
-          notice={important}
-          close={() => mark([...read, important.id])}
-        />
       )}
     </div>
   );

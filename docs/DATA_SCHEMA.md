@@ -103,6 +103,12 @@ SocialAccount：platform、ownerRef、createdOn、followers、status；團體 IG
 
 ## 9. 事件、私密資訊及通知（V0.1 / V0.5）
 
+### V0.1.4.4 日常管理資料
+
+沿用 schemaVersion 1、dataRevision 4。clock.agenda 的 id、title、date、level 與 completed 相容舊檔，未指定公司沿用玩家公司。可選 companyId、kind、personId、groupId、resources、end、slot、repeat、priority、requires、source、management、outcome、reason 支援關聯、起訖、時段、每隔數週至指定日期、前置條件及結果。管理模式預留親自管理、需要批准、完全委派。僅備忘及規劃可按週展開，不預建未來實例。completed 表示已派發，第一級表示已確認。第二級另以 deadline、actions、response.value 和 response.date 表達處理權限及結果，逾期由遊戲日推導。通知已讀不改 agenda。
+
+World.office 為可選，since 是首次啟用日。reports 每筆只保存 number、start、end、partial、opening、closing、income、expense、net、unpaid，以及 events、activities、followUp 文字摘要。從週日至週六統計，啟用首週不足七天標示部分週期。無舊週報時不回填，歷史摘要不因一般交易明細到期而刪除。
+
 嚴重度由系統判定。第一級緊急決策強制中斷，第二級待辦決策可附期限、逾期後果與失效條件，授權部門可在權限內處理。第三級重要通知不中斷，第四級一般資訊只在相關頁面呈現。通知已讀與待辦完成獨立管理。一般通知可封存，重要紀錄、人物與作品永久保留。
 
 EventTemplate：type、conditions、baseWeight、cooldownDays、eligibleRoles、severity、choices、effectRuleIds、visibilityRules。GameEvent：templateId、occurredOn、subjectRefs、causeEventId、status、privateTruth、publicClaims、evidenceIds、decisionId、resolvedOn、scheduledEffects。真相在事件生成時確定，重新讀檔不改寫已生成真相；未生成事件沿用存檔亂數狀態。

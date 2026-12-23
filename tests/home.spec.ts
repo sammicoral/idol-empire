@@ -33,7 +33,7 @@ for (const [width, height] of [
     await expect(page.locator(".page")).toHaveAttribute("data-theme", "dark");
     await page.getByLabel("切換至淺色主題").click();
     await page.getByText("關於遊戲").click();
-    await expect(page.getByRole("dialog")).toContainText("V0.1.4.3");
+    await expect(page.getByRole("dialog")).toContainText("V0.1.4.4");
     await page.getByLabel("關閉").click();
   });
 }

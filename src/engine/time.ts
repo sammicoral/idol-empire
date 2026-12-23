@@ -1,15 +1,17 @@
+import {
+  ageReminders,
+  officeDraft,
+  closeWeek,
+  own,
+  validateOffice,
+  type Schedule,
+} from "./office";
 import { npcSchedule } from "./npc";
 import { archiveFinance, financeDraft, settlement } from "./finance";
 import type { World } from "./model";
-import {
-  daysBetween,
-  plusDays,
-  plusMonths,
-  validDate,
-  weekday,
-} from "./calendar";
+import { daysBetween, plusDays, validDate, weekday } from "./calendar";
 
-export interface Appointment {
+export interface Appointment extends Schedule {
   id: string;
   date: string;
   title: string;
@@ -47,6 +49,7 @@ export function hasLongTarget(w: World) {
 }
 export function checkClock(w: World) {
   const c = w.clock;
+  validateOffice(w);
   if (
     !validDate(w.gameDate) ||
     !Number.isSafeInteger(w.weekIndex) ||
@@ -80,6 +83,8 @@ export function checkClock(w: World) {
       (c.phase !== "agenda" ||
         !c.agenda.some(
           (a) =>
+            own(w, a) &&
+            !a.outcome &&
             a.id === c.pending &&
             a.level === 1 &&
             !a.completed &&
@@ -94,7 +99,29 @@ export function checkClock(w: World) {
       !validDate(a.date) ||
       ![1, 2, 3, 4].includes(a.level) ||
       !a.title ||
-      (!a.completed && a.date < w.gameDate)
+      (a.actions &&
+        (!Array.isArray(a.actions) ||
+          a.level !== 2 ||
+          a.actions.some((x) => !["已完成", "已拒絕"].includes(x)))) ||
+      (a.outcome && !["已完成", "未執行", "取消"].includes(a.outcome)) ||
+      (a.end !== undefined && (!validDate(a.end) || a.end < a.date)) ||
+      (a.deadline !== undefined &&
+        (!validDate(a.deadline) || a.deadline < a.date)) ||
+      (a.repeat &&
+        (!Number.isSafeInteger(a.repeat.everyWeeks) ||
+          a.repeat.everyWeeks < 1 ||
+          a.level !== 4 ||
+          !["備忘", "規劃"].includes(a.source ?? "") ||
+          (a.repeat.until &&
+            (!validDate(a.repeat.until) || a.repeat.until < a.date)))) ||
+      (a.response &&
+        (a.level !== 2 ||
+          !a.actions?.includes(a.response.value) ||
+          !validDate(a.response.date) ||
+          a.response.date < a.date ||
+          a.response.date > w.gameDate ||
+          (a.deadline && a.response.date > a.deadline))) ||
+      (!a.completed && !a.outcome && own(w, a) && a.date < w.gameDate)
     )
       throw Error("行程資料異常");
     ids.add(a.id);
@@ -126,6 +153,7 @@ export function begin(w: World, advance?: Advance) {
     companies: structuredClone(w.companies),
     npc: structuredClone(w.npc),
     finance: financeDraft(w),
+    office: officeDraft(w),
   };
   checkClock(copy);
   if (w.finance && !w.finance.accounts[w.playerCompanyId].obligations)
@@ -149,19 +177,10 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
   const due = new Map<string, Reminder[]>();
   const sent = new Set(c.reminders.map((r) => r.personId + ":" + r.days));
   for (const contract of Object.values(w.contracts)) {
-    if (
-      contract.companyId !== w.playerCompanyId ||
-      contract.kind !== "trainee" ||
-      contract.status !== "active"
-    )
-      continue;
-    const personId = contract.personId,
-      birthday = plusMonths(w.people[personId].birthDate, 240);
-    for (const days of [180, 90, 30]) {
-      const date = plusDays(birthday, -days);
-      const list = due.get(date) ?? [];
-      list.push({ personId, date, days });
-      due.set(date, list);
+    for (const reminder of ageReminders(w, contract)) {
+      const list = due.get(reminder.date) ?? [];
+      list.push(reminder);
+      due.set(reminder.date, list);
     }
   }
   function remind() {
@@ -197,17 +216,19 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         c.phase = "agenda";
       }
       for (const a of c.agenda) {
-        if (a.completed || a.date !== d) continue;
+        if (!own(w, a) || a.outcome || a.completed || a.date !== d) continue;
         if (a.level === 1) {
           c.pending = a.id;
           return "blocked";
         }
-        hook?.(w, "appointment", a);
+        if (!a.response && a.source !== "備忘" && a.source !== "規劃")
+          hook?.(w, "appointment", a);
         a.completed = true;
       }
       settle("close");
       const warning = c.agenda.find(
-        (a) => a.id === "payment:" + d && !a.completed,
+        (a) =>
+          own(w, a) && a.id === "payment:" + d && !a.completed && !a.outcome,
       );
       if (warning) {
         c.pending = warning.id;
@@ -217,6 +238,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       hook?.(w, "day:end");
       if (dow === 6) {
         hook?.(w, "week:end");
+        closeWeek(w);
         w.weekIndex++;
       }
       if (next.endsWith("-01")) {
