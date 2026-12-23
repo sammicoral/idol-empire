@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { liquidity } from "../src/data/balance/npc";
 import { random } from "../src/engine/random";
 import { companySizes } from "../src/engine/companySize";
 import { generate } from "../src/engine/world";
@@ -129,7 +130,15 @@ test("十個固定世界的正常核資、低流動性及舊檔重現", () => {
     [4, 30],
     [22, 120],
     [100, 450],
-    [1200, 2000],
+    [1200, 2200],
+  ];
+  expect(liquidity.bands).toEqual(bands);
+  expect(liquidity.thinChance).toBe(8);
+  const thinBands = [
+    [2, 4],
+    [11, 20],
+    [50, 90],
+    [600, 1080],
   ];
   const stats = bands.map(() => ({
     normal: [] as number[],
@@ -162,17 +171,13 @@ test("十個固定世界的正常核資、低流動性及舊檔重現", () => {
       const rng = random(
         Math.imul(seed ^ Math.imul(n, 0x85ebca6b), 0x9e3779b1),
       );
-      rng.int(0, 1);
+      const draw = rng.int(0, 0xffffffff) / 2 ** 32;
       const thin = rng.int(1, 100) <= 8;
       if (thin) {
-        const cost = w.npc![c.id].current.finance.monthly;
-        const expected = (base: number) =>
-          Math.max(
-            1,
-            Math.round(Math.min((base * 15) / 100, (cost * 10) / 1e8)),
-          );
-        expect(cash).toBeGreaterThanOrEqual(expected(lo));
-        expect(cash).toBeLessThanOrEqual(expected(hi));
+        const [min, max] = thinBands[tier];
+        expect(cash).toBeGreaterThanOrEqual(min);
+        expect(cash).toBeLessThanOrEqual(max);
+        expect(cash).toBe(Math.round((lo * (50 + draw * 40)) / 100));
         stats[tier].thin.push(cash);
       } else {
         expect(cash).toBeGreaterThanOrEqual(lo);

@@ -5,7 +5,7 @@ export const liquidity = {
     [4, 30],
     [22, 120],
     [100, 450],
-    [1200, 2000],
+    [1200, 2200],
   ],
   unclassified: [8, 40],
   biasScale: 0.5,
@@ -15,8 +15,8 @@ export const liquidity = {
   artistBonus: 0.006,
   traineeBonus: 0.002,
   thinChance: 8,
-  thinPercent: 15,
-  thinMonths: 10,
+  thinMinRatio: 0.5,
+  thinMaxRatio: 0.9,
 };
 export type Traits = [
   risk: number,

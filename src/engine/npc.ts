@@ -145,12 +145,10 @@ function initialResources(w: World, c: Company, a: Assessment) {
   const bias = resources / (L.biasScale + resources);
   const position = u + bias * u * (1 - u);
   const base = lo + Math.floor(position * (hi - lo + 1));
+  // Reuse the unweighted draw so exceptions never consume a trait draw.
   const liquid =
     int(1, 100) <= L.thinChance
-      ? Math.min(
-          (base * L.thinPercent) / 100,
-          (a.finance.monthly * L.thinMonths) / unit,
-        )
+      ? lo * (L.thinMinRatio + u * (L.thinMaxRatio - L.thinMinRatio))
       : base;
   const cash = Math.max(1, Math.round(liquid)) * unit;
   const focus = profile?.focus ?? "";
