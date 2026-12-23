@@ -45,16 +45,23 @@ export function nextDate(w: World) {
     .map((a) => a.date)
     .sort()[0];
 }
+export function dateRange(today: string) {
+  return { min: plusDays(today, 1), max: plusMonths(today, 1) };
+}
 export function destination(w: World, advance: Advance) {
   const d = w.gameDate;
+  if (typeof advance === "object") {
+    const { min, max } = dateRange(d);
+    if (!validDate(advance.date) || advance.date < min || advance.date > max)
+      throw Error(`請選擇 ${min} 至 ${max} 的日期。`);
+    return advance.date;
+  }
   const target =
-    typeof advance === "object"
-      ? advance.date
-      : advance === "next"
-        ? nextDate(w)
-        : advance === "month"
-          ? plusMonths(d, 1)
-          : plusDays(d, advance === "day" ? 1 : 7);
+    advance === "next"
+      ? nextDate(w)
+      : advance === "month"
+        ? plusMonths(d, 1)
+        : plusDays(d, advance === "day" ? 1 : 7 - weekday(d));
   if (!target || !validDate(target) || target <= d)
     throw Error("請選擇有效的未來日期");
   return target;

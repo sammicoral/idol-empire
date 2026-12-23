@@ -123,7 +123,9 @@ for (const [i, s] of scenarios.entries()) {
         .locator(".toolbar")
         .evaluate((el) => el.getBoundingClientRect().top),
     ).toBeLessThan(2);
-    await expect(page.getByRole("button", { name: /推進一週/ })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: /推進至下週/ }),
+    ).toBeEnabled();
     await expect(page.locator(".datebar")).toContainText("第 1 週");
     if (i === 0) {
       await page.locator(".dock").getByText("藝人").click();

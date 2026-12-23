@@ -528,7 +528,7 @@
     padding: 4px 0;
     gap: 2px;
   }
-  .datebar button svg {
+  .datebar .timeActions button:first-child svg {
     display: none;
   }
   .platform .datebar button {
@@ -1008,11 +1008,34 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .timeChoices label {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   display: grid;
   gap: 6px;
   margin-top: 10px;
 }
-.timeChoices input {
+.platform dialog .modalClose {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.platform dialog .modalClose:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -6px;
+}
+.timeChoices input[type="date"] {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-inline-size: 0;
+  min-height: 44px;
+  display: block;
+  color-scheme: light;
   font: inherit;
   font-size: 16px;
   min-width: 0;
@@ -1022,6 +1045,13 @@
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 10px;
+}
+[data-theme="dark"] .timeChoices input[type="date"] {
+  color-scheme: dark;
+}
+.timeChoices input::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: start;
 }
 .datebar progress {
   display: block;

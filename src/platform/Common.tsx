@@ -35,8 +35,8 @@ export function Modal({
       <div className="heading">
         <h2>{title}</h2>
         {!locked && (
-          <button aria-label="關閉" onClick={close}>
-            <X />
+          <button className="modalClose" aria-label="關閉" onClick={close}>
+            <X size={20} aria-hidden="true" />
           </button>
         )}
       </div>
