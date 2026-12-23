@@ -9,7 +9,7 @@ export const hitPolicy = {
   scales: [21, 6, 100],
   closeGap: 7,
   maximum: 8,
-  initialLeadBonus: 3,
+  initialLeadBonus: 8,
   thirdPlaceMargin: 2,
 };
 export type Impact = {
