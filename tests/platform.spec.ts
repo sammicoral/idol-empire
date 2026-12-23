@@ -126,6 +126,9 @@ for (const [i, s] of scenarios.entries()) {
     await expect(
       page.getByRole("button", { name: /推進至下週/ }),
     ).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "推進一日", exact: true }),
+    ).toBeEnabled();
     await expect(page.locator(".datebar")).toContainText("第 1 週");
     if (i === 0) {
       await page.locator(".dock").getByText("藝人").click();

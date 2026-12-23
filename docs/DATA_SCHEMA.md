@@ -19,7 +19,7 @@
 
 ## 2. 世界根狀態（V0.1）
 
-V0.1.4.1 保留 schemaVersion 1、dataRevision 4 與世界內容版本。gameDate 表示待處理日期，weekIndex 為已過星期六數。clock.start 是原始開局日，舊檔首次推進才由原日期初始化。target 是未完成目標，phase 為 opening（尚未開始）或 agenda（已完成開場），pending 指向緊急事件。agenda 含唯一 ID、日期、標題、四級分類、重要行程標記及已執行狀態。completed 只表示排程已派發或緊急決策已確認，不代替待辦完成。reminders 以人物 ID 及倒數天數去重。saveRevision 缺省為零。下列長期契約中的完整決策、排程與帳本尚未接入，現階段無第二套時間游標。
+V0.1.4.1 保留 schemaVersion 1、dataRevision 4 與世界內容版本。gameDate 表示待處理日期，weekIndex 為已過星期六數。clock.start 是原始開局日，舊檔首次推進才由原日期初始化。target 是未完成目標。舊檔剩餘超過七天時不在讀取階段改寫，確認續行後僅結算當日。phase 為 opening（尚未開始）或 agenda（已完成開場），pending 指向緊急事件。agenda 含唯一 ID、日期、標題、四級分類、重要行程標記及已執行狀態。completed 只表示排程已派發或緊急決策已確認，不代替待辦完成。reminders 以人物 ID 及倒數天數去重。saveRevision 缺省為零。下列長期契約中的完整決策、排程與帳本尚未接入，現階段無第二套時間游標。
 
 ```ts
 interface WorldState {

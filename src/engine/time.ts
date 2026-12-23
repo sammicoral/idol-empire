@@ -35,36 +35,13 @@ export const initialClock = (start: string): Clock => ({
   agenda: [],
   reminders: [],
 });
-export type Advance = "day" | "week" | "month" | "next" | { date: string };
-export function nextDate(w: World) {
-  return w.clock?.agenda
-    .filter(
-      (a) =>
-        !a.completed && (a.important || a.level === 1) && a.date > w.gameDate,
-    )
-    .map((a) => a.date)
-    .sort()[0];
-}
-export function dateRange(today: string) {
-  return { min: plusDays(today, 1), max: plusMonths(today, 1) };
-}
+export type Advance = "day" | "week";
 export function destination(w: World, advance: Advance) {
-  const d = w.gameDate;
-  if (typeof advance === "object") {
-    const { min, max } = dateRange(d);
-    if (!validDate(advance.date) || advance.date < min || advance.date > max)
-      throw Error(`請選擇 ${min} 至 ${max} 的日期。`);
-    return advance.date;
-  }
-  const target =
-    advance === "next"
-      ? nextDate(w)
-      : advance === "month"
-        ? plusMonths(d, 1)
-        : plusDays(d, advance === "day" ? 1 : 7 - weekday(d));
-  if (!target || !validDate(target) || target <= d)
-    throw Error("請選擇有效的未來日期");
-  return target;
+  if (advance !== "day" && advance !== "week") throw Error("不支援此推進方式");
+  return plusDays(w.gameDate, advance === "day" ? 1 : 7 - weekday(w.gameDate));
+}
+export function hasLongTarget(w: World) {
+  return !!w.clock?.target && daysBetween(w.gameDate, w.clock.target) > 7;
 }
 export function checkClock(w: World) {
   const c = w.clock;
@@ -136,13 +113,15 @@ export type Hook = (w: World, step: Step, item?: Appointment) => void;
 // Only the timeline changes in this release. Historical tables remain shared.
 export function begin(w: World, advance?: Advance) {
   const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
-  if (advance) {
+  if (advance !== undefined) {
     if (clock.target) throw Error("請先完成原有進度");
     clock.target = destination(w, advance);
   }
   if (!clock.target) throw Error("沒有待續進度");
   const copy = { ...w, clock };
   checkClock(copy);
+  // Legacy continuations may finish the current day, never replay its opening.
+  if (hasLongTarget(copy)) clock.target = destination(copy, "day");
   return copy;
 }
 export function resolveDecision(w: World, id: string) {

@@ -47,31 +47,57 @@ test("推進至下週只結算到週六，跨月及跨年仍抵達星期日", ()
     expect(destination({ ...w, gameDate }, "week")).toBe(target);
   }
 });
-test("指定日期含首尾，短月與閏年按曆月計算，續行不重新限縮", () => {
+test("拒絕已取消指令，舊長期目標只完成當日且保留未決事件", () => {
   const w = game();
-  for (const [gameDate, min, max, after] of [
-    ["2020-01-05", "2020-01-06", "2020-02-05", "2020-02-06"],
-    ["2020-01-31", "2020-02-01", "2020-02-29", "2020-03-01"],
-    ["2021-01-31", "2021-02-01", "2021-02-28", "2021-03-01"],
-  ]) {
-    const world = { ...w, gameDate };
-    for (const date of [min, max])
-      expect(destination(world, { date })).toBe(date);
-    for (const date of [gameDate, after])
-      expect(() => destination(world, { date })).toThrow();
-  }
-  expect(() => begin(w, { date: "2020-02-06" })).toThrow();
-  w.clock!.target = "2020-04-10";
   w.clock!.agenda = [
-    { id: "existing", date: "2020-01-06", level: 1, title: "測試" },
+    { id: "existing", date: w.gameDate, level: 1, title: "測試" },
+    {
+      id: "scheduled",
+      date: "2020-01-07",
+      level: 3,
+      important: true,
+      title: "行程",
+    },
   ];
+  for (const mode of [
+    "next",
+    "month",
+    { date: "2020-01-06" },
+    { date: "2021-01-01" },
+  ]) {
+    // @ts-expect-error simulate unsupported commands from an older client
+    expect(() => begin(w, mode)).toThrow("不支援此推進方式");
+  }
+  w.clock!.target = "2020-04-10";
   const draft = begin(w);
-  expect(runner(draft)(2)).toBe("blocked");
-  const resumed = resolveDecision(migrate(draft), "existing");
-  runner(resumed)(120);
-  expect(resumed.gameDate).toBe("2020-04-10");
+  expect(draft.clock.target).toBe("2020-01-06");
+  expect(runner(draft)(7)).toBe("blocked");
+  draft.clock.target = "2020-04-10";
+  const old = migrate(draft);
+  expect(old.clock?.pending).toBe("existing");
+  const resumed = resolveDecision(old, "existing");
+  const steps: string[] = [];
+  runner(resumed, (_, step) => steps.push(step))(7);
+  expect(steps).toEqual(["day:end"]);
+  expect(resumed.gameDate).toBe("2020-01-06");
+  expect(resumed.clock.agenda[1].completed).toBeUndefined();
+  expect(old.clock?.target).toBe("2020-04-10");
 });
-test("逐日等同一週、日曆邊界、空行程與無效日期", () => {
+function advanceUntil(w: World, end: string, steps?: string[]) {
+  let current = w;
+  while (current.gameDate < end) {
+    const draft = begin(
+      current,
+      destination(current, "week") <= end ? "week" : "day",
+    );
+    expect(runner(draft, (v, key) => steps?.push(v.gameDate + key))(7)).toBe(
+      "done",
+    );
+    current = draft;
+  }
+  return current;
+}
+test("星期日逐日推進七次等同推進至下週，跨年結算不重複", () => {
   const w = game(),
     weekly = begin(w, "week");
   runner(weekly)(7);
@@ -86,9 +112,6 @@ test("逐日等同一週、日曆邊界、空行程與無效日期", () => {
   expect(weekly.gameDate).toBe("2020-01-12");
   expect([daily.weekIndex, weekly.weekIndex]).toEqual([1, 1]);
   expect(week("2020-01-11")[0].date).toBe(w.gameDate);
-  for (const date of ["2020-01-01", "2020-01-05", "2021-02-29", "abc"])
-    expect(() => begin(w, { date })).toThrow();
-  expect(() => begin(w, "next")).toThrow();
   expect(plusMonths("2020-01-31", 1)).toBe("2020-02-29");
   expect(plusMonths("2021-01-31", 1)).toBe("2021-02-28");
   expect(age("2000-01-06", w.gameDate)).toBe(19);
@@ -101,9 +124,8 @@ test("逐日等同一週、日曆邊界、空行程與無效日期", () => {
       level: 3,
     },
   ];
-  const year = begin(w, "next"),
-    steps: string[] = [];
-  runner(year, (v, key) => steps.push(v.gameDate + key))(400);
+  const steps: string[] = [];
+  const year = advanceUntil(w, "2021-01-01", steps);
   expect(steps.filter((s) => s.endsWith("day:end"))).toHaveLength(362);
   expect(steps.filter((s) => s.endsWith("month:end"))).toHaveLength(12);
   expect(steps.filter((s) => s.endsWith("quarter:end"))).toHaveLength(4);
@@ -128,7 +150,7 @@ test("行程中斷與決策存檔均可續行，不重複結算", () => {
     title: "測試",
     level: i === 1 ? 1 : 3,
   }));
-  expect(destination(w, "next")).toBe("2020-01-11");
+
   const draft = begin(w, "week"),
     log: string[] = [];
   const hook = (s: World, key: string) => log.push(s.gameDate + key);
@@ -157,17 +179,16 @@ test("安全停止、跨年提醒一次且不退訓", () => {
       level: 3,
     },
   ];
-  const draft = begin(w, "month"),
+  const draft = begin(w, "week"),
     step = runner(draft);
-  step(14);
-  expect(step(5, true)).toBe("stopped");
-  expect(draft.gameDate).toBe("2020-01-19");
+  step(3);
+  expect(step(4, true)).toBe("stopped");
+  expect(draft.gameDate).toBe("2020-01-08");
   expect(draft.clock.target).toBeUndefined();
-  const restarted = begin(migrate(draft), "next");
-  runner(restarted)(4000);
-  expect(restarted.clock.reminders).toHaveLength(36);
+  const restarted = advanceUntil(migrate(draft), "2030-01-05");
+  expect(restarted.clock!.reminders).toHaveLength(36);
   expect(
-    new Set(restarted.clock.reminders.map((r) => r.personId + r.days)),
+    new Set(restarted.clock!.reminders.map((r) => r.personId + r.days)),
   ).toHaveProperty("size", 36);
   expect(restarted.people).toBe(w.people);
   validate(restarted);
@@ -215,7 +236,7 @@ async function loadMobile(page: import("@playwright/test").Page, w: World) {
   await page.reload();
   await page.getByText("繼續遊戲").click();
 }
-test("手機明暗模式日期選單、關閉圖示及欄位對齊", async ({ page }) => {
+test("手機明暗模式日期列只有兩個操作且不溢出", async ({ page }) => {
   await loadMobile(page, game());
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
@@ -232,52 +253,35 @@ test("手機明暗模式日期選單、關閉圖示及欄位對齊", async ({ pa
       await expect(
         page.getByRole("button", { name: "推進至下週" }),
       ).toBeVisible();
-      await page.getByRole("button", { name: "其他推進方式" }).click();
-      const dialog = page.getByRole("dialog", { name: "時間推進" });
-      const close = dialog.getByRole("button", { name: "關閉" });
-      await expect(close.locator("svg")).toBeVisible();
-      expect((await close.locator("svg").boundingBox())?.width).toBe(20);
-      await expect(
-        dialog.getByRole("button", { name: /下一個重要行程/ }),
-      ).toBeDisabled();
-      const box = await close.boundingBox();
-      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
-      const input = dialog.getByLabel("指定日期", { exact: true });
-      await expect(input).toHaveAttribute("min", "2020-01-06");
-      await expect(input).toHaveAttribute("max", "2020-02-05");
-      const a = await input.boundingBox(),
-        b = await dialog
-          .getByRole("button", { name: "推進一天" })
-          .boundingBox();
-      expect([a!.x, a!.width]).toEqual([b!.x, b!.width]);
+      const actions = page.locator(".timeActions button");
+      await expect(actions).toHaveText(["推進一日", "推進至下週"]);
       expect(
-        await dialog.evaluate(
-          (d) =>
-            d.scrollWidth <= d.clientWidth &&
-            document.documentElement.scrollWidth <= innerWidth,
+        await actions.evaluateAll(
+          (buttons) =>
+            buttons.every(
+              (b) =>
+                b.getBoundingClientRect().width >= 44 &&
+                b.getBoundingClientRect().height >= 44 &&
+                b.scrollWidth <= b.clientWidth,
+            ) && document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
+      await page.getByLabel("展開功能選單").click();
+      const close = page
+        .getByRole("dialog")
+        .getByRole("button", { name: "關閉" });
+      await expect(close.locator("svg")).toBeVisible();
       await close.click();
     }
   }
 });
-test("390px 雙擊防護、重載、指定日期上限、重要行程停止及寫入失敗", async ({
-  page,
-}) => {
-  const w = game();
-  w.clock!.agenda = [
-    {
-      id: "future",
-      title: "測試",
-      date: "2050-01-01",
-      important: true,
-      level: 3,
-    },
-  ];
-  await loadMobile(page, w);
+test("390px 推進一日、雙擊防護、重載及寫入失敗", async ({ page }) => {
+  await loadMobile(page, game());
   const bar = page.locator(".datebar time"),
     button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect(bar).toContainText("2020.01.05");
+  await button("推進一日").click();
+  await expect(bar).toContainText("2020.01.06", { timeout: 15000 });
   await button("推進至下週").evaluate((el) => {
     (el as HTMLButtonElement).click();
     (el as HTMLButtonElement).click();
@@ -285,30 +289,7 @@ test("390px 雙擊防護、重載、指定日期上限、重要行程停止及�
   await expect(bar).toContainText("2020.01.12", { timeout: 15000 });
   await page.reload();
   await expect(bar).toContainText("第 2 週");
-  await button("其他推進方式").click();
-  const field = page.getByLabel("指定日期", { exact: true });
-  await expect(field).toHaveAttribute("min", "2020-01-13");
-  await expect(field).toHaveAttribute("max", "2020-02-12");
-  await field.fill("2020-02-13");
-  await expect(page.getByRole("alert")).toContainText("一個曆月");
-  await expect(button("推進至指定日期")).toBeDisabled();
-  await field.fill("2020-02-12");
-  await button("推進至指定日期").click();
-  await expect(bar).toContainText("2020.02.12", { timeout: 15000 });
-  await button("其他推進方式").click();
-  await page.getByRole("button", { name: /下一個重要行程/ }).click();
-  await button("停止推進").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 });
   const stopped = await bar.innerText();
-  expect(stopped).not.toContain("2050");
-  await page.reload();
-  await expect(bar).toBeVisible();
-  expect(await bar.innerText()).toBe(stopped);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = function () {
       this.transaction.abort();
