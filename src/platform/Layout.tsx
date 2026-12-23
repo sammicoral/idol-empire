@@ -130,7 +130,8 @@ export function Layout({
   }, [route]);
   function back() {
     if (history.state?.inside) history.back();
-    else location.replace(href("公司總覽"));
+    else
+      location.replace(href(route === "收入及支出" ? "財務總覽" : "公司總覽"));
   }
   const content = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -281,7 +282,7 @@ export function Layout({
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
-            {(settings || item) && (
+            {(settings || item || route === "收入及支出") && (
               <button aria-label="返回上一頁" onClick={back}>
                 <ArrowLeft />
               </button>

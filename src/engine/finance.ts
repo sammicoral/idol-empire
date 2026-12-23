@@ -25,6 +25,7 @@ type Charge = {
   item: string;
   amount: number;
   refs: string[];
+  retention?: "permanent" | "pending";
 };
 type Entry = Charge & {
   id: string;
@@ -38,19 +39,29 @@ type Entry = Charge & {
 };
 type Account = {
   rows: Entry[];
+  obligations?: Entry[];
+  archive?: Archive;
   week: Record<string, Charge>;
   last?: string;
   opened?: string;
 };
 export type Finance = { start: string; accounts: Record<CID, Account> };
-const empty = (): Account => ({ rows: [], week: {} });
+const empty = (): Account => ({ rows: [], obligations: [], week: {} });
 export function financeDraft(w: World): Finance {
   const accounts: Finance["accounts"] = {};
   for (const company of Object.values(w.companies)) {
     const old = w.finance?.accounts[company.id];
     // Posted lines are immutable. Only pending accruals and list containers change.
     accounts[company.id] = old
-      ? { ...old, rows: old.rows.slice(), week: structuredClone(old.week) }
+      ? {
+          ...old,
+          rows: old.obligations
+            ? old.rows.slice()
+            : old.rows.filter((x) => !x.due),
+          obligations:
+            old.obligations?.slice() ?? old.rows.filter((x) => x.due),
+          week: structuredClone(old.week),
+        }
       : empty();
   }
   return { start: w.finance?.start ?? w.gameDate, accounts };
@@ -59,6 +70,140 @@ function money(n: number) {
   if (!Number.isSafeInteger(n) || n < 0) throw Error("金額無效");
   return n;
 }
+type Statement = {
+  month: string;
+  opening: number | null;
+  closing: number | null;
+  income: number;
+  expense: number;
+  net: number;
+  byCategory: Partial<Record<Charge["category"], number>>;
+  unpaid: number;
+  pending: number;
+};
+type Archive = {
+  months: Statement[];
+  operationKeys: string[];
+  records: Entry[];
+};
+export function detailStart(date: string) {
+  return plusMonths(date.slice(0, 7) + "-01", -12).slice(0, 7);
+}
+const nextMonth = (month: string) => plusMonths(month + "-01", 1).slice(0, 7);
+function statement(month: string, opening: number | null): Statement {
+  return {
+    month,
+    opening,
+    closing: opening,
+    income: 0,
+    expense: 0,
+    net: 0,
+    byCategory: {},
+    unpaid: 0,
+    pending: 0,
+  };
+}
+function addEntry(s: Statement, x: Entry) {
+  if (x.due) {
+    const field = x.status === "待核資" ? "pending" : "unpaid";
+    s[field] = money(s[field] + x.amount);
+    return;
+  }
+  const field = x.direction === "收入" ? "income" : "expense";
+  s[field] = money(s[field] + x.amount);
+  s.byCategory[x.category] = money((s.byCategory[x.category] ?? 0) + x.amount);
+}
+function finish(s: Statement) {
+  s.net = s.income - s.expense;
+  s.closing = s.opening === null ? null : money(s.opening + s.net);
+}
+// Only summarize the unarchived interval. Prior months are immutable.
+function statements(
+  w: World,
+  co: Company,
+  a: Account,
+  start: string,
+  until: string,
+) {
+  const last = a.archive?.months.at(-1);
+  const first = last ? nextMonth(last.month) : start.slice(0, 7);
+  const result: Record<string, Statement> = {};
+  if (first >= until) return result;
+  let opening = last
+    ? last.closing
+    : co.id === w.playerCompanyId
+      ? scenarios[w.settings.mode].cash * unit
+      : co.cashKRW;
+  for (let m = first; m < until; m = nextMonth(m))
+    result[m] = statement(m, null);
+  for (const x of a.rows) {
+    // NPCs with a known balance have no scenario seed. Reverse actual cash flows once.
+    if (!last && co.id !== w.playerCompanyId && opening !== null && !x.due)
+      opening += x.direction === "收入" ? -x.amount : x.amount;
+    const s = result[x.date.slice(0, 7)];
+    if (s) addEntry(s, x);
+  }
+  for (const x of a.obligations ?? []) {
+    const s = result[x.date.slice(0, 7)];
+    if (s) addEntry(s, x);
+  }
+  for (const s of Object.values(result)) {
+    s.opening = opening;
+    finish(s);
+    opening = s.closing;
+  }
+  return result;
+}
+function annualHistory(history: Record<string, Statement>) {
+  const years: Record<string, Statement> = {};
+  for (const s of Object.values(history)) {
+    const year = s.month.slice(0, 4);
+    const y = (years[year] ??= statement(year, s.opening));
+    y.income = money(y.income + s.income);
+    y.expense = money(y.expense + s.expense);
+    y.unpaid = money(y.unpaid + s.unpaid);
+    y.pending = money(y.pending + s.pending);
+    for (const category of [...categories, "營業收入"] as const) {
+      const amount = s.byCategory[category];
+      if (amount)
+        y.byCategory[category] = money((y.byCategory[category] ?? 0) + amount);
+    }
+    finish(y);
+  }
+  return years;
+}
+// Called on a private time draft at rollover, or once for pre-retention saves.
+export function archiveFinance(w: World) {
+  const f = w.finance;
+  if (!f) return;
+  const cutoff = detailStart(w.gameDate);
+  if (f.start.slice(0, 7) >= cutoff) return;
+  for (const co of Object.values(w.companies)) {
+    const a = f.accounts[co.id];
+    const months = Object.values(statements(w, co, a, f.start, cutoff));
+    if (!months.length) continue;
+    const prior = a.archive;
+    const records: Entry[] = [],
+      operationKeys: string[] = [],
+      rows: Entry[] = [],
+      due: Entry[] = [];
+    for (const x of a.rows) {
+      if (x.due) due.push(x);
+      else if (x.date.slice(0, 7) >= cutoff) rows.push(x);
+      else if (x.retention) records.push(x);
+      else if (x.settlement.startsWith("operation:"))
+        operationKeys.push(x.settlement);
+    }
+    a.archive = {
+      months: [...(prior?.months ?? []), ...months],
+      records: [...(prior?.records ?? []), ...records],
+      operationKeys: [...(prior?.operationKeys ?? []), ...operationKeys],
+    };
+    a.obligations = [...(a.obligations ?? []), ...due];
+    a.rows = rows;
+  }
+}
+
 function fraction(n: number, days: number, total: number) {
   return money(Math.floor((money(n * days) + Math.floor(total / 2)) / total));
 }
@@ -201,7 +346,8 @@ function post(
   if (income && co.cashKRW === null) throw Error("現金尚未核定");
   const paid = co.cashKRW !== null && (income || co.cashKRW >= x.amount);
   if (paid) co.cashKRW = money(co.cashKRW! + (income ? x.amount : -x.amount));
-  a.rows.push({
+  const entries = paid ? a.rows : (a.obligations ?? a.rows);
+  entries.push({
     ...x,
     refs: x.refs.slice(),
     date,
@@ -231,7 +377,14 @@ export function postOperation(
   const a = w.finance?.accounts[id],
     settlement = "operation:" + key;
   if (!a || !key) throw Error("缺少結算資料");
-  if (a.rows.some((row) => row.settlement === settlement)) return;
+  const matches = (row: Entry) => row.settlement === settlement;
+  if (
+    a.rows.some(matches) ||
+    a.obligations?.some(matches) ||
+    a.archive?.records.some(matches) ||
+    a.archive?.operationKeys.includes(settlement)
+  )
+    return;
   post(w.companies[id], a, w.gameDate, x, settlement, memo);
 }
 export function settlement(w: World) {
@@ -270,14 +423,18 @@ export function settlement(w: World) {
         charge(prorate(plan.admin, f.start, d));
       a.last = d;
       if (co.id === w.playerCompanyId) {
-        let firstToday = a.rows.length;
-        while (firstToday > 0 && a.rows[firstToday - 1].date === d)
-          firstToday--;
-        const today = a.rows.slice(firstToday);
-        const unpaid = today.filter((x) => x.due === d);
+        const today = (lines: Entry[]) => {
+          let i = lines.length;
+          while (i > 0 && lines[i - 1].date === d) i--;
+          return lines.slice(i);
+        };
+        const unpaid = today(a.obligations ?? []);
         if (unpaid.length) {
           const fmt = (n: number) => "₩" + n.toLocaleString("zh-TW");
-          const due = total(today.filter((x) => x.direction === "支出"));
+          const due = total([
+            ...today(a.rows).filter((x) => x.direction === "支出"),
+            ...unpaid,
+          ]);
           w.clock!.agenda.push({
             id: "payment:" + d,
             date: d,
@@ -321,30 +478,90 @@ export function validateFinance(w: World) {
           throw Error("週費用異常");
       }
       if (c.cashKRW !== null) money(c.cashKRW);
-      for (const x of a.rows) {
-        if (
-          !money(x.amount) ||
-          ids.has(x.id) ||
-          x.id !== JSON.stringify([c.id, x.settlement]) ||
-          x.companyId !== c.id ||
-          !validDate(x.date) ||
-          x.date < f.start ||
-          x.date > w.gameDate ||
-          (x.direction === "收入"
-            ? x.status !== "已收款"
-            : x.direction !== "支出" ||
-              !["已支付", "未付款", "待核資"].includes(x.status)) ||
-          (x.status === "未付款" || x.status === "待核資"
-            ? x.due !== x.date
-            : x.due !== undefined)
-        )
-          throw Error("交易資料異常");
-        ids.add(x.id);
-        if (c.id === w.playerCompanyId && !x.due)
-          expected = money(
-            expected + (x.direction === "收入" ? x.amount : -x.amount),
-          );
+      const cutoff = detailStart(w.gameDate);
+      let cursor = f.start.slice(0, 7);
+      let balance: number | null =
+        c.id === w.playerCompanyId
+          ? expected
+          : (a.archive?.months[0]?.opening ?? null);
+      const dues = new Map<string, Statement>();
+      for (const x of a.obligations ?? []) {
+        const m = x.date.slice(0, 7);
+        if (m >= cutoff) continue;
+        const s = dues.get(m) ?? statement(m, null);
+        addEntry(s, x);
+        dues.set(m, s);
       }
+      for (const s of a.archive?.months ?? []) {
+        const due = dues.get(cursor);
+        if (balance !== null) money(balance);
+        if (
+          s.month !== cursor ||
+          cursor >= cutoff ||
+          s.opening !== balance ||
+          s.net !== money(s.income) - money(s.expense) ||
+          s.closing !== (balance === null ? null : money(balance + s.net)) ||
+          s.unpaid !== (due?.unpaid ?? 0) ||
+          s.pending !== (due?.pending ?? 0) ||
+          s.income !== money(s.byCategory.營業收入 ?? 0) ||
+          s.expense !==
+            categories.reduce((n, k) => n + money(s.byCategory[k] ?? 0), 0)
+        )
+          throw Error("財務摘要異常");
+        balance = s.closing;
+        cursor = nextMonth(cursor);
+      }
+      if (
+        (a.archive && (!a.obligations || !a.archive.months.length)) ||
+        (a.obligations && cursor < cutoff)
+      )
+        throw Error("封存期間異常");
+      for (const key of a.archive?.operationKeys ?? []) {
+        const id = JSON.stringify([c.id, key]);
+        if (!key.startsWith("operation:") || ids.has(id))
+          throw Error("結算鍵異常");
+        ids.add(id);
+      }
+      for (const lines of [a.rows, a.obligations, a.archive?.records]) {
+        if (!lines) continue;
+        for (const x of lines) {
+          const archived = lines === a.archive?.records;
+          const month = x.date.slice(0, 7);
+          if (
+            (lines === a.rows &&
+              (month < cursor || (a.obligations && x.due))) ||
+            (lines === a.obligations && !x.due) ||
+            (archived &&
+              (month >= cursor ||
+                x.due ||
+                !["permanent", "pending"].includes(x.retention ?? ""))) ||
+            (x.direction === "收入") !== (x.category === "營業收入") ||
+            !money(x.amount) ||
+            ids.has(x.id) ||
+            x.id !== JSON.stringify([c.id, x.settlement]) ||
+            x.companyId !== c.id ||
+            !validDate(x.date) ||
+            x.date < f.start ||
+            x.date > w.gameDate ||
+            (x.direction === "收入"
+              ? x.status !== "已收款"
+              : x.direction !== "支出" ||
+                !["已支付", "未付款", "待核資"].includes(x.status)) ||
+            (x.status === "未付款" || x.status === "待核資"
+              ? x.due !== x.date
+              : x.due !== undefined)
+          )
+            throw Error("交易資料異常");
+          ids.add(x.id);
+          if (!archived && !x.due && balance !== null)
+            balance = money(
+              balance + (x.direction === "收入" ? x.amount : -x.amount),
+            );
+        }
+      }
+      if (c.id === w.playerCompanyId) expected = balance!;
+      else if (balance !== null && balance !== c.cashKRW)
+        throw Error("現金與交易不符");
     }
   }
   if (w.companies[w.playerCompanyId].cashKRW !== expected)
@@ -376,20 +593,18 @@ export function report(w: World) {
           : runway >= 3
             ? "資金緊張"
             : "財務危機";
-  const history: Record<string, { income: number; expense: number }> = {};
   const key = d.slice(0, 7);
-  for (
-    let m = start.slice(0, 7);
-    m <= key;
-    m = plusMonths(m + "-01", 1).slice(0, 7)
-  )
-    history[m] = { income: 0, expense: 0 };
-  const outstanding = total(a.rows.filter((x) => x.due));
-  for (const x of a.rows)
-    if (!x.due)
-      history[x.date.slice(0, 7)][
-        x.direction === "收入" ? "income" : "expense"
-      ] += x.amount;
+  const history: Record<string, Statement> = Object.fromEntries(
+    (a.archive?.months ?? []).map((s) => [s.month, s]),
+  );
+  Object.assign(history, statements(w, co, a, start, nextMonth(key)));
+  const obligations = a.obligations ?? a.rows.filter((x) => x.due);
+  const outstanding = total(obligations);
+  const cutoff = detailStart(d);
+  const rows = [...a.rows, ...(a.obligations ?? [])]
+    .filter((x) => x.date >= cutoff)
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date));
   const upcoming: { date: string; name: string; amount: number }[] = [];
   const week = structuredClone(a.week);
   const seen = new Set<string>();
@@ -421,6 +636,8 @@ export function report(w: World) {
     history,
     upcoming,
     current: history[key],
-    rows: a.rows.slice().reverse(),
+    rows,
+    years: annualHistory(history),
+    olderDue: obligations.filter((x) => x.date < cutoff).reverse(),
   };
 }
