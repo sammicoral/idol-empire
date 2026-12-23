@@ -249,7 +249,7 @@ test("年度金星及歌曲署名連結", async ({ page }) => {
     .filter({ hasText: song.title })
     .first()
     .click();
-  await expect(page.locator(".content .hitStar")).toBeVisible();
+  await expect(page.locator(".content .hitStar").first()).toBeVisible();
   await expect(page.locator(".content")).toContainText("年度熱門歌曲");
   await expect(page.locator('dd a[href*="person-"]').first()).toBeVisible();
 });
