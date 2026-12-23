@@ -8,7 +8,7 @@ import {
   baseline,
   yearsBand,
 } from "../src/engine/discography";
-import { hitIndex, settle, initialInputs } from "../src/engine/hits";
+import { hitPolicy, hitIndex, settle, initialInputs } from "../src/engine/hits";
 import type { Act } from "../src/engine/music";
 
 const setup = {
@@ -21,7 +21,9 @@ const setup = {
 test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
   const distribution: Record<string, number> = {};
   let ordinary = 0,
-    below = 0;
+    below = 0,
+    leads = 0,
+    totalHits = 0;
   for (let seed = 0; seed < 10; seed++) {
     const w = generate({ ...setup, mode: seed % 5 }, seed);
     validate(w);
@@ -63,6 +65,8 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
       ).length;
       assert(Math.abs(count - base) <= base * 0.15);
       const hits = w.annualHits![2000 + i];
+      totalHits += hits.length;
+      leads += hits.filter((id) => w.songs[id].music?.lead).length;
       assert(hits.length >= 5 && hits.length <= 8);
       const counts = new Map<string, number>();
       for (const id of hits) {
@@ -145,7 +149,7 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
       }
     }
   }
-  console.log({ distribution, ordinary, below });
+  console.log({ distribution, ordinary, below, leads, totalHits });
 });
 test("初始排除低人氣，未來 E、F 均可獲選且只保障演出事業", () => {
   const w = generate(setup, 0);
@@ -227,11 +231,20 @@ test("主打加權、雙團保障、同事業遞補與第三首例外", () => {
     );
     return w.annualHits![year];
   }
-  const scores = [100, 99, 98, 97, 96, 95, 94, 93, 90, 0];
-  expect(run(scores)).not.toContain(tracks[8].id);
-  tracks[8].music!.lead = tracks[9].music!.lead = true;
-  expect(run(scores)).toContain(tracks[8].id);
-  expect(run(scores)).not.toContain(tracks[9].id);
+  expect(hitPolicy.initialLeadBonus).toBe(8);
+  // A 43-point quality gap costs 6.45 points. The old bonus could not bridge it.
+  const scores = [100, 99, 98, 97, 96, 95, 94, 93, 50, 0];
+  const lead = tracks[8],
+    side = tracks[0];
+  lead.performerId = side.performerId;
+  lead.music!.albumId = side.music!.albumId;
+  lead.music!.lead = true;
+  expect(run(scores)).toEqual(expect.arrayContaining([side.id, lead.id]));
+  expect(run(scores, 2020)).not.toContain(lead.id);
+  const sideOnly = run([...scores.slice(0, 8), 0, 0]);
+  expect(sideOnly).toContain(side.id);
+  expect(sideOnly).not.toContain(lead.id);
+  lead.music!.lead = false;
   tracks[8].performerId = big;
   tracks[9].performerId = bts;
   const weak = [100, 99, 98, 97, 96, 95, 94, 93, 1, 0];
