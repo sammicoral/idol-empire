@@ -253,7 +253,7 @@ test("年度金星及歌曲署名連結", async ({ page }) => {
   await expect(
     page.locator(".content dt").filter({ hasText: "年度熱門歌曲" }),
   ).toHaveCount(0);
-  await expect(page.locator(".content .hitStar")).toHaveAttribute(
+  await expect(page.locator(".content .hitStar").first()).toHaveAttribute(
     "title",
     /年度熱門歌曲/,
   );
