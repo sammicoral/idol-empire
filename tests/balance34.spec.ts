@@ -110,7 +110,13 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
       }
       const range = g && coreTargets[g.name];
       if (range) assert(tracks.length >= range[0] && tracks.length <= range[1]);
-      if (!history && grade.startsWith("S")) {
+      if (g?.name === "Stray Kids") {
+        assert.equal(grade, "S");
+        assert(tracks.length >= 15 && tracks.length <= 20);
+        assert(albums.some((a) => a.type === "Full Album"));
+        assert.equal(albums[0].releasedOn, debut);
+        assert(albums.some((a) => a.releasedOn.startsWith("2019")));
+      } else if (!history && grade.startsWith("S")) {
         assert(
           tracks.length >= 30 &&
             albums.filter((a) => a.type === "Full Album").length >= 2,

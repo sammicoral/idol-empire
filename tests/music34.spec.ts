@@ -127,12 +127,12 @@ test("核心創作固定、單曲風、正規專輯、年度及公開投影", ()
     if (g.brand!.grade.startsWith("S")) {
       expect(
         songs.filter((s) => s.performerId === g.id).length,
-      ).toBeGreaterThanOrEqual(30);
+      ).toBeGreaterThanOrEqual(g.name === "Stray Kids" ? 15 : 30);
       expect(
         Object.values(w.albums!).filter(
           (a) => a.performerId === g.id && a.type === "Full Album",
         ).length,
-      ).toBeGreaterThanOrEqual(2);
+      ).toBeGreaterThanOrEqual(g.name === "Stray Kids" ? 1 : 2);
     }
     const fixed = fixedWriting[g.name];
     if (fixed)

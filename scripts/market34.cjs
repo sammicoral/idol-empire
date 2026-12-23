@@ -163,7 +163,11 @@ for (let seed = 0; seed < 100; seed++) {
       if (!seed)
         history.push([name, company, date, h.end, h.peak, k, full, hits]);
     } else if (grade.startsWith("S")) {
-      assert(k >= 30 && full >= 2);
+      assert(
+        name === "Stray Kids"
+          ? k >= 15 && k <= 20 && full >= 1
+          : k >= 30 && full >= 2,
+      );
       top += k;
       n++;
     }

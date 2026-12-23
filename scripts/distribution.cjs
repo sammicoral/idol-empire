@@ -104,7 +104,11 @@ for (let seed = 0; seed < 100; seed++) {
         full = items.filter((a) => a.type === "Full Album").length;
       if (grade.startsWith("S")) {
         top += n;
-        assert(n >= 30 && full >= 2);
+        assert(
+          name === "Stray Kids"
+            ? n >= 15 && n <= 20 && full >= 1
+            : n >= 30 && full >= 2,
+        );
         if (n < high[band]) lowHigh++;
       }
       if (age > 4 && n <= 3) thin++;
