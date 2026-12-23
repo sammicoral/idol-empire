@@ -38,7 +38,6 @@ export function Finance({ v }: Props) {
         <h3>{v.date.slice(0, 7)}　現金概況</h3>
         <Fields
           values={{
-            初始資金: <Money value={v.initial} />,
             可用資金: <Money value={v.cash} />,
             本月收入: <Money value={income} />,
             本月實際支出: <Money value={expense} />,
