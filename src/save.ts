@@ -37,7 +37,7 @@ export function slot(
         if (!source && !world) return;
         let current = source;
         const loading = !world && !edit;
-        if (source && source.dataRevision !== 4) {
+        if (source && (source.dataRevision !== 4 || !source.npc)) {
           try {
             store.add(source, [
               "backup",

@@ -1,3 +1,4 @@
+import { npcSchedule } from "./npc";
 import { archiveFinance, financeDraft, settlement } from "./finance";
 import type { World } from "./model";
 import {
@@ -123,6 +124,7 @@ export function begin(w: World, advance?: Advance) {
     ...w,
     clock,
     companies: structuredClone(w.companies),
+    npc: structuredClone(w.npc),
     finance: financeDraft(w),
   };
   checkClock(copy);
@@ -143,6 +145,7 @@ export function resolveDecision(w: World, id: string) {
 export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
   const c = w.clock;
   const settle = settlement(w);
+  const review = npcSchedule(w);
   const due = new Map<string, Reminder[]>();
   const sent = new Set(c.reminders.map((r) => r.personId + ":" + r.days));
   for (const contract of Object.values(w.contracts)) {
@@ -210,6 +213,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         c.pending = warning.id;
         return "blocked";
       }
+      review();
       hook?.(w, "day:end");
       if (dow === 6) {
         hook?.(w, "week:end");

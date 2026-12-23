@@ -114,6 +114,12 @@ V0.1.4.2 實作沿用 schemaVersion 1、dataRevision 4。可選 World.finance �
 
 每家公司以 rows 保存最近 12 個曆月及當月的實收實付，obligations 獨立保存未付款與待核資。舊檔缺少 obligations 時從 rows 的 due 辨識。archive.months 依序永久保存到期月的 month、opening、closing、income、expense、net、byCategory、unpaid 與 pending。後兩項是該月新增未付款及待核資金額，未核定現金以 null 表示。保留期內摘要從明細及義務產生，年度按月加總。archive.operationKeys 只存已移除自訂交易的防重鍵。archive.records 保存 retention 標示為 permanent 的重大交易與 pending 的未完成交易所需紀錄。負債、合約與公司沿革獨立於明細清理。
 
+### V0.1.4.3 公司內部資料
+
+沿用 schemaVersion 1、dataRevision 4。World.npc 以非玩家公司 ID 為鍵。舊檔缺欄位才初始化。funding.date、amount 記核資日及對帳起點，現金仍以公司 cashKRW 為準。traits 是六項 0–100 整數。tier 預留 full、standard、low。current 為財務、旗下市場表現、聲譽、人才、製作、組織、商業及信任的評估，未知為 null。trend 保存平滑後的穩定性、人才深度與容量。last 與 nextReview 負責週期去重和排程。
+
+annualGoal 與 strategy 分別記年度目標與季度方向。plan 以公司和建立日組成唯一 ID，記所屬公司、類型、目標、優先序、起訖、必要現金緩衝、關聯資源 ID、前置條件、狀態、里程碑、最近檢視日期與理由。每家公司僅保留當前資源評估，已評估後下次替換，不另存例行決策歷史。重大事件、合約及永久月摘要獨立保留。以上內部資料排除於公開投影。
+
 以下為後續完整帳務契約。
 
 LedgerEntry：id、companyId、date、category、direction（in/out）、amountKRW、sourceType、sourceId、transactionId、memo。金額非負；方向決定正負。同一來源同一結算項目具冪等鍵，避免重複付款。公司間交易使用共同 transactionId，雙方金額一致。初始現金以開局入帳記錄；現金可因已承諾支出陷入危機，新增可選支出須通過資源驗證。

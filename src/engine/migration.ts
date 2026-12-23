@@ -1,3 +1,4 @@
+import { initializeNPC } from "./npc";
 import { activity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
 import type { World } from "./model";
@@ -6,7 +7,11 @@ import { validate } from "./summary";
 export function migrate(input: World) {
   if (input.dataRevision === 4) {
     validate(input);
-    return input;
+    if (input.npc) return input;
+    const upgraded = { ...input, companies: structuredClone(input.companies) };
+    initializeNPC(upgraded);
+    validate(upgraded);
+    return upgraded;
   }
   if (input.dataRevision != null) throw Error("不支援的資料版本");
   const w = structuredClone(input);
@@ -39,6 +44,7 @@ export function migrate(input: World) {
   assignCareers(w);
   historicalHits(w);
   w.dataRevision = 4;
+  initializeNPC(w);
   validate(w);
   return w;
 }

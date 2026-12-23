@@ -1,3 +1,4 @@
+import { validateNPC } from "./npc";
 import { validateFinance } from "./finance";
 import { activities } from "./careers";
 import { validateContent } from "./validateContent";
@@ -35,6 +36,7 @@ import { age as ageAt } from "./calendar";
 import { checkClock } from "./time";
 export function validate(w: World) {
   checkClock(w);
+  validateNPC(w);
   validateFinance(w);
   if (
     w.schemaVersion !== 1 ||
