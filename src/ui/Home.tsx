@@ -1,3 +1,4 @@
+import { answer } from "../engine/office";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines,
@@ -120,6 +121,17 @@ export function Home() {
               }}
             >
               <Layout
+                decide={async (id, value) => {
+                  const next = answer(saved!, id, value);
+                  const result = await slot(
+                    next,
+                    saved!.worldSeed,
+                    undefined,
+                    saved!.saveRevision ?? 0,
+                  );
+                  if (!result) throw Error();
+                  save(result);
+                }}
                 dateBar={<TimeBar world={saved!} update={save} />}
                 route={route}
                 v={view}
@@ -206,7 +218,7 @@ export function Home() {
         <RecordArt />
       </main>
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.4.3
+        <span>© IDOL EMPIRE</span>開發版本　V0.1.4.4
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -236,7 +248,7 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.4.3</p>
+            <p>IDOL EMPIRE　V0.1.4.4</p>
             <p>
               本作採架空歷史。部分團名及粉絲名稱取自現實，人物、外貌、經歷、作品與事件均為虛構，與真實藝人無關，亦不代表官方合作或背書。
             </p>

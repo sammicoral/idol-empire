@@ -8,10 +8,6 @@ export const cards = [
   "已出道藝人",
   "練習生",
   "核心員工",
-  "待辦事項",
-  "本週行事曆",
-  "最新通知",
-  "娛樂產業動態",
 ];
 const defaults = {
   collapsed: false,
@@ -48,7 +44,11 @@ export function usePrefs() {
   const { compact: _obsolete, ...current } = data as Prefs & {
     compact?: boolean;
   };
-  const prefs = { ...defaults, ...current };
+  const prefs = {
+    ...defaults,
+    ...current,
+    order: (current.order ?? cards).filter((n) => cards.includes(n)),
+  };
   const change: Change = (patch) => save({ ...prefs, ...patch });
   return { prefs, change, failed };
 }

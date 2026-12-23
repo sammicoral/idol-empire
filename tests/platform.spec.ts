@@ -145,8 +145,9 @@ for (const [i, s] of scenarios.entries()) {
         .getByText("CEO 辦公室", { exact: true })
         .click();
       await page.getByRole("dialog").getByText("行事曆").click();
-      await expect(main.locator("time")).toHaveCount(7);
-      await expect(main).toContainText("本週尚無活動安排");
+      await main.getByText("週檢視").click();
+      await expect(main.locator(".calGrid button")).toHaveCount(7);
+      await expect(main).toContainText("沒有符合條件的事項");
     }
     if (i === 1) {
       await page.getByText("自訂儀表板").click();

@@ -18,3 +18,5 @@ export const rates = {
   },
   maintenancePercent: 15,
 };
+
+export const generalNoticeDays = 90;

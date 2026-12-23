@@ -642,29 +642,12 @@ export function report(w: World) {
     .filter((x) => x.date >= cutoff)
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date));
-  const upcoming: { date: string; name: string; amount: number }[] = [];
-  const week = structuredClone(a.week);
   const seen = new Set<string>();
-  for (let i = 0; i <= 31; i++) {
-    const date = plusDays(d, i);
-    if (date === a.last) continue;
-    const add = (name: string, amount: number) => {
-      if (amount && !seen.has(name)) {
-        seen.add(name);
-        upcoming.push({ date, name, amount });
-      }
-    };
-    if (a.opened !== date && date.endsWith("-01"))
-      add("租金與維護", total(plan.rent));
-    if (a.opened !== date && date.endsWith("-25"))
-      add("人事薪資", total(plan.salary.map((x) => prorate(x, start, date))));
-    if (!seen.has("培育與管理")) {
-      accrue(week, plan.care, date);
-      if (weekday(date) === 6) add("培育與管理", total(Object.values(week)));
-    }
-    if (plusDays(date, 1).endsWith("-01"))
-      add("水電與行政", prorate(plan.admin, start, date).amount);
-  }
+  const upcoming = forecast(w, d, plusDays(d, 31)).filter((x) => {
+    if (seen.has(x.name)) return false;
+    seen.add(x.name);
+    return true;
+  });
   return {
     monthly,
     runway,
@@ -677,4 +660,37 @@ export function report(w: World) {
     years: annualHistory(history),
     olderDue: obligations.filter((x) => x.date < cutoff).reverse(),
   };
+}
+
+// Forecast only the requested window, including the days needed to accrue its first Saturday.
+export function forecast(w: World, from: string, until: string) {
+  const id = w.playerCompanyId,
+    co = w.companies[id],
+    a = w.finance?.accounts[id] ?? empty();
+  const start = w.finance?.start ?? w.gameDate;
+  const list = contractIndex(w).get(id) ?? [];
+  const sunday = plusDays(from, -weekday(from));
+  const first = sunday > w.gameDate ? sunday : w.gameDate;
+  let week: Account["week"] =
+    first === w.gameDate ? structuredClone(a.week) : {};
+  const lines: { date: string; name: string; amount: number }[] = [];
+  for (let date = first; date <= until; date = plusDays(date, 1)) {
+    if (a.last === date) continue;
+    const plan = costs(w, co, list, date);
+    const add = (name: string, amount: number) => {
+      if (date >= from && amount) lines.push({ date, name, amount });
+    };
+    if (a.opened !== date && date.endsWith("-01"))
+      add("租金與維護", total(plan.rent));
+    if (a.opened !== date && date.endsWith("-25"))
+      add("人事薪資", total(plan.salary.map((x) => prorate(x, start, date))));
+    accrue(week, plan.care, date);
+    if (weekday(date) === 6) {
+      add("培育與管理", total(Object.values(week)));
+      week = {};
+    }
+    if (plusDays(date, 1).endsWith("-01"))
+      add("水電與行政", prorate(plan.admin, start, date).amount);
+  }
+  return lines;
 }

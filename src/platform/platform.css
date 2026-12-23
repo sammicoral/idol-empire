@@ -323,7 +323,7 @@
   padding: 8px 0;
   border-radius: 8px;
 }
-.week time:first-child {
+.week time[aria-current="date"] {
   background: var(--accent);
   color: var(--panel);
 }
@@ -1073,4 +1073,158 @@
 .outlook {
   margin-bottom: var(--gap);
   font-size: 14px;
+}
+
+.planner,
+.planLines {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.calHead,
+.calModes,
+.noticeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.calHead.panel {
+  padding: 4px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.calModes,
+.noticeStrip {
+  border-radius: 10px;
+  background: var(--tint);
+}
+.noticeStrip {
+  padding-inline: 12px;
+  margin-bottom: 12px;
+}
+.planner button[aria-pressed="true"]:not(.money) {
+  background: var(--accent);
+  color: var(--panel);
+  border-radius: 9px;
+}
+.calFilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.planner select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 9px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 10px;
+  font-size: 16px;
+}
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  text-align: center;
+  row-gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.calGrid span,
+.planLines small,
+.planner article small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.calGrid span {
+  padding-bottom: 8px;
+}
+.platform .calGrid button {
+  padding: 4px 0;
+  min-height: 54px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  color: var(--ink);
+  background: var(--panel);
+  border-radius: 9px;
+}
+.calGrid button small {
+  height: 9px;
+  font-size: 7px;
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+.calGrid button[data-past="true"] {
+  color: var(--muted);
+  background: transparent;
+}
+.calGrid button[aria-current="date"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  font-weight: 800;
+}
+.calGrid button[aria-pressed="true"] small {
+  color: inherit;
+}
+.calList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+}
+.planner summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding-block: 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.planLines {
+  gap: 0;
+}
+.planLines > div {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.planLines > div > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.noticeRow .message {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.metric.wide .money {
+  display: inline-flex;
+  font-size: inherit;
+}
+@media (max-width: 650px) {
+  .calFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .calHead strong {
+    font-size: 13px;
+  }
+  .calModes button {
+    font-size: 14px;
+    padding-inline: 7px;
+  }
+  .noticeRow > button {
+    margin-left: auto;
+  }
+}
+@media (max-width: 339px) {
+  .calGrid {
+    margin-inline: -9px;
+  }
+  .calHead strong {
+    font-size: 12px;
+  }
+  .calHead.panel {
+    padding-inline: 0;
+  }
 }
