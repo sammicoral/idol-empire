@@ -110,6 +110,8 @@ Evidence：eventId、sourceType、reliability、discoveredOn、knownByCompanyIds
 成年角色性取向為隱藏欄位，生成權重 85/7/8 為虛構設定，與道德或能力無關。成年私人事件、戀愛曝光、虛假指控、健康、騷擾、灰色經營等各自具有真相與曝光條件；不生成疫情。灰色策略僅抽象成本、風險及後果。玩家可見投影不得包含未發現真相、私人取向或真實潛力；本機存檔不構成安全保密邊界。
 
 ## 10. 財務、商務及治理（V0.1 / V0.6）
+V0.1.4.2 實作沿用 schemaVersion 1、dataRevision 4。可選 World.finance 保存 start 及按公司 ID 分組的 accounts，包含 opened、last、week 與 rows。明細以公司和結算鍵組合為永久 ID，記錄 date、direction、category、item、整數 amount、memo、refs、settlement、status 及未付到期日 due。未付款與待核資均不影響現金、不併入 debtKRW。公司 cashKRW 為可用現金唯一來源。無資料時不初始化虛構過去月份。月摘要及預算從帳本和資源投影，不另存餘額。公司可選 operations 登記設施與部門，合約可選 salaryKRW、trainer、intensity。以下為後續完整帳務契約。
+
 LedgerEntry：id、companyId、date、category、direction（in/out）、amountKRW、sourceType、sourceId、transactionId、memo。金額非負；方向決定正負。同一來源同一結算項目具冪等鍵，避免重複付款。公司間交易使用共同 transactionId，雙方金額一致。初始現金以開局入帳記錄；現金可因已承諾支出陷入危機，新增可選支出須通過資源驗證。
 Revenue categories：music、royalty、concert、endorsement、soloActivity、merch、other；Expense：payroll、training、production、promotion、facility、artistShare、legal、interest、other；融資、股權及資產交易獨立分類，不當作營業收入。
 BusinessDeal：companyId、artistRefs、partnerId、type、startOn、endOn、feeKRW、costKRW、exclusivity、status、cancellationTerms。Tour：artistRef、venueDates、ticketPriceKRW、capacity、soldTickets、budgetKRW、status；每場售票不得超容量。BrandRelationship：brandId、companyId、artistRef、trust、tier、historyIds。財務報表由帳本及期間彙總，不獨立手改。

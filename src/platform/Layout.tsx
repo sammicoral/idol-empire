@@ -27,7 +27,8 @@ import {
   ImportantEvent,
   type Notice,
 } from "./Office";
-import { Detail, Finance } from "./Detail";
+import { Detail } from "./Detail";
+import { Finance, Transactions } from "./Finance";
 import { Directory, GlobalSearch, GradeBadge } from "./Directory";
 import { Empty, Modal } from "./Common";
 
@@ -180,6 +181,8 @@ export function Layout({
             <Calendar date={v.date} activities={v.activities} />
           </div>
         );
+      case "收入及支出":
+        return <Transactions v={v} />;
       case "財務總覽":
         return <Finance v={v} />;
       case "介面設定":

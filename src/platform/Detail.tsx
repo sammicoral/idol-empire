@@ -6,7 +6,7 @@ import { NameEditor } from "./NameEditor";
 import { type Entry, type View } from "./view";
 import { CompanyRadar } from "./CompanyRadar";
 import { Avatar, Link, Hit, GradeBadge } from "./Directory";
-import { Fields, Empty, Money } from "./Common";
+import { Fields, Empty } from "./Common";
 import { tenure } from "../engine/calendar";
 import { months } from "./format";
 import { href } from "./routes";
@@ -372,28 +372,6 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
           )}
         </>
       )}
-    </>
-  );
-}
-export function Finance({ v }: { v: View }) {
-  return (
-    <>
-      <Fields
-        values={{
-          初始資金: <Money value={v.initial} />,
-          可用資金: <Money value={v.cash} />,
-          公司債務: <Money value={v.debt} debt />,
-          收入: "未有資料",
-          支出: "未有資料",
-          利潤: "未有資料",
-          現金流: "未有資料",
-          資產: "未有資料",
-          其他負債: "未有資料",
-        }}
-      />
-      <p>點選金額切換完整韓元金額。</p>
-      <h3>財務紀錄</h3>
-      <Empty>目前沒有交易紀錄。財務結算尚未開放。</Empty>
     </>
   );
 }
