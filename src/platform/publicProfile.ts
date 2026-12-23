@@ -39,9 +39,8 @@ export function publicProfile(
       facts.原文姓名 = p.birthSpelling.local;
   }
   if (profile) {
-    facts.定位 = profile.position;
+    if (group || !p.roles.includes("soloist")) facts.定位 = profile.position;
     if (grade && profile.style) facts.個人風格 = profile.style;
-    if (grade) facts.Solo人氣等級 = grade;
     facts.健康狀態 = profile.health;
     if (detailed) {
       if (relative)

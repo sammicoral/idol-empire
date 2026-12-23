@@ -180,6 +180,7 @@ export function Directory({
         <span role={role} className="identity">
           <Avatar item={e} />
           <Link v={v} id={e.id} />
+          <GradeBadge item={e} />
         </span>
         {training ? (
           <Summary e={e} role={role} />
@@ -188,7 +189,6 @@ export function Directory({
             <span role={role}>
               {history ? e.kind + " · " : ""}
               {e.tag}
-              {e.grade && <b className="grade">{e.grade}</b>}
               {e.age != null ? " · " + e.age + " 歲" : ""}
             </span>
             {!companies && (
@@ -419,7 +419,10 @@ export function GlobalSearch({ v }: { v: View }) {
       <div className="panel results">
         {result.slice(index * size, (index + 1) * size).map((e) => (
           <a key={e.id} href={href(e.id)}>
-            {e.name}
+            <span>
+              {e.name}
+              <GradeBadge item={v.byId.get(e.id)} />
+            </span>
             <Hit year={v.byId.get(e.id)?.hitYear} />
             <small>{e.kind}</small>
           </a>
@@ -434,5 +437,21 @@ export function GlobalSearch({ v }: { v: View }) {
         total={result.length}
       />
     </>
+  );
+}
+
+export function GradeBadge({ item }: { item?: Entry }) {
+  if (!item?.grade) return null;
+  const label =
+    (item.kind === "團體" ? "團體" : "Solo") + "人氣等級 " + item.grade;
+  return (
+    <b
+      className="grade"
+      data-star={item.grade.startsWith("S")}
+      aria-label={label}
+      title={label}
+    >
+      {item.grade}
+    </b>
   );
 }

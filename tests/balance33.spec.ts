@@ -152,9 +152,29 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     await page.locator(".companies .identity a").click();
     await expect(page.getByRole("main")).toContainText("娛樂龍頭公司");
     await expect(page.locator(".filters .pair")).toHaveCount(0);
+    const tabs = page.locator(".companyTabs button");
+    await expect(tabs).toHaveText([
+      "基本資料",
+      "旗下藝人",
+      "歷史事業",
+      "公司沿革",
+    ]);
+    await expect(page.locator(".companyRadar tspan")).toHaveCount(9);
+    await expect(page.locator(".content dt")).not.toContainText(["音樂製作"]);
+    await fits();
+    await tabs.nth(1).click();
+    await expect(page.locator(".companyRadar")).toHaveCount(0);
+    await expect(
+      page.locator(".content .results .grade").first(),
+    ).toBeVisible();
+    await tabs.nth(2).click();
+    await expect(tabs.nth(2)).toHaveAttribute("aria-pressed", "true");
     await go("company-23", "27 Music");
     await expect(page.locator(".content")).toContainText("旗下 Solo 藝人");
-    await expect(page.locator(".content h3").last()).toHaveText("公司沿革");
+    await expect(tabs.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".companyRadar")).toHaveCount(0);
+    await tabs.last().click();
+    await expect(page.locator(".content .panel p").first()).toBeVisible();
     await expect(page.locator(".content")).not.toContainText(
       "目前沒有旗下團體",
     );
@@ -164,6 +184,8 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     await expect(page.locator(".entity")).toHaveCount(15);
     await page.locator(".entity .identity a").first().click();
     await expect(page.locator(".content")).toContainText("退役日期");
+    await expect(page.locator(".content")).not.toContainText("定位");
+    await expect(page.locator(".pageTitle .grade")).toBeVisible();
     await fits();
     await go("團體資料庫");
     await expect(page.getByLabel("團體性別")).not.toBeVisible();
