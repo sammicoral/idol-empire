@@ -1,14 +1,7 @@
 export const grades = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"] as const;
 export type Grade = (typeof grades)[number];
 export const rank = (g: Grade) => grades.indexOf(g);
-export const skillLabels = [
-  "歌唱",
-  "舞蹈",
-  "Rap",
-  "舞台表現力",
-  "外貌",
-  "魅力",
-];
+export const skillLabels = ["歌唱", "舞蹈", "Rap", "表現力", "外貌", "魅力"];
 export type Gender = "男" | "女" | "混合";
 export interface CoreMember {
   stage: string;

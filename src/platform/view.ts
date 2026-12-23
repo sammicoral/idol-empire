@@ -1,3 +1,4 @@
+import { hitIndex } from "../engine/hits";
 import { levels, scenarios, unit } from "../data/balance";
 import type { World } from "../engine/model";
 import { months } from "./format";
@@ -8,6 +9,9 @@ import { strategyLabels } from "../data/content/companies";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
 import { displayName } from "../engine/displayName";
 export interface Entry {
+  hitYear?: number;
+  credits?: Record<string, string[]>;
+  soloCompany?: string;
   relative?: { tied: boolean; share: number; rank: number };
   average?: number;
   trainingMonths?: number;
@@ -90,6 +94,7 @@ export function project(w: World) {
         }
       : undefined,
   }));
+  const hits = hitIndex(w);
   const groups: Entry[] = Object.values(w.groups).map((g) => ({
     id: g.id,
     name: g.name,
@@ -97,13 +102,13 @@ export function project(w: World) {
     date: g.debutOn,
     company: g.companyId,
     members: g.membershipIds.map((id) => w.memberships[id].personId),
-    grade: g.brand?.grade,
+    grade: hits.grade(g.id, g.brand?.grade),
     keywords: g.brand?.fandom,
     archived: !!g.brand?.disbandedOn,
     facts: g.brand
       ? {
           活動狀態: g.brand.activity,
-          人氣等級: g.brand.grade,
+          人氣等級: hits.grade(g.id, g.brand.grade)!,
           類型: g.brand.gender === "混合" ? "混聲企劃" : g.brand.gender + "團",
           粉絲名稱: g.brand.fandom,
           團體概念: g.brand.concepts.join("、"),
@@ -125,6 +130,14 @@ export function project(w: World) {
     if (!own && !p.debutOn) continue;
     const age = Math.floor(months(p.birthDate, w.gameDate) / 12);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
+    const info = publicProfile(
+      p,
+      own,
+      c.groupId ? w.groups[c.groupId] : undefined,
+      w,
+    );
+    info.grade = hits.grade(p.id, info.grade);
+    if (info.grade) info.facts.Solo人氣等級 = info.grade;
     people.push({
       id: p.id,
       name: displayName(p),
@@ -138,7 +151,10 @@ export function project(w: World) {
           ? spelling(p)
           : undefined,
       archived: p.archived || p.retired,
-      ...publicProfile(p, own, c.groupId ? w.groups[c.groupId] : undefined, w),
+      ...info,
+      soloCompany: p.roles.includes("soloist")
+        ? (p.profile?.soloCompanyId ?? c.companyId)
+        : undefined,
       kind,
       company: c.companyId,
       group: c.groupId ?? undefined,
@@ -165,16 +181,22 @@ export function project(w: World) {
     date: s.releasedOn,
     performer: s.performerId,
     album: s.music?.albumId,
+    hitYear: hits.years.get(s.id),
+    credits: s.music
+      ? Object.fromEntries(
+          Object.entries(s.music.credits).map(([role, name]) => [
+            role,
+            [...(s.music?.contributors?.[role] ?? []), ...(name ? [name] : [])],
+          ]),
+        )
+      : undefined,
     company: s.music ? w.albums?.[s.music.albumId].companyId : undefined,
     facts: s.music
       ? {
           類別: s.music.lead ? "主打歌" : "收錄曲",
-          主曲風: s.music.genre,
-          次曲風: s.music.secondary,
+          曲風: s.music.genre,
           歌詞主題: s.music.theme,
           演唱語言: s.music.language,
-          歷史最高名次: s.music.peak,
-          ...s.music.credits,
         }
       : undefined,
     tag: s.releasedOn.slice(0, 4) + " 年",
@@ -204,6 +226,7 @@ export function project(w: World) {
     facts: {
       類型: a.type,
       專輯概念: a.concept,
+      ...(a.genre ? { 曲風: a.genre } : {}),
       發行市場: a.market,
       主要媒介: a.medium,
       歷史銷量: a.sales.toLocaleString("zh-TW") + " 份",
@@ -214,6 +237,8 @@ export function project(w: World) {
   }));
   const all = [...companies, ...groups, ...people, ...songs, ...albums];
   const byId = new Map(all.map((e) => [e.id, e]));
+  for (const [id, name] of Object.entries(w.externalCreators ?? {}))
+    byId.set(id, { id, name, kind: "外部創作者", tag: "創作", date: "" });
   const artists = people.filter((e) => e.kind === "藝人");
   const history: Entry[] = [
     ...companies,

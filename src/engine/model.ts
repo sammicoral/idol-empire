@@ -70,7 +70,7 @@ export type Group = Entity<"group"> & {
     concepts: string[];
     grade: Grade;
     fandom: string;
-    activity: string;
+    activity: import("./careers").Activity;
     market: string;
     disbandedOn?: string;
     generation: number;
@@ -88,12 +88,12 @@ export type Song = Entity<"song"> & {
   music?: {
     albumId: Id<"album">;
     genre: string;
-    secondary: string;
+    contributors?: Record<string, Person["id"][]>;
     theme: string;
     language: string;
     lead: boolean;
     credits: Record<string, string>;
-    peak: number;
+
     derivedFrom?: Id<"song">;
   };
   title: string;
@@ -103,6 +103,9 @@ export type Song = Entity<"song"> & {
 type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
   schemaVersion: 1;
+  dataRevision?: 4;
+  annualHits?: Record<number, Song["id"][]>;
+  externalCreators?: Record<string, string>;
   worldContentVersion?: string;
   contentRevision?: 2;
   albums?: Table<Album>;
@@ -138,6 +141,9 @@ export interface Identity {
 }
 export interface Profile {
   style?: string;
+  creation?: number | null;
+  soloStructure?: "vocal" | "rap";
+  soloCompanyId?: Company["id"];
   position: string;
   skills: number[];
   potentialBySkill?: number[];
@@ -163,6 +169,7 @@ export type Album = Entity<"album"> & {
   market: string;
   sales: number;
   medium: string;
+  genre?: string;
   type:
     | "數位單曲"
     | "Single Album"

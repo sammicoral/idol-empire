@@ -122,7 +122,7 @@ export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
           <>
             <span className="skillGrid">
               {e.skills
-                ? skillLabels.map((k) => (
+                ? Object.keys(e.skills).map((k) => (
                     <span key={k}>
                       {k} <b>{e.skills![k]}</b>
                     </span>

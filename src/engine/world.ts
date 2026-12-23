@@ -1,3 +1,5 @@
+import { activity as normalizeActivity, assignCareers } from "./careers";
+import { historicalHits } from "./hits";
 import { businessPlan } from "../data/content/business";
 import { strategy } from "./aliases";
 import { sampleSkills, appearance, balanceInitial } from "./initialSkills";
@@ -44,7 +46,7 @@ import {
   type Draw,
 } from "./identity";
 import { catalogue, era, type Act } from "./music";
-export const version = "0.1.3.3";
+export const version = "0.1.3.4";
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (date: string) => ({ createdOn: date, updatedOn: date });
 const annual = (year: number, int: Draw) =>
@@ -147,6 +149,7 @@ export function generate(setup: Setup, seed: number): World {
   const w: World = {
     schemaVersion: 1,
     worldContentVersion: version,
+    dataRevision: 4,
     contentRevision: 2,
     balanceVersion: "0.2",
     worldSeed: seed,
@@ -392,7 +395,7 @@ export function generate(setup: Setup, seed: number): World {
         gender,
         grade,
         fandom,
-        activity,
+        activity: normalizeActivity(activity),
         concepts: [...tags],
         market,
         generation: era(+date.slice(0, 4)),
@@ -632,14 +635,37 @@ export function generate(setup: Setup, seed: number): World {
       );
     }
   }
+  assignCareers(w);
+  for (const g of Object.values(w.groups)) {
+    if (g.brand?.gender !== "女" || g.brand.disbandedOn) continue;
+    for (const mid of g.membershipIds) {
+      const p = w.people[w.memberships[mid].personId];
+      const v = p.profile!.skills;
+      if (v[4] < 75) v[4] = 75 + Math.floor((v[4] - 49) * 0.42);
+    }
+  }
   const potential = random(seed ^ 817).int;
   const corePotential = random(1995 ^ 817).int;
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId];
     if (!p.profile) continue;
     const grade = c.groupId ? w.groups[c.groupId].brand?.grade : undefined;
+    if (p.profile.soloStructure) {
+      const min = initialMinimum(p, w.companies[c.companyId]);
+      const indices = [
+        p.profile.soloStructure === "rap" ? 2 : 0,
+        3,
+        5,
+        ...(p.profile.creation == null ? [1] : []),
+      ];
+      const v = p.profile.skills;
+      for (let n = 0; strength(v, p.profile) < min && n < 500; n++) {
+        const j = indices[n % indices.length];
+        if (v[j] < 94) v[j]++;
+      }
+    }
     if (
-      strength(p.profile.skills) <
+      strength(p.profile.skills, p.profile) <
       initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
     )
       throw Error("未達開局能力標準");
@@ -648,6 +674,7 @@ export function generate(setup: Setup, seed: number): World {
     );
   }
   catalogue(w, acts, int);
+  historicalHits(w);
   w.rngState = state();
   return w;
 }

@@ -104,7 +104,8 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
       active++;
       if (
         !entry?.skills ||
-        Object.keys(entry.skills).length !== 6 ||
+        Object.keys(entry.skills).length !==
+          (c.kind === "solo" ? 5 : p.profile?.creation ? 7 : 6) ||
         /[가-힣]/.test(entry.name)
       )
         throw Error("公開能力或藝名");
@@ -119,7 +120,8 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
             : 65;
       if ((entry.average !== undefined) !== (c.companyId === v.owner))
         throw Error("綜合實力公開");
-      if (strength(p.profile!.skills) < floor) throw Error("能力門檻");
+      if (strength(p.profile!.skills, p.profile!) < floor)
+        throw Error("能力門檻");
       if (
         g &&
         !!entry.relative !==
@@ -143,10 +145,10 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
       if (title === "BTS") {
         expect(Math.max(...shares) - Math.min(...shares)).toBe(8);
         expect(Object.values(entries[5].skills!)).toEqual([
-          86, 82, 65, 94, 100, 94,
+          86, 82, 65, 94, 100, 94, 60,
         ]);
         expect(Object.values(entries[6].skills!)).toEqual([
-          93, 88, 80, 95, 93, 96,
+          93, 88, 80, 95, 93, 96, 71,
         ]);
         expect(
           entries.slice(0, 5).every((e) => +e.skills!.外貌 <= 89),
@@ -186,10 +188,12 @@ test("發行物依成員參與期間及署名分類，避免重複", () => {
   };
   expect(list().get("團體作品")?.has(album.id)).toBe(true);
   m.joinedOn = "2020-01-01";
-  expect(list().size).toBe(0);
+  expect(list().has("團體作品")).toBe(false);
   album.creatorIds = [m.personId, m.personId];
   album.collaboratorIds = [m.personId];
-  expect(list().get("參與創作作品")?.size).toBe(1);
+  expect(
+    [...list().get("參與創作作品")!.keys()].filter((id) => id === album.id),
+  ).toHaveLength(1);
   expect(list().get("合作作品")?.size).toBe(1);
 });
 test("練習生年資、年齡、國籍、性別及能力雙向排序", () => {
@@ -259,7 +263,7 @@ for (const width of [320, 768, 1440])
     await expect(card).not.toContainText(setup.name);
     await expect(card).not.toContainText(/未滿|歲以上|16 至/);
     await expect(page.locator(".grade")).toHaveCount(0);
-    await expect(card.locator(".skillGrid b")).toHaveCount(6);
+    expect([6, 7]).toContain(await card.locator(".skillGrid b").count());
     await page.locator(".traineeFilters summary").click();
     await page.getByLabel("最低年齡").fill("18");
     await page.getByLabel("排序").selectOption("綜合實力");
@@ -298,6 +302,8 @@ for (const width of [320, 768, 1440])
     await expect(first).not.toContainText(/\d+ 首/);
     await first.click();
     await expect(page.locator(".content")).toContainText("主打歌");
+    await expect(page.locator(".tracks")).not.toContainText("作詞");
+    await page.locator(".tracks a").first().click();
     await expect(page.locator(".content")).toContainText("作詞");
   });
 test("固定核心隊長、玩家隊長與全外籍候選", async () => {

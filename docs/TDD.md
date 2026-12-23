@@ -59,7 +59,7 @@ WorldState 包含 schemaVersion、gameDate、weekIndex、playerCompanyId、compa
 跨系統以具型別的領域事件傳遞；同一事件有唯一 ID、日期、來源與因果 ID。例：作品發行→市場表現→人氣與粉絲→商務邀約→財務。限制連鎖事件深度，避免無限迴圈；延遲後果排入未來日期。
 
 ## 6. NPC 與世界生成
-固定核心公司、代表藝人及 2000–2019 虛構歷史，其他角色及市場條件部分隨機。中型目標：35 公司、80 團體、40 solo、約 450 已出道藝人、300 練習生、150 核心人才、1500 歷史歌曲；生成後驗證年齡、出道日期、合約、成員、歷史及資金一致性。不生成疫情。
+固定核心公司、代表藝人及 2000–2019 虛構歷史，其他角色及市場條件部分隨機。中型目標：35 公司、80 團體、40 solo、約 450 已出道藝人、300 練習生、150 核心人才、2,000 歷史歌曲；生成後驗證年齡、出道日期、合約、成員、歷史及資金一致性。不生成疫情。
 NPC 每週依策略評分候選行動（預期收益、成本、風險、目標、資源可用性），選擇可負擔方案；重大長期目標定期重估。玩家與 NPC 共用市場、財務及事件規則。分層：重點公司完整、一般公司標準、退休及不活躍角色低頻；爆紅或與玩家產生關聯時升級，保留既有狀態。不得因低頻而免除到期合約或必要支出。
 
 ## 7. 隨機、資訊與事件
@@ -99,8 +99,16 @@ src/platform/view.ts 明列玩家可見欄位，名單、詳情、資料庫與�
 
 ### V0.1.3.3 分工與相容性
 
-ability.ts 的 strength 計算六項平均。qualifies 與 rosterQualifies 只檢查能力，V0.2 須合併培訓年資、合約及未成年保護檢查。balanceInitial 只由新世界建構呼叫。roster.ts 的隊長選擇只服務 NPC。執行 npm run audit:world 可驗證 100 組種子並更新驗收表。
+ability.ts 的 strength 按角色結構計算綜合實力。qualifies 與 rosterQualifies 只檢查能力，V0.2 須合併培訓年資、合約及未成年保護檢查。balanceInitial 只由新世界建構呼叫。roster.ts 的隊長選擇只服務 NPC。執行 npm run audit:world 可驗證 100 組種子並更新驗收表。
 
 CEO 補填在 IndexedDB 同一交易中重讀並檢查既有姓名。舊世界不重算能力或隊長。displayName 與 publicProfile 提供統一顯示及分級，職涯發行物以發行 ID 去重，明示參與名單優先，否則依加入至退出前的日期區間判定。舊世界若無發行物，不由散曲推測專輯。
 
 initialSkills.ts 隔離新世界抽樣與校準。外貌使用獨立種子序列。aliases.ts、business.ts 負責團體命名與公司分配。介面設定保留前頁元件及捲動位置，改色交易只更新玩家公司。
+
+## V0.1.3.4 能力、年度結算與相容性
+
+careers.assignCareers 依種子與人物 ID 初始化創作資格，已設定的 null 不可重抽。ability.effective 統一產生有效能力，strength 與資格檢查共用。女團企劃傳入性別，不能只依人名推測。discography.releasePlan 先保留頂流需求再分配曲庫。
+
+hits.settle 接收截止日和以年及歌曲 ID 匯總的 Impact。上游按曆日合併跨榜冠軍日期，年末後按年份順序結算。已結算年份含空陣列一律跳過，同歌不得二次入選。歷史估計和未來市場實績共用 score，hitIndex 依事業 ID 計算有效等級。
+
+IndexedDB 以同一讀寫交易新增原始備份、遷移副本並驗證後寫回 initial，失敗即回滾。migration.importWorld 與 exportWorld 共用版本檢查，匯入來源檔不改動。未開放多檔管理。

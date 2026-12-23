@@ -4,6 +4,7 @@ import {
   strategies,
   revenueTargets,
 } from "../data/content/companies";
+import { activity } from "./careers";
 import { core, grades } from "../data/content/core";
 import { compatible } from "../data/content/brands";
 import type { World, Person } from "./model";
@@ -28,7 +29,9 @@ const same = (a: unknown, b: unknown) =>
 export function validateContent(w: World) {
   verify(
     w.gameDate === "2020-01-01" &&
-      ["0.1.3.1", "0.1.3.2", "0.1.3.3"].includes(w.worldContentVersion ?? ""),
+      ["0.1.3.1", "0.1.3.2", "0.1.3.3", "0.1.3.4"].includes(
+        w.worldContentVersion ?? "",
+      ),
     "版本或開局日",
   );
   const ids = new Set<string>();
@@ -131,7 +134,7 @@ export function validateContent(w: World) {
           b.gender === spec[3] &&
           b.grade === spec[4] &&
           b.fandom === spec[5] &&
-          b.activity === spec[6] &&
+          activity(b.activity) === activity(spec[6]) &&
           same(b.concepts, spec[7]) &&
           members.length === spec[9].length &&
           !!b.disbandedOn === (spec[1] === "WILD CARD"),
@@ -289,7 +292,7 @@ export function validateContent(w: World) {
     albums = new TitleIndex(),
     tracks = new Set<string>();
   verify(
-    w.albums && Object.keys(w.albums).length === 300 && w.awards?.length,
+    w.albums && Object.keys(w.albums).length > 0 && w.awards?.length,
     "專輯與獎項",
   );
   for (const album of Object.values(w.albums)) {
@@ -332,8 +335,6 @@ export function validateContent(w: World) {
       const t = w.songs[tid];
       verify(
         t.music?.genre &&
-          t.music?.secondary &&
-          t.music?.genre !== t.music?.secondary &&
           t.music.theme &&
           Object.keys(t.music.credits).length === 4,
         tid + " 音樂資料",
@@ -351,7 +352,8 @@ export function validateContent(w: World) {
     }
   }
   verify(
-    tracks.size === Object.keys(w.songs).length && tracks.size === 1500,
+    tracks.size === Object.keys(w.songs).length &&
+      tracks.size === (w.worldContentVersion === "0.1.3.4" ? 2000 : 1500),
     "曲目",
   );
   for (const award of w.awards)

@@ -204,7 +204,7 @@ export function Home() {
         <RecordArt />
       </main>
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.3.3
+        <span>© IDOL EMPIRE</span>開發版本　V0.1.3.4
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -234,7 +234,7 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.3.3</p>
+            <p>IDOL EMPIRE　V0.1.3.4</p>
             <p>
               本作採架空歷史。部分團名及粉絲名稱取自現實，人物、外貌、經歷、作品與事件均為虛構，與真實藝人無關，亦不代表官方合作或背書。
             </p>

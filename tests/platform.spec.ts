@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { migrate } from "../src/engine/migration";
 import { generate } from "./legacyWorld";
 import { project } from "../src/platform/view";
 import { amount, months, normalize, week } from "../src/platform/format";
@@ -204,7 +205,7 @@ for (const [i, s] of scenarios.entries()) {
               resolve(JSON.stringify(get.result) === JSON.stringify(w));
           };
         }),
-      original,
+      migrate(original),
     );
     expect(same).toBe(true);
   });
@@ -248,7 +249,7 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
   await expect(main).toContainText("1,500");
   await expect(main.locator(".line:not(.headings)")).toHaveCount(24);
   console.log(
-    "1500 首作品導覽至首批 24 筆可見耗時（毫秒）",
+    "2000 首作品導覽至首批 24 筆可見耗時（毫秒）",
     Date.now() - before,
   );
   await main.getByText("下一頁").click();
@@ -329,5 +330,5 @@ test("早期存檔可由公司資訊補填 CEO", async ({ page }) => {
         };
       }),
   );
-  expect(saved === JSON.stringify(original)).toBeTruthy();
+  expect(saved === JSON.stringify(migrate(original))).toBeTruthy();
 });

@@ -3,7 +3,7 @@ import { Releases } from "./Releases";
 import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import { type Entry, type View } from "./view";
-import { Avatar, Link } from "./Directory";
+import { Avatar, Link, Hit } from "./Directory";
 import { Fields, Empty, Money } from "./Common";
 import { months } from "./format";
 import { href } from "./routes";
@@ -12,9 +12,26 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
   const owned = e.id === v.owner;
   const related = (list: string) =>
     v.lists[list].filter((x) => x.company === e.id);
+  if (e.kind === "外部創作者")
+    return (
+      <>
+        <h3>參與創作</h3>
+        <div className="panel results">
+          {v.lists.音樂作品
+            .filter((song) =>
+              Object.values(song.credits ?? {}).some((ids) =>
+                ids.includes(e.id),
+              ),
+            )
+            .map((song) => (
+              <Link key={song.id} v={v} id={song.id} />
+            ))}
+        </div>
+      </>
+    );
   if (e.kind === "公司") {
     const groups = related("團體資料庫"),
-      artists = related("藝人資料庫").filter((p) => !p.group);
+      artists = v.lists.藝人資料庫.filter((p) => p.soloCompany === e.id);
     return (
       <>
         <Fields
@@ -23,6 +40,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             ...e.facts,
             成立日期: e.date,
             旗下團體: groups.length + " 組",
+            "旗下 Solo 藝人": artists.length + " 人",
 
             ...(owned
               ? {
@@ -48,26 +66,22 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
               : {}),
           }}
         />
-        {e.history && (
+        {groups.length > 0 && (
           <>
-            <h3>公司沿革</h3>
-            {e.history.map((h) => (
-              <p key={h}>{h}</p>
-            ))}
+            <h3>旗下團體</h3>
+
+            <div className="panel results">
+              {groups.map((g) => (
+                <a key={g.id} href={href(g.id)}>
+                  {g.name}
+                  <small>
+                    {g.tag} · {g.grade} {g.facts?.活動狀態}
+                  </small>
+                </a>
+              ))}
+            </div>
           </>
         )}
-        <h3>旗下團體</h3>
-        {!groups.length && <Empty>目前沒有旗下團體。</Empty>}
-        <div className="panel results">
-          {groups.map((g) => (
-            <a key={g.id} href={href(g.id)}>
-              {g.name}
-              <small>
-                {g.tag} · {g.grade} {g.facts?.活動狀態}
-              </small>
-            </a>
-          ))}
-        </div>
         {artists.length > 0 && (
           <>
             <h3>旗下 Solo 藝人</h3>
@@ -81,6 +95,14 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             </div>
           </>
         )}
+        {e.history && (
+          <>
+            <h3>公司沿革</h3>
+            {e.history.map((h) => (
+              <p key={h}>{h}</p>
+            ))}
+          </>
+        )}
       </>
     );
   }
@@ -89,7 +111,24 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
       <>
         <Fields
           values={{
-            作品名稱: e.name,
+            作品名稱: (
+              <>
+                {e.name}
+                <Hit year={e.hitYear} />
+              </>
+            ),
+            ...(e.hitYear ? { 年度熱門歌曲: e.hitYear + " 年" } : {}),
+            ...Object.fromEntries(
+              Object.entries(e.credits ?? {}).map(([key, ids]) => [
+                key,
+                ids.map((id, i) => (
+                  <span key={id}>
+                    {i ? "、" : ""}
+                    {v.byId.has(id) ? <Link v={v} id={id} /> : id}
+                  </span>
+                )),
+              ]),
+            ),
             ...(e.tracks ? { 曲目數量: e.tracks.length } : {}),
             ...(e.participants?.length || e.collaborators?.length
               ? {
@@ -98,10 +137,10 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                       ...(e.participants ?? []),
                       ...(e.collaborators ?? []),
                     ]),
-                  ].map((id) => (
+                  ].map((id, i) => (
                     <span key={id}>
-                      {" "}
-                      <Link v={v} id={id} />{" "}
+                      {i ? "、" : ""}
+                      <Link v={v} id={id} />
                     </span>
                   )),
                 }
@@ -122,12 +161,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                 <a key={id} href={href(id)}>
                   {i + 1}. {v.byId.get(id)?.name}
                   {id === e.lead && <small>主打歌</small>}
-                  <small>
-                    {Object.entries(v.byId.get(id)?.facts ?? {})
-                      .filter(([k]) => k !== "類別")
-                      .map(([k, value]) => k + " " + value)
-                      .join(" · ")}
-                  </small>
+                  <Hit year={v.byId.get(id)?.hitYear} />
                 </a>
               ))}
             </div>
