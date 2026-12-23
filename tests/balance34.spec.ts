@@ -64,6 +64,15 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
       assert(Math.abs(count - base) <= base * 0.15);
       const hits = w.annualHits![2000 + i];
       assert(hits.length >= 5 && hits.length <= 8);
+      const counts = new Map<string, number>();
+      for (const id of hits) {
+        const act = w.songs[id].performerId;
+        counts.set(act, (counts.get(act) ?? 0) + 1);
+      }
+      assert(
+        Math.max(...counts.values()) <=
+          Math.min(3, Math.floor(hits.length / 2)),
+      );
     });
     const releases = Object.values(w.albums!);
     const acts = new Map<string, typeof releases>();
@@ -99,8 +108,9 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
           assert(!["E", "F"].includes(grade));
           distribution[grade] = (distribution[grade] ?? 0) + 1;
         }
-      if (g?.name === "BIGBANG") {
-        for (let y = 2008; y <= 2016; y++) {
+      if (g?.name === "BIGBANG" || g?.name === "BTS") {
+        const [start, end] = g.name === "BTS" ? [2016, 2019] : [2008, 2016];
+        for (let y = start; y <= end; y++) {
           const releases = tracks.filter((t) =>
             w.songs[t].releasedOn.startsWith(String(y)),
           );
@@ -181,4 +191,62 @@ test("初始排除低人氣，未來 E、F 均可獲選且只保障演出事業"
     expect(index.grade(a.id, "B")).toBe("B");
   }
   expect(index.grade("person-0", "F")).toBe("F");
+});
+
+test("主打加權、雙團保障、同事業遞補與第三首例外", () => {
+  const w = generate(setup, 7);
+  const tracks = Object.values(w.songs).slice(0, 10);
+  const groups = Object.values(w.groups);
+  const big = groups.find((g) => g.name === "BIGBANG")!.id;
+  const bts = groups.find((g) => g.name === "BTS")!.id;
+  const solo = Object.values(w.people).find((p) =>
+    p.roles.includes("soloist"),
+  )!.id;
+  const others = groups.filter((g) => g.id !== big && g.id !== bts);
+  tracks.forEach((s, i) => {
+    s.releasedOn = "2016-03-01";
+    s.performerId = others[i].id;
+    s.music!.lead = false;
+  });
+  function run(quality: number[], year = 2016) {
+    w.annualHits = {};
+    settle(
+      w,
+      year + 1 + "-01-01",
+      quality.map((q, i) => ({
+        id: tracks[i].id,
+        year,
+        quality: q,
+        popularity: 60,
+        days: 7,
+        discussion: 100,
+        wins: 2,
+      })),
+      year,
+      true,
+    );
+    return w.annualHits![year];
+  }
+  const scores = [100, 99, 98, 97, 96, 95, 94, 93, 90, 0];
+  expect(run(scores)).not.toContain(tracks[8].id);
+  tracks[8].music!.lead = tracks[9].music!.lead = true;
+  expect(run(scores)).toContain(tracks[8].id);
+  expect(run(scores)).not.toContain(tracks[9].id);
+  tracks[8].performerId = big;
+  tracks[9].performerId = bts;
+  const weak = [100, 99, 98, 97, 96, 95, 94, 93, 1, 0];
+  const both = run(weak);
+  expect(both).toHaveLength(8);
+  expect(both).toEqual(expect.arrayContaining([tracks[8].id, tracks[9].id]));
+  expect(run(weak, 2020)).toEqual(tracks.slice(0, 8).map((s) => s.id));
+  for (const s of tracks.slice(0, 4)) s.performerId = solo;
+  const count = (ids: string[]) =>
+    ids.filter((id) => tracks.slice(0, 4).some((s) => s.id === id)).length;
+  expect(count(run(weak))).toBe(2);
+  const six = run([100, 99, 98, 70, 69, 68, 10, 9, 1, 0]);
+  expect(six).toHaveLength(6);
+  expect(count(six)).toBe(3);
+  const five = run([100, 99, 98, 70, 69, 10, 9, 8, 1, 0]);
+  expect(five).toHaveLength(5);
+  expect(count(five)).toBe(2);
 });

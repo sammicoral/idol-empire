@@ -20,4 +20,9 @@ const trajectories: Record<string, number[]> = {
 export function historicalLevel(name: string | undefined, age: number) {
   return name ? trajectories[name]?.[age] : undefined;
 }
-export const peakYear = (year: number) => year >= 2008 && year <= 2016;
+export function peakYear(name: string | undefined, year: number) {
+  return (
+    (name === "BIGBANG" && year >= 2008 && year <= 2016) ||
+    (name === "BTS" && year >= 2016 && year <= 2019)
+  );
+}
