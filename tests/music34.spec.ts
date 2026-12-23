@@ -204,7 +204,18 @@ test("IndexedDB 遷移交易、失敗回滾、備份與重載", async ({ page })
               .transaction("games")
               .objectStore("games")
               .getAll();
-            read.onsuccess = () => ok(JSON.stringify(read.result));
+            read.onsuccess = () =>
+              ok(
+                JSON.stringify(
+                  read.result
+                    .filter((x) => !Array.isArray(x))
+                    .sort(
+                      (a, b) =>
+                        Number(typeof a === "string") -
+                        Number(typeof b === "string"),
+                    ),
+                ),
+              );
           };
         }),
     );
@@ -216,7 +227,7 @@ test("IndexedDB 遷移交易、失敗回滾、備份與重載", async ({ page })
   await page.getByText("繼續遊戲").click();
   await page.locator(".summaryBar").waitFor();
   const original = await read();
-  expect(original === JSON.stringify([migrate(w), "其他存檔", w])).toBeTruthy();
+  expect(original === JSON.stringify([migrate(w), w, "其他存檔"])).toBeTruthy();
   await page.reload();
   await page.locator(".summaryBar").waitFor();
   expect((await read()) === original).toBeTruthy();

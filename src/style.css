@@ -593,3 +593,58 @@ dd {
 .debt {
   color: var(--loss);
 }
+.shelf {
+  width: min(100%, 680px);
+  margin: 1rem auto;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.shelf article {
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-inline-start: 6px solid;
+  border-radius: 16px;
+  background: var(--panel);
+  margin-block: 16px;
+}
+.shelf fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.shelf h3,
+.shelf p {
+  margin: 6px 0;
+}
+.shelf small,
+.shelf p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.shelf button {
+  border: 1px solid var(--line);
+  padding-inline: 12px;
+  margin-block: 6px;
+  min-height: 44px;
+}
+.shelf .playSave {
+  background: var(--accent);
+  color: var(--panel);
+  width: 100%;
+}
+.shelf summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.shelf details button {
+  display: inline-flex;
+  margin-right: 4px;
+}
+.shelf details div {
+  border-block-start: 1px solid var(--line);
+  padding-block: 10px;
+}
+.shelf details h4 {
+  margin: 0;
+}

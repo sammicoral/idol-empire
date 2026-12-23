@@ -9,14 +9,16 @@ import {
 } from "../engine/time";
 import { weekday, daysBetween } from "../engine/calendar";
 import type { World } from "../engine/model";
-import { slot } from "../save";
+import { commit as persist, message } from "../save";
 import { Modal } from "./Common";
 type Progress = { date: string; target: string; stage: string };
 export function TimeBar({
   world,
+  saveId,
   update,
 }: {
   world: World;
+  saveId: string;
   update: (w: World) => void;
 }) {
   const [error, fail] = useState("");
@@ -52,15 +54,9 @@ export function TimeBar({
     const status = (stage: string) =>
       show({ date: draft.gameDate, target, stage });
     let checkpoint = world;
+    const boundaries: Partial<Record<"week" | "month", World>> = {};
     async function commit() {
-      const stored = await slot(
-        draft,
-        world.worldSeed,
-        undefined,
-        checkpoint.saveRevision ?? 0,
-      );
-      if (!stored) throw Error();
-      checkpoint = stored;
+      checkpoint = await persist(saveId, checkpoint, draft, boundaries);
     }
     try {
       status(pending ? "儲存決策中" : "儲存推進前進度");
@@ -69,18 +65,30 @@ export function TimeBar({
       draft = begin(checkpoint);
       const step = runner(draft);
       for (;;) {
+        const before = draft.gameDate;
         const result = step(1, stop.current);
+        if (before !== draft.gameDate) {
+          const week = weekday(draft.gameDate) === 0,
+            month = draft.gameDate.endsWith("-01");
+          if (week || month) {
+            const boundary = draft.clock.target ? begin(draft) : draft;
+            delete boundary.clock.target;
+            if (week) boundaries.week = boundary;
+            if (month) boundaries.month = boundary;
+          }
+        }
         if (result !== "running") break;
         status("逐日結算中");
         await new Promise<void>((ok) => requestAnimationFrame(() => ok()));
       }
       status("儲存進度中");
       await commit();
-    } catch {
+    } catch (e) {
       fail(
-        checkpoint === world
-          ? "存檔失敗，未開始推進。請重新載入並確認儲存空間。"
-          : "推進未能完成，已保留最近一次成功存檔。請重新載入。",
+        message(e) +
+          (checkpoint === world
+            ? "存檔失敗，未開始推進。請重新載入並確認儲存空間。"
+            : "推進未能完成，已保留最近一次成功存檔。請重新載入。"),
       );
     } finally {
       if (mounted.current) {

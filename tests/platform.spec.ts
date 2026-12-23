@@ -201,12 +201,13 @@ for (const [i, s] of scenarios.entries()) {
         new Promise<boolean>((resolve) => {
           const r = indexedDB.open("idol-empire", 1);
           r.onsuccess = () => {
-            const get = r.result
-              .transaction("games")
-              .objectStore("games")
-              .get("initial");
-            get.onsuccess = () =>
-              resolve(JSON.stringify(get.result) === JSON.stringify(w));
+            const store = r.result.transaction("games").objectStore("games");
+            const index = store.get("saves");
+            index.onsuccess = () => {
+              const get = store.get(index.result[0].current.key);
+              get.onsuccess = () =>
+                resolve(JSON.stringify(get.result) === JSON.stringify(w));
+            };
           };
         }),
       migrate(original),
@@ -339,12 +340,13 @@ test("早期存檔可由公司資訊補填 CEO", async ({ page }) => {
       new Promise<string>((resolve) => {
         const req = indexedDB.open("idol-empire", 1);
         req.onsuccess = () => {
-          const get = req.result
-            .transaction("games")
-            .objectStore("games")
-            .get("initial");
-          get.onsuccess = () => {
-            resolve(JSON.stringify(get.result));
+          const store = req.result.transaction("games").objectStore("games");
+          const index = store.get("saves");
+          index.onsuccess = () => {
+            const get = store.get(index.result[0].current.key);
+            get.onsuccess = () => {
+              resolve(JSON.stringify(get.result));
+            };
           };
         };
       }),
