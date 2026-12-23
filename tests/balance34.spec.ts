@@ -45,6 +45,17 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
       ).size > 1,
     );
     assert(new Set(groups.map((g) => g.brand!.disbandedOn!.slice(5))).size > 1);
+    const stars = Object.values(w.groups).filter(
+      (g) =>
+        !g.brand!.history &&
+        !coreTargets[g.name] &&
+        g.brand!.grade.startsWith("S"),
+    );
+    assert(stars.length <= 3 && stars.every((g) => g.brand!.grade === "S"));
+    assert.equal(
+      new Set(stars.map((g) => g.debutOn.slice(0, 4))).size,
+      stars.length,
+    );
     const selected = new Set(Object.values(w.annualHits!).flat());
     annualBase.forEach((base, i) => {
       const count = songs.filter(
@@ -88,6 +99,15 @@ test("五種開局各兩個世界的歷史曲庫與事業窗口", () => {
           assert(!["E", "F"].includes(grade));
           distribution[grade] = (distribution[grade] ?? 0) + 1;
         }
+      if (g?.name === "BIGBANG") {
+        for (let y = 2008; y <= 2016; y++) {
+          const releases = tracks.filter((t) =>
+            w.songs[t].releasedOn.startsWith(String(y)),
+          );
+          if (releases.length)
+            assert(w.annualHits![y].some((t) => releases.includes(t)));
+        }
+      }
       const range = g && coreTargets[g.name];
       if (range) assert(tracks.length >= range[0] && tracks.length <= range[1]);
       if (!history && grade.startsWith("S")) {

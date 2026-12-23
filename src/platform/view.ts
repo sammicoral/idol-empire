@@ -8,6 +8,12 @@ import { publicProfile, type Facts } from "./publicProfile";
 import type { Grade } from "../data/content/core";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
 import { displayName } from "../engine/displayName";
+const formats: Record<string, string> = {
+  "Single Album": "Single",
+  "Mini Album": "EP",
+  "Full Album": "Album",
+  Repackage: "改版專輯",
+};
 export interface Entry {
   hitYear?: number;
   credits?: Record<string, string[]>;
@@ -216,7 +222,7 @@ export function project(w: World) {
     id: a.id,
     name: a.title,
     kind: "專輯",
-    tag: a.type,
+    tag: formats[a.type] ?? a.type,
     date: a.releasedOn,
     performer: a.performerId,
     company: a.companyId,
@@ -235,7 +241,7 @@ export function project(w: World) {
         .map((m) => m.personId),
     lead: a.lead,
     facts: {
-      類型: a.type,
+      類型: formats[a.type] ?? a.type,
       專輯概念: a.concept,
       ...(a.genre ? { 曲風: a.genre } : {}),
       發行市場: a.market,

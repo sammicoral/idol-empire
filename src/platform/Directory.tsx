@@ -1,3 +1,4 @@
+import { useVisitState, useDisclosure } from "./visit";
 import { companySizes } from "../engine/companySize";
 import {
   Summary,
@@ -7,7 +8,7 @@ import {
   numeric,
 } from "./Trainees";
 import { activities } from "../engine/careers";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
 import { type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
@@ -32,7 +33,12 @@ export function Avatar({ item }: { item: Entry }) {
 }
 export function Hit({ year }: { year?: number }) {
   return year ? (
-    <span className="hitStar" role="img" aria-label={year + " 年度熱門歌曲"}>
+    <span
+      className="hitStar"
+      title={year + " 年度熱門歌曲"}
+      role="img"
+      aria-label={year + " 年度熱門歌曲"}
+    >
       ★
     </span>
   ) : null;
@@ -124,15 +130,19 @@ export function Directory({
       : page === "個人藝人" || page === "藝人資料庫"
         ? "artists"
         : null;
-  const [table, mode] = useState(history || page === "音樂作品"),
-    [query, search] = useState(""),
-    [tag, filter] = useState(""),
-    [order, sort] = useState(history ? "日期由新到舊" : "名稱"),
-    [index, set] = useState(0);
+  const disclosure = useDisclosure("filters");
+  const [table, mode] = useVisitState("table", history || page === "音樂作品"),
+    [query, search] = useVisitState("query", ""),
+    [tag, filter] = useVisitState("tag", ""),
+    [order, sort] = useVisitState("order", history ? "日期由新到舊" : "名稱"),
+    [index, set] = useVisitState("index", 0);
   const companies = page === "公司資料庫" || page === "競爭公司",
     groups = page === "團體資料庫";
   const tabular = companies || (key ? prefs[key] : table);
-  const [criteria, setCriteria] = useState<Record<string, string>>({});
+  const [criteria, setCriteria] = useVisitState<Record<string, string>>(
+    "criteria",
+    {},
+  );
   const retired =
     page === "藝人資料庫"
       ? v.lists.歷史陣容.filter((e) => e.tag === "已退役 Solo")
@@ -146,8 +156,8 @@ export function Directory({
     人氣等級: (e) => e.grade ?? "",
     活動狀態: (e) => String(e.facts?.活動狀態 ?? ""),
   };
-  const [f, update] = useState(defaults),
-    [desc, reverse] = useState(true);
+  const [f, update] = useVisitState("f", defaults),
+    [desc, reverse] = useVisitState("desc", true);
   const training = page === "練習生";
   const filtered = useMemo(
     () =>
@@ -250,7 +260,7 @@ export function Directory({
             }}
           />
         ) : groups ? (
-          <details className="groupFilters">
+          <details {...disclosure} className="groupFilters">
             <summary>
               篩選條件（
               {Object.values(criteria).filter(Boolean).length + Number(!!tag)}）
@@ -392,8 +402,8 @@ export function Directory({
   );
 }
 export function GlobalSearch({ v }: { v: View }) {
-  const [q, input] = useState(""),
-    [index, set] = useState(0);
+  const [q, input] = useVisitState("q", ""),
+    [index, set] = useVisitState("index", 0);
   const links = pages
     .filter((p) => !upcoming[p] && p !== "返回主選單")
     .map((name) => ({ name, id: name, kind: "功能" }));

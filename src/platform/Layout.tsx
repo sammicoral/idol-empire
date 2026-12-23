@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { VisitContext, type Visit } from "./visit";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Menu,
   PanelLeft,
@@ -135,30 +136,41 @@ export function Layout({
   const unread = messages.filter((m) => !read.includes(m.id));
   const important = unread.find((m) => m.priority === "重大阻塞");
   const settings = route === "介面設定";
-  const prior = useRef({ page: "", y: 0, returning: false });
-  const background = settings ? prior.current.page || "公司總覽" : route;
+  const visits = useRef(new Map<string, Visit>());
+  const visit = useMemo(() => {
+    const id = history.state?.visit;
+    return (
+      visits.current.get(id) ?? { y: 0, fields: new Map<string, unknown>() }
+    );
+  }, [route]);
   function back() {
-    if (history.state?.inside && prior.current.returning) history.back();
+    if (history.state?.inside) history.back();
     else location.replace(href("公司總覽"));
   }
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => {
+      history.scrollRestoration = previous;
+    };
+  }, []);
+  useLayoutEffect(() => {
     open(false);
-    const last = prior.current;
-    if (settings) {
-      last.returning = last.page !== "";
-    } else {
-      window.scrollTo(0, last.returning && last.page === route ? last.y : 0);
-      prior.current = { page: route, y: window.scrollY, returning: false };
-      const track = () => {
-        if (location.hash === href(route)) prior.current.y = window.scrollY;
-      };
-      window.addEventListener("scroll", track);
-      content.current?.focus({ preventScroll: true });
-      return () => window.removeEventListener("scroll", track);
-    }
+    const id = history.state?.visit ?? crypto.randomUUID();
+    history.replaceState({ ...history.state, visit: id }, "");
+    const cache = visits.current;
+    cache.delete(id);
+    cache.set(id, visit);
+    if (cache.size > 100) cache.delete(cache.keys().next().value!);
     content.current?.focus({ preventScroll: true });
-  }, [route]);
+    window.scrollTo(0, visit.y);
+    const track = () => {
+      if (history.state?.visit === id) visit.y = window.scrollY;
+    };
+    window.addEventListener("scroll", track);
+    return () => window.removeEventListener("scroll", track);
+  }, [visit]);
   const item = v.byId.get(route);
   const page =
     pages.includes(route) || route === "全站搜尋" || item ? route : "公司總覽";
@@ -276,26 +288,14 @@ export function Layout({
           role="main"
           tabIndex={-1}
           ref={content}
-          key={background}
+          key={route}
         >
           {failed || readError ? (
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
-            {settings && (
+            {(settings || item) && (
               <button aria-label="返回上一頁" onClick={back}>
-                <ArrowLeft />
-              </button>
-            )}
-            {item && (
-              <button
-                aria-label="返回上一頁"
-                onClick={() =>
-                  history.state?.inside
-                    ? history.back()
-                    : (location.hash = href("公司總覽"))
-                }
-              >
                 <ArrowLeft />
               </button>
             )}
@@ -312,10 +312,11 @@ export function Layout({
               </div>
             </div>
           </div>
-          <div hidden={settings}>{render(background)}</div>
+          <VisitContext.Provider value={visit}>
+            {render(page)}
+          </VisitContext.Provider>
           {settings && (
             <>
-              {render(page)}
               <h3>公司代表色</h3>
               <Swatches color={v.color ?? ""} />
             </>

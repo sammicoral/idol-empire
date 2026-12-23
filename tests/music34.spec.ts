@@ -246,12 +246,43 @@ test("年度金星及歌曲署名連結", async ({ page }) => {
   await page.reload();
   await page
     .locator(".tracks a")
-    .filter({ hasText: song.title })
+    .and(page.locator(`[href="${href(song.id)}"]`))
     .first()
     .click();
   await expect(page.locator(".content .hitStar").first()).toBeVisible();
-  await expect(page.locator(".content")).toContainText("年度熱門歌曲");
+  await expect(
+    page.locator(".content dt").filter({ hasText: "年度熱門歌曲" }),
+  ).toHaveCount(0);
+  await expect(page.locator(".content .hitStar")).toHaveAttribute(
+    "title",
+    /年度熱門歌曲/,
+  );
   await expect(page.locator('dd a[href*="person-"]').first()).toBeVisible();
+  await page.evaluate((h) => (location.hash = h), href("company-2"));
+  const roster = page.getByRole("button", { name: "旗下藝人", exact: true });
+  await roster.click();
+  await page
+    .locator(".content .results a")
+    .filter({ hasText: "BIGBANG" })
+    .click();
+  const works = page.getByRole("button", { name: "作品", exact: true });
+  await works.click();
+  await page.locator(".releaseTitle").first().click();
+  await expect(page.locator(".tracks")).toBeVisible();
+  await page.locator(".tracks a").first().click();
+  await expect(page.locator(".content")).toContainText("演唱語言");
+  const back = page.getByLabel("返回上一頁");
+  await back.click();
+  await expect(page.locator(".tracks")).toBeVisible();
+  await page.goBack();
+  await expect(works).toHaveAttribute("aria-pressed", "true");
+  await back.click();
+  await expect(roster).toHaveAttribute("aria-pressed", "true");
+  await page
+    .locator(".content .results a")
+    .filter({ hasText: "BIGBANG" })
+    .click();
+  await expect(works).toHaveAttribute("aria-pressed", "false");
 });
 import { companySizes } from "../src/engine/companySize";
 import { directoryRows } from "../src/platform/Directory";

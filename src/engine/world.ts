@@ -47,7 +47,7 @@ import {
   type Draw,
 } from "./identity";
 import { catalogue, era, type Act } from "./music";
-export const version = "0.1.3.4";
+export const version = "0.1.3.5";
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (date: string) => ({ createdOn: date, updatedOn: date });
 const annual = (year: number, int: Draw) =>
@@ -488,7 +488,7 @@ export function generate(setup: Setup, seed: number): World {
         fandom,
         activity,
         tags,
-        c === 4 || grade === "SS" ? "全球" : "韓國",
+        c === 4 || (grade === "SS" && name !== "BIGBANG") ? "全球" : "韓國",
         members.length,
         members,
         shares,
@@ -514,6 +514,15 @@ export function generate(setup: Setup, seed: number): World {
     [...Array(31).fill("男"), ...Array(32).fill("女"), "混合", "混合", "混合"],
     int,
   );
+  const starYears = new Set<number>();
+  function groupGrade(year: number): Grade {
+    const roll = int(1, 100);
+    if (roll > 96 && starYears.size < 3 && !starYears.has(year)) {
+      starYears.add(year);
+      return "S";
+    }
+    return grades[Math.min(5, Math.ceil(roll / 19))];
+  }
   for (let j = 0; j < 66; j++) {
     const company: Company["id"] =
       j >= 66 - s.artists / 5 ? w.playerCompanyId : plan.allocation[j];
@@ -551,7 +560,7 @@ export function generate(setup: Setup, seed: number): World {
       name,
       annual(year, int),
       gender,
-      grades[int(1, 6)],
+      groupGrade(year),
       fandom,
       "正常活動",
       tags,

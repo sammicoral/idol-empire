@@ -1,3 +1,5 @@
+import { titleShape } from "../src/engine/titleDeck";
+import { historicalLevel } from "../src/engine/marketHistory";
 import { test, expect } from "@playwright/test";
 import { core, rank, readings } from "../src/data/content/core";
 import { companies } from "../src/data/content/companies";
@@ -34,7 +36,19 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   expect(
     groups.filter((g) => g.brand?.grade === "SSS").map((g) => g.name),
   ).toEqual(["BTS"]);
-  expect(groups.find((g) => g.name === "Stray Kids")?.brand?.grade).toBe("A");
+  for (const [name, grade] of Object.entries({
+    BIGBANG: "SS",
+    "Red Velvet": "S",
+    "Stray Kids": "S",
+    TXT: "A",
+  }))
+    expect(groups.find((g) => g.name === name)?.brand?.grade).toBe(grade);
+  expect(historicalLevel("Stray Kids", 0)).toBeLessThan(
+    historicalLevel("Stray Kids", 1)!,
+  );
+  expect(historicalLevel("Stray Kids", 1)).toBeLessThan(
+    historicalLevel("Red Velvet", 3)!,
+  );
   expect(groups.find((g) => g.name === "LE SSERAFIM")?.brand?.grade).toBe("B");
   expect(groups.find((g) => g.name === "BLACKPINK")?.debutOn).toBe(
     "2016-08-12",
@@ -42,13 +56,17 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   const historicalGroups = groups.filter((g) => g.brand?.disbandedOn);
   expect(historicalGroups).toHaveLength(20);
   expect(Object.values(w.people).filter((p) => p.retirement)).toHaveLength(15);
-  expect(v.lists.歷史陣容.map((e) => e.id).sort()).toEqual([
-    ...historicalGroups.map((g) => g.id),
-    ...historicalGroups.flatMap((g) =>
-      g.membershipIds.map((id) => w.memberships[id].personId),
-    ),
-    ...Object.values(w.people).filter((p) => p.retirement).map((p) => p.id),
-  ].sort());
+  expect(v.lists.歷史陣容.map((e) => e.id).sort()).toEqual(
+    [
+      ...historicalGroups.map((g) => g.id),
+      ...historicalGroups.flatMap((g) =>
+        g.membershipIds.map((id) => w.memberships[id].personId),
+      ),
+      ...Object.values(w.people)
+        .filter((p) => p.retirement)
+        .map((p) => p.id),
+    ].sort(),
+  );
   expect(v.lists.藝人資料庫).toHaveLength(450);
   expect(v.lists.團體資料庫).toHaveLength(80);
   expect(v.lists.專輯與單曲.length).toBeGreaterThan(300);
@@ -77,6 +95,8 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
     "LOVE GENERATION": 9,
     "E:XIS": 9,
     BIGBANG: 5,
+    "Red Velvet": 5,
+    "Stray Kids": 8,
     BLACKPINK: 4,
     TWICE: 9,
     BTS: 7,
@@ -116,6 +136,34 @@ test("NPC 資訊投影、團體門檻與心理欄位", () => {
   expect(
     JSON.stringify([view.search, view.lists, ...view.byId.values()]),
   ).not.toMatch(/內部性格|內部心理|秘密關係|stressTolerance/);
+});
+test("新曲庫命名多樣性及發行類型投影", () => {
+  const w = newGame(),
+    v = project(w);
+  const titles = [...Object.values(w.songs), ...Object.values(w.albums!)].map(
+    (x) => x.title,
+  );
+  expect(new Set(titles.map(key)).size).toBe(titles.length);
+  expect(new Set(titles.map(titleShape)).size).toBe(titles.length);
+  expect(titleShape("Just Before Three AM")).toBe(
+    titleShape("Just Before Nightfall"),
+  );
+  expect(titleShape("Red Coat")).toBe(titleShape("Blue Coat"));
+  for (const word of [/\bsilver\b/i, /\bsilent\b/i, /\brose\b/i])
+    expect(titles.filter((t) => word.test(t)).length).toBeLessThanOrEqual(3);
+  for (const form of [/^[A-Za-z]+$/, /\?$/, /[0-9]/, /^I /])
+    expect(titles.some((t) => form.test(t))).toBeTruthy();
+  for (const [type, label] of Object.entries({
+    "Single Album": "Single",
+    "Full Album": "Album",
+    "Mini Album": "EP",
+  })) {
+    const album = Object.values(w.albums!).find((a) => a.type === type)!;
+    expect(v.byId.get(album.id)).toMatchObject({
+      tag: label,
+      facts: { 類型: label },
+    });
+  }
 });
 test("四年防撞、命名容量與備援", () => {
   const t = new TitleIndex();
