@@ -203,6 +203,8 @@ for (const width of [320, 768, 1440])
     if (width !== 768) {
       await page.evaluate((h) => (location.hash = h), href("company-4"));
       await expect(page.locator(".content")).toContainText("2019 年");
+      await expect(page.locator(".content")).toContainText("已上市");
+      await page.getByRole("button", { name: "公司沿革", exact: true }).click();
       await expect(page.locator(".content")).toContainText("正式上市");
     }
   });

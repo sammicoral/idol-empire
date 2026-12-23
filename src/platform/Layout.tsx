@@ -28,7 +28,7 @@ import {
   type Notice,
 } from "./Office";
 import { Detail, Finance } from "./Detail";
-import { Directory, GlobalSearch } from "./Directory";
+import { Directory, GlobalSearch, GradeBadge } from "./Directory";
 import { Empty, Modal } from "./Common";
 
 function Sidebar({
@@ -167,7 +167,7 @@ export function Layout({
     "產業資料庫";
   function render(page: string) {
     const item = v.byId.get(page);
-    if (item) return <Detail item={item} v={v} />;
+    if (item) return <Detail key={item.id} item={item} v={v} />;
     if (Object.hasOwn(v.lists, page))
       return <Directory page={page} v={v} prefs={prefs} change={change} />;
     switch (page) {
@@ -306,7 +306,10 @@ export function Layout({
                   <span className="fullName"> · {v.name}</span>
                 )}
               </small>
-              <h2>{item?.name ?? page}</h2>
+              <div className="titleWithGrade">
+                <h2>{item?.name ?? page}</h2>
+                <GradeBadge item={item} />
+              </div>
             </div>
           </div>
           <div hidden={settings}>{render(background)}</div>

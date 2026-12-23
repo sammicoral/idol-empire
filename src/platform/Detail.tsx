@@ -3,12 +3,13 @@ import { Releases } from "./Releases";
 import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import { type Entry, type View } from "./view";
-import { Avatar, Link, Hit } from "./Directory";
+import { CompanyRadar } from "./CompanyRadar";
+import { Avatar, Link, Hit, GradeBadge } from "./Directory";
 import { Fields, Empty, Money } from "./Common";
 import { months } from "./format";
 import { href } from "./routes";
 export function Detail({ v, item: e }: { v: View; item: Entry }) {
-  const [tab, select] = useState("總覽");
+  const [tab, select] = useState(e.kind === "公司" ? "基本資料" : "總覽");
   const owned = e.id === v.owner;
   const related = (list: string) =>
     v.lists[list].filter((x) => x.company === e.id);
@@ -26,97 +27,117 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
   if (e.kind === "公司") {
     const groups = related("團體資料庫"),
       artists = v.lists.藝人資料庫.filter((p) => p.soloCompany === e.id);
+    const past = related("歷史陣容").filter(
+      (x) => x.kind === "團體" || x.tag === "已退役 Solo",
+    );
     return (
       <>
-        <Fields
-          values={{
-            公司名稱: e.name,
-            ...e.facts,
-            成立日期: e.date,
-            旗下團體: groups.length + " 組",
-            "旗下 Solo 藝人": artists.length + " 人",
-
-            ...(owned
-              ? {
-                  CEO: v.ceo ?? <CEOForm />,
-                  代表色: (
-                    <>
-                      <i className="dot" />
-                      {v.color}
-                    </>
-                  ),
-                  營運狀態: v.state,
-                  開局規模: v.mode,
-                  公司規模: "尚未評級",
-                  練習生: (
-                    <a href={href("練習生")}>{v.lists.練習生.length} 人</a>
-                  ),
-                  核心員工: (
-                    <a href={href("員工管理")}>{v.lists.員工管理.length} 人</a>
-                  ),
-                  組織部門: "尚未開放",
-                  公司設施: "尚未開放",
-                }
-              : {}),
-          }}
-        />
-        {groups.length > 0 && (
+        <div className="chips companyTabs">
+          {["基本資料", "旗下藝人", "歷史事業", "公司沿革"].map((t) => (
+            <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
+        {tab === "基本資料" && (
           <>
-            <h3>旗下團體</h3>
+            <Fields
+              values={{
+                公司名稱: e.name,
+                ...e.facts,
+                成立日期: e.date,
+                旗下團體: groups.length + " 組",
+                "旗下 Solo 藝人": artists.length + " 人",
 
+                ...(owned
+                  ? {
+                      CEO: v.ceo ?? <CEOForm />,
+                      代表色: (
+                        <>
+                          <i className="dot" />
+                          {v.color}
+                        </>
+                      ),
+                      營運狀態: v.state,
+                      開局規模: v.mode,
+                      公司規模: "尚未評級",
+                      練習生: (
+                        <a href={href("練習生")}>{v.lists.練習生.length} 人</a>
+                      ),
+                      核心員工: (
+                        <a href={href("員工管理")}>
+                          {v.lists.員工管理.length} 人
+                        </a>
+                      ),
+                      組織部門: "尚未開放",
+                      公司設施: "尚未開放",
+                    }
+                  : {}),
+              }}
+            />
+            {e.strategy && <CompanyRadar scores={e.strategy} />}
+          </>
+        )}
+        {tab === "旗下藝人" && (
+          <>
+            {groups.length > 0 && (
+              <>
+                <h3>旗下團體</h3>
+
+                <div className="panel results">
+                  {groups.map((g) => (
+                    <a key={g.id} href={href(g.id)}>
+                      <span>
+                        {g.name}
+                        <GradeBadge item={g} />
+                      </span>
+                      <small>
+                        {g.tag} · {g.facts?.活動狀態}
+                      </small>
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
+            {artists.length > 0 && (
+              <>
+                <h3>旗下 Solo 藝人</h3>
+                <div className="panel results">
+                  {artists.map((a) => (
+                    <a key={a.id} href={href(a.id)}>
+                      <span>
+                        {a.name}
+                        <GradeBadge item={a} />
+                      </span>
+                      <small>現役</small>
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
+            {!groups.length && !artists.length && <Empty>尚無旗下藝人</Empty>}
+          </>
+        )}
+        {tab === "歷史事業" &&
+          (past.length ? (
             <div className="panel results">
-              {groups.map((g) => (
-                <a key={g.id} href={href(g.id)}>
-                  {g.name}
-                  <small>
-                    {g.tag} · {g.grade} {g.facts?.活動狀態}
-                  </small>
-                </a>
+              {past.map((x) => (
+                <Link key={x.id} id={x.id} v={v} />
               ))}
             </div>
-          </>
-        )}
-        {artists.length > 0 && (
-          <>
-            <h3>旗下 Solo 藝人</h3>
-            <div className="panel results">
-              {artists.map((a) => (
-                <a key={a.id} href={href(a.id)}>
-                  {a.name}
-                  <small>{a.grade} · 現役</small>
-                </a>
+          ) : (
+            <Empty>尚無歷史事業</Empty>
+          ))}
+        {tab === "公司沿革" &&
+          (e.history?.length ? (
+            <div className="panel">
+              {e.history.map((h, i) => (
+                <p key={i}>{h}</p>
               ))}
             </div>
-          </>
-        )}
-        {v.lists.歷史陣容.some(
-          (x) =>
-            x.company === e.id &&
-            (x.kind === "團體" || x.tag === "已退役 Solo"),
-        ) && (
-          <>
-            <h3>歷史事業</h3>
-            <div className="panel results">
-              {v.lists.歷史陣容
-                .filter(
-                  (x) =>
-                    x.company === e.id &&
-                    (x.kind === "團體" || x.tag === "已退役 Solo"),
-                )
-                .map((x) => (
-                  <Link key={x.id} id={x.id} v={v} />
-                ))}
-            </div>
-          </>
-        )}
-        {e.history && (
-          <>
-            <h3>公司沿革</h3>
-            {e.history.map((h) => (
-              <p key={h}>{h}</p>
-            ))}
-          </>
-        )}
+          ) : (
+            <Empty>尚無公司沿革紀錄</Empty>
+          ))}
       </>
     );
   }

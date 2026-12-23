@@ -6,7 +6,6 @@ import { months } from "./format";
 
 import { publicProfile, type Facts } from "./publicProfile";
 import type { Grade } from "../data/content/core";
-import { strategyLabels } from "../data/content/companies";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
 import { displayName } from "../engine/displayName";
 export interface Entry {
@@ -20,6 +19,7 @@ export interface Entry {
   creators?: string[];
   collaborators?: string[];
   editable?: BirthName;
+  strategy?: number[];
   facts?: Facts;
   keywords?: string;
   grade?: Grade;
@@ -75,6 +75,7 @@ export function project(w: World) {
       companySize(c.profile?.size) ||
       (c.id === owner ? "玩家公司" : "競爭公司"),
     history: c.profile?.history.map(historyText),
+    strategy: c.profile?.strategy,
     facts: c.profile
       ? {
           定位: c.profile.focus,
@@ -86,12 +87,6 @@ export function project(w: World) {
                   : {}),
                 上市狀態: c.profile.listed ? "已上市" : "尚未上市",
                 初始營收占比目標: c.profile.target + "%（非實際營收）",
-                ...Object.fromEntries(
-                  strategyLabels.map((label, i) => [
-                    label,
-                    c.profile!.strategy![i],
-                  ]),
-                ),
               }
             : {}),
         }
@@ -118,7 +113,6 @@ export function project(w: World) {
                 解散背景: g.brand.history.reason,
               }
             : {}),
-          人氣等級: hits.grade(g.id, g.brand.grade)!,
           類型: g.brand.gender === "混合" ? "混聲企劃" : g.brand.gender + "團",
           粉絲名稱: g.brand.fandom,
           團體概念: g.brand.concepts.join("、"),
@@ -147,7 +141,6 @@ export function project(w: World) {
       w,
     );
     info.grade = hits.grade(p.id, info.grade);
-    if (info.grade) info.facts.Solo人氣等級 = info.grade;
     if (p.retirement)
       Object.assign(info.facts, {
         退役日期: p.retirement.end,
