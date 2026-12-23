@@ -891,3 +891,54 @@
 .platform .summaryBar > button {
   flex-shrink: 0;
 }
+.platform .skillToggle .total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.platform .hitStar {
+  color: #926000;
+  font-size: 0.9em;
+  margin-inline-start: 0.35em;
+  flex: none;
+}
+[data-theme="dark"] .platform .hitStar {
+  color: #ffcf53;
+}
+.groupFilters summary {
+  cursor: pointer;
+  line-height: 44px;
+  color: var(--accent);
+}
+.groupFilters[open] {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.groupFilters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+}
+.platform .groupFilters select {
+  width: 100%;
+  font-size: 16px;
+  min-height: 44px;
+}
+.platform .results.tracks a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.platform .results.tracks small {
+  width: auto;
+  flex: none;
+}
+.platform dd a {
+  overflow-wrap: anywhere;
+  padding-inline: 2px;
+}

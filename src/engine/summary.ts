@@ -1,3 +1,4 @@
+import { activities } from "./careers";
 import { validateContent } from "./validateContent";
 import { core } from "../data/content/core";
 import type { World } from "./model";
@@ -19,7 +20,9 @@ export function summary(w: World) {
         .length,
       出道藝人: people.filter((p) => p.debutOn && !p.archived && !p.retired)
         .length,
-      其中獨唱藝人: people.filter((p) => p.roles.includes("soloist")).length,
+      其中獨唱藝人: people.filter(
+        (p) => p.roles.includes("soloist") && !p.retired && !p.archived,
+      ).length,
       練習生: people.filter((p) => p.roles.includes("trainee")).length,
       核心員工: people.filter((p) => p.roles.includes("staff")).length,
       歷史歌曲: Object.keys(w.songs).length,
@@ -100,5 +103,62 @@ export function validate(w: World) {
       s.releasedOn >= w.gameDate
     )
       throw Error();
+  if (w.dataRevision === 4) {
+    for (const g of Object.values(w.groups))
+      if (g.brand && !activities.includes(g.brand.activity))
+        throw Error("團體活動狀態異常");
+    for (const s of Object.values(w.songs)) {
+      if (!s.music) continue;
+      for (const role of Object.keys(s.music.credits)) {
+        const external = s.music.credits[role];
+        const credits = s.music.contributors?.[role] ?? [];
+        if (
+          external
+            ? !Object.hasOwn(w.externalCreators ?? {}, external)
+            : !credits.length
+        )
+          throw Error("創作署名缺失");
+        for (const id of credits) {
+          const p = w.people[id];
+          if (!p || p.birthDate > s.releasedOn) throw Error("創作關聯異常");
+          if (
+            w.worldContentVersion === "0.1.3.4" &&
+            !p.roles.includes("staff") &&
+            (p.profile?.creation == null ||
+              !p.debutOn ||
+              p.debutOn > s.releasedOn)
+          )
+            throw Error("創作資格異常");
+        }
+      }
+    }
+    const marked = new Set<string>();
+    for (const [year, ids] of Object.entries(w.annualHits ?? {})) {
+      if (
+        !/^\d{4}$/.test(year) ||
+        year >= w.gameDate.slice(0, 4) ||
+        ids.length > 8
+      )
+        throw Error("年度紀錄異常");
+      for (const id of ids) {
+        if (
+          !w.songs[id] ||
+          marked.has(id) ||
+          w.songs[id].releasedOn.slice(0, 4) > year
+        )
+          throw Error("熱門歌曲異常");
+        marked.add(id);
+      }
+    }
+    for (const p of Object.values(w.people)) {
+      if (p.roles.includes("staff")) continue;
+      const value = p.profile?.creation;
+      if (
+        value !== null &&
+        (!Number.isInteger(value) || value! < 50 || value! > 100)
+      )
+        throw Error("創作資格異常");
+    }
+  }
   if (w.worldContentVersion) validateContent(w);
 }

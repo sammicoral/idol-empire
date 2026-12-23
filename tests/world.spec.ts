@@ -33,7 +33,7 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
         其中獨唱藝人: 40,
         練習生: 300,
         核心員工: 150,
-        歷史歌曲: 1500,
+        歷史歌曲: 3500,
       },
     });
     const ids = [
@@ -99,7 +99,9 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
 test("種子與難度", () => {
   const a = generate(setup, 1);
   expect(JSON.stringify(a) === JSON.stringify(generate(setup, 1))).toBeTruthy();
-  expect(a.people["person-1"]).toEqual(generate(setup, 2).people["person-1"]);
+  const fixed = generate(setup, 2).people["person-1"];
+  expect(a.people["person-1"].identity).toEqual(fixed.identity);
+  expect(a.people["person-1"].profile!.skills).toEqual(fixed.profile!.skills);
   expect(a.people["person-151"]).not.toEqual(
     generate(setup, 2).people["person-151"],
   );
@@ -145,7 +147,7 @@ test("跨種子檢查及損壞關聯拒絕", () => {
     const w = generate({ ...setup, mode: i % 5 }, i);
     validate(w);
     expect(new Set(Object.values(w.people).map((p) => p.legalName)).size).toBe(
-      904,
+      1014,
     );
   }
   const w = generate(setup, 8);

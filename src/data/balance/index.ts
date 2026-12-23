@@ -23,7 +23,7 @@ export const rules = {
   solos: 40,
   trainees: 300,
   staff: 150,
-  songs: 1500,
+  songs: 3500,
   playerFounded: 2000,
   newFounded: 2019,
   nameLimit: 24,

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { migrate } from "../src/engine/migration";
 import { generate } from "./legacyWorld";
 import { project } from "../src/platform/view";
 import { amount, months, normalize, week } from "../src/platform/format";
@@ -204,7 +205,7 @@ for (const [i, s] of scenarios.entries()) {
               resolve(JSON.stringify(get.result) === JSON.stringify(w));
           };
         }),
-      original,
+      migrate(original),
     );
     expect(same).toBe(true);
   });
@@ -329,5 +330,5 @@ test("早期存檔可由公司資訊補填 CEO", async ({ page }) => {
         };
       }),
   );
-  expect(saved === JSON.stringify(original)).toBeTruthy();
+  expect(saved === JSON.stringify(migrate(original))).toBeTruthy();
 });

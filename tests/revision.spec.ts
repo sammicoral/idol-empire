@@ -189,7 +189,8 @@ for (const width of [320, 768, 1440])
     await expect(edit).toHaveCount(0);
     await expect(page.locator(".content")).toContainText(draft.legal);
     await page.reload();
-    await expect(page.locator(".content")).toContainText(draft.roman);
+    await expect(page.locator(".content")).toContainText(draft.legal);
+    await expect(page.locator(".content")).not.toContainText(draft.roman);
     await expect(edit).toHaveCount(0);
     await page.getByLabel("全站搜尋").click();
     const search = page.getByRole("searchbox", { name: /搜尋公司/ });

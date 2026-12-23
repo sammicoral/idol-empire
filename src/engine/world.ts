@@ -1,3 +1,6 @@
+import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
+import { activity as normalizeActivity, assignCareers } from "./careers";
+import { historicalHits } from "./hits";
 import { businessPlan } from "../data/content/business";
 import { strategy } from "./aliases";
 import { sampleSkills, appearance, balanceInitial } from "./initialSkills";
@@ -44,7 +47,7 @@ import {
   type Draw,
 } from "./identity";
 import { catalogue, era, type Act } from "./music";
-export const version = "0.1.3.3";
+export const version = "0.1.3.4";
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (date: string) => ({ createdOn: date, updatedOn: date });
 const annual = (year: number, int: Draw) =>
@@ -147,6 +150,9 @@ export function generate(setup: Setup, seed: number): World {
   const w: World = {
     schemaVersion: 1,
     worldContentVersion: version,
+    dataRevision: 4,
+    pastRoster: true,
+    initialSongCount: r.songs,
     contentRevision: 2,
     balanceVersion: "0.2",
     worldSeed: seed,
@@ -193,7 +199,7 @@ export function generate(setup: Setup, seed: number): World {
         focus,
         size:
           i < 4
-            ? "四大娛樂公司"
+            ? "娛樂龍頭公司"
             : i < 10
               ? "中大型公司"
               : i < 20
@@ -377,10 +383,17 @@ export function generate(setup: Setup, seed: number): World {
     count: number,
     roster?: CoreMember[],
     fixedShares?: number[] | null,
+    history?: CareerEnd,
   ) {
     const id = `group-${i}` as const;
     const disbandedOn =
-      roster && name === "WILD CARD" ? "2018-12-31" : undefined;
+      roster && name === "WILD CARD" ? "2018-12-31" : history?.end;
+    if (name === "WILD CARD")
+      history = {
+        end: "2018-12-31",
+        peak: grade,
+        reason: "2018 年團體活動結束，未記錄詳細原因",
+      };
     const g: Group = {
       id,
       ...stamp(date),
@@ -392,11 +405,12 @@ export function generate(setup: Setup, seed: number): World {
         gender,
         grade,
         fandom,
-        activity,
+        activity: normalizeActivity(activity),
         concepts: [...tags],
         market,
         generation: era(+date.slice(0, 4)),
         disbandedOn,
+        history,
       },
     };
     if (!roster)
@@ -412,7 +426,8 @@ export function generate(setup: Setup, seed: number): World {
       const m = roster?.[j];
       const position =
         m?.position ??
-        ["隊長、領唱", "主唱", "主舞", "主Rapper", "領舞、門面"][j];
+        ["隊長、領唱", "主唱", "主舞", "主Rapper", "領舞、門面"][j] ??
+        ["副唱", "領舞", "副Rapper"][(j - 5) % 3];
       const p = addPerson(
         "idol",
         company,
@@ -564,14 +579,15 @@ export function generate(setup: Setup, seed: number): World {
       market: year > 2010 ? "全球" : "韓國",
     });
   }
+  draftCohorts(w, acts.slice(core.length), stream(803));
   // Keep the global quotas exact. Rank slots, not people or abilities.
   const overseas = origin.filter((k) => k !== 0);
   pending
     .sort((a, b) => b.score - a.score)
     .forEach((slot) => slot.assign(overseas.pop() ?? 0));
   const roll = () => leadership(0, 99999) / 100000;
-  for (const g of generated) {
-    if (g.companyId === w.playerCompanyId) continue;
+  function appoint(g: Group) {
+    if (g.companyId === w.playerCompanyId) return;
     const memberships = g.membershipIds.map((id) => w.memberships[id]);
     const leader = chooseLeader(
       memberships.map((m) => w.people[m.personId]),
@@ -585,6 +601,7 @@ export function generate(setup: Setup, seed: number): World {
         (m.leaderFlag ? "隊長、" : "") + profile.position.replace("隊長、", "");
     }
   }
+  generated.forEach(appoint);
   const baselines = new Set(
     core.filter((g) => g[0] === 1).flatMap((g) => g[9].map((m) => m.stage)),
   );
@@ -618,6 +635,81 @@ export function generate(setup: Setup, seed: number): World {
         role === "staff" ? "核心職員" : "練習生",
       );
   }
+  // Append after all active IDs, including trainees and staff.
+  pending.length = 0;
+  const past = stream(509);
+  for (const [i, { year, company, solo, history }] of pastCareers(
+    past,
+  ).entries()) {
+    const date = annual(year, past),
+      tags = concepts[past(0, year < 2008 ? 1 : 5)];
+    const gender = i % 2 ? "男" : "女";
+    if (!solo) {
+      const size = pastSize(
+        year,
+        w.companies[company].profile!.focus,
+        gender,
+        tags[0],
+        past,
+      );
+      const [name, fandom] = chooseBrand(
+        available,
+        year,
+        size,
+        gender,
+        "韓國",
+        tags[0],
+        w.companies[company].profile!.focus,
+      );
+      makeGroup(
+        81 + i,
+        company,
+        name,
+        date,
+        gender,
+        grades[Math.max(1, rank(history.peak) - 2)],
+        fandom,
+        "已解散",
+        tags,
+        "韓國",
+        size,
+        undefined,
+        null,
+        history,
+      );
+    } else {
+      const p = addPerson(
+        "soloist",
+        company,
+        gender,
+        i % 4 ? "主唱" : "主Rapper",
+        date,
+      );
+      p.retirement = history;
+      p.retired = p.archived = true;
+      p.portraitAssetId = null;
+      const c = w.contracts[`contract-${sequence - 1}`];
+      c.status = "ended";
+      c.endOn = history.end;
+      p.profile!.soloGrade = grades[Math.max(1, rank(history.peak) - 2)];
+      p.profile!.style = tags[0];
+      acts.push({
+        id: p.id,
+        date,
+        company,
+        grade: p.profile!.soloGrade,
+        concept: tags[0],
+        market: "韓國",
+        end: history.end,
+      });
+    }
+    acts.at(-1)!.peak = history.peak;
+  }
+  const pastOrigins = pool(pending.length, past).filter((k) => k !== 0);
+  pending
+    .sort((a, b) => b.score - a.score)
+    .forEach((slot) => slot.assign(pastOrigins.pop() ?? 0));
+  generated.slice(66).forEach(appoint);
   for (const company of Object.values(w.companies)) {
     if (!company.profile || company.profile.strategy) continue;
     const earliest = acts
@@ -632,15 +724,39 @@ export function generate(setup: Setup, seed: number): World {
       );
     }
   }
+  assignCareers(w);
+  for (const g of Object.values(w.groups)) {
+    if (g.brand?.gender !== "女" || g.brand.disbandedOn) continue;
+    for (const mid of g.membershipIds) {
+      const p = w.people[w.memberships[mid].personId];
+      const v = p.profile!.skills;
+      if (v[4] < 75) v[4] = 75 + Math.floor((v[4] - 49) * 0.42);
+    }
+  }
   const potential = random(seed ^ 817).int;
   const corePotential = random(1995 ^ 817).int;
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId];
     if (!p.profile) continue;
     const grade = c.groupId ? w.groups[c.groupId].brand?.grade : undefined;
+    if (p.profile.soloStructure && !p.archived) {
+      const min = initialMinimum(p, w.companies[c.companyId]);
+      const indices = [
+        p.profile.soloStructure === "rap" ? 2 : 0,
+        3,
+        5,
+        ...(p.profile.creation == null ? [1] : []),
+      ];
+      const v = p.profile.skills;
+      for (let n = 0; strength(v, p.profile) < min && n < 500; n++) {
+        const j = indices[n % indices.length];
+        if (v[j] < 94) v[j]++;
+      }
+    }
     if (
-      strength(p.profile.skills) <
-      initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
+      !p.archived &&
+      strength(p.profile.skills, p.profile) <
+        initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
     )
       throw Error("未達開局能力標準");
     p.profile.potentialBySkill = p.profile.skills.map((s) =>
@@ -648,6 +764,8 @@ export function generate(setup: Setup, seed: number): World {
     );
   }
   catalogue(w, acts, int);
+  if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");
+  historicalHits(w, acts);
   w.rngState = state();
   return w;
 }

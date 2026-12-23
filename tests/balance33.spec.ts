@@ -43,7 +43,7 @@ test("四大舊政策、各公司事業、新世界核心與外貌機率", () =>
   );
   const b = v.lists.團體資料庫.find((g) => g.name === "BTS")!;
   expect(
-    b.members!.map((id) => Object.values(v.byId.get(id)!.skills!)),
+    b.members!.map((id) => Object.values(v.byId.get(id)!.skills!).slice(0, 6)),
   ).toEqual([
     [64, 70, 98, 88, 71, 90],
     [86, 75, 62, 85, 84, 90],
@@ -66,10 +66,11 @@ test("四大舊政策、各公司事業、新世界核心與外貌機率", () =>
   expect(Math.abs(n - 200)).toBeLessThan(57);
 });
 test.setTimeout(120000);
-for (const width of [320, 390, 768, 1024, 1440])
+for (const width of [320, 375, 390, 430, 768, 1024, 1440])
   test("名單、返回、舊色、病休與作品 " + width, async ({ page }) => {
     const w = generate(setup, 7);
-    w.worldContentVersion = "0.1.3.2";
+
+    w.companies["company-4"].profile!.size = "四大娛樂公司";
     const v = project(w),
       group = v.lists.團體資料庫.find((g) => g.name === "BTS")!;
     const custom =
@@ -129,9 +130,54 @@ for (const width of [320, 390, 768, 1024, 1440])
       0,
     );
     await fits();
+    await go("競爭公司");
+    await expect(page.locator(".filters .pair")).toHaveCount(0);
+    const menu = page.locator('select[aria-label="篩選"]');
+    await expect(menu.locator("option")).toHaveText([
+      "全部分類",
+      "小型及獨立公司",
+      "中型公司",
+      "中大型公司",
+      "娛樂龍頭公司",
+    ]);
+    await menu.selectOption("娛樂龍頭公司");
+    await expect(page.locator(".companies .line:not(.headings)")).toHaveCount(
+      4,
+    );
+    await page.getByLabel("排序", { exact: true }).selectOption("日期由新到舊");
+    await page.getByLabel("搜尋名稱").fill("AURA");
+    await expect(page.locator(".companies .line:not(.headings)")).toHaveCount(
+      1,
+    );
+    await page.locator(".companies .identity a").click();
+    await expect(page.getByRole("main")).toContainText("娛樂龍頭公司");
+    await expect(page.locator(".filters .pair")).toHaveCount(0);
+    await go("company-23", "27 Music");
+    await expect(page.locator(".content")).toContainText("旗下 Solo 藝人");
+    await expect(page.locator(".content h3").last()).toHaveText("公司沿革");
+    await expect(page.locator(".content")).not.toContainText(
+      "目前沒有旗下團體",
+    );
+    await fits();
+    await go("藝人資料庫");
+    await menu.selectOption("已退役 Solo");
+    await expect(page.locator(".entity")).toHaveCount(15);
+    await page.locator(".entity .identity a").first().click();
+    await expect(page.locator(".content")).toContainText("退役日期");
+    await fits();
     await go("團體資料庫");
+    await expect(page.getByLabel("團體性別")).not.toBeVisible();
+    await page.locator(".groupFilters summary").click();
+
+    await page.getByLabel("活動狀態").selectOption("已解散");
+    await expect(page.locator(".entity")).toHaveCount(20);
+    await expect(
+      page.locator(".entity").filter({ hasText: "WILD CARD" }),
+    ).toHaveCount(1);
+    await page.getByText("清除篩選").click();
     await page.getByLabel("團體性別").selectOption("男團");
     await page.locator('select[aria-label="人氣等級"]').selectOption("SSS");
+    await page.locator(".groupFilters summary").click();
     await expect(page.locator(".entity")).toHaveCount(1);
     await fits();
     const gear = page.getByLabel("遊戲設定", { exact: true });
@@ -159,6 +205,8 @@ for (const width of [320, 390, 768, 1024, 1440])
     await expect(page.locator(".content")).toContainText("出生地／成長地");
     await page.getByRole("button", { name: "能力值", exact: true }).click();
     await expect(page.locator("dt")).toHaveCount(6);
+    await expect(page.locator(".content")).toContainText("表現力");
+    await expect(page.locator(".content")).not.toContainText(/舞台表現力|創作/);
     await expect(page.locator(".content")).not.toContainText("綜合實力");
     await fits();
     await page.getByRole("button", { name: "作品", exact: true }).click();
@@ -171,6 +219,12 @@ for (const width of [320, 390, 768, 1024, 1440])
     await fits();
     await page.locator(".releaseTitle").first().click();
     await expect(page.locator(".content")).toContainText("曲目數量");
+    await expect(page.locator(".content")).toContainText("NEO、SEOK");
+    await expect(page.locator(".tracks")).not.toContainText(/作詞|曲風/);
+    await page.locator(".tracks a").first().click();
+    await expect(page.locator(".content")).toContainText("曲風");
+    await expect(page.locator(".content")).not.toContainText(/次曲風|最高名次/);
+
     await fits();
     await go("練習生");
     await page.getByLabel("搜尋名稱").fill(custom.legalName);
@@ -179,6 +233,8 @@ for (const width of [320, 390, 768, 1024, 1440])
     await page.getByLabel("搜尋名稱").fill("");
     const buttons = page.locator(".skillToggle button");
     await buttons.nth(0).click();
+    await expect(page.locator(".total")).toHaveCount(1);
+    await expect(page.locator(".total")).toHaveCSS("margin-top", "14px");
     await buttons.nth(1).click();
     await expect(page.locator(".total")).toHaveCount(2);
     await buttons.first().click();

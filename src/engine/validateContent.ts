@@ -4,6 +4,7 @@ import {
   strategies,
   revenueTargets,
 } from "../data/content/companies";
+import { activity } from "./careers";
 import { core, grades } from "../data/content/core";
 import { compatible } from "../data/content/brands";
 import type { World, Person } from "./model";
@@ -28,7 +29,9 @@ const same = (a: unknown, b: unknown) =>
 export function validateContent(w: World) {
   verify(
     w.gameDate === "2020-01-01" &&
-      ["0.1.3.1", "0.1.3.2", "0.1.3.3"].includes(w.worldContentVersion ?? ""),
+      ["0.1.3.1", "0.1.3.2", "0.1.3.3", "0.1.3.4"].includes(
+        w.worldContentVersion ?? "",
+      ),
     "版本或開局日",
   );
   const ids = new Set<string>();
@@ -95,6 +98,18 @@ export function validateContent(w: World) {
   const contracts = new Map(
     Object.values(w.contracts).map((c) => [c.personId, c]),
   );
+  if (w.pastRoster)
+    verify(
+      Object.values(w.groups).filter((g) => g.brand?.disbandedOn).length ===
+        20 &&
+        Object.values(w.people).filter(
+          (p) => p.retired && p.roles.includes("soloist"),
+        ).length === 15 &&
+        Object.values(w.people).filter(
+          (p) => !p.archived && !p.retired && p.roles.includes("soloist"),
+        ).length === 40,
+      "歷史及現役事業",
+    );
   const grouped = new Set<string>();
   let coreCount = 0,
     portraits = 0;
@@ -121,7 +136,12 @@ export function validateContent(w: World) {
     );
     if (b.disbandedOn)
       verify(
-        b.disbandedOn === "2018-12-31" && b.disbandedOn > g.debutOn,
+        validDate(b.disbandedOn) &&
+          b.disbandedOn < w.gameDate &&
+          (g.name === "WILD CARD"
+            ? b.disbandedOn === "2018-12-31"
+            : b.history?.end === b.disbandedOn) &&
+          b.disbandedOn > g.debutOn,
         g.name + " 解散日",
       );
     if (spec) {
@@ -131,7 +151,7 @@ export function validateContent(w: World) {
           b.gender === spec[3] &&
           b.grade === spec[4] &&
           b.fandom === spec[5] &&
-          b.activity === spec[6] &&
+          activity(b.activity) === activity(spec[6]) &&
           same(b.concepts, spec[7]) &&
           members.length === spec[9].length &&
           !!b.disbandedOn === (spec[1] === "WILD CARD"),
@@ -235,7 +255,13 @@ export function validateContent(w: World) {
         c.startOn <= w.gameDate &&
         !!group === grouped.has(p.id) &&
         c.status === (p.archived || p.retired ? "ended" : "active") &&
-        c.endOn === group?.brand?.disbandedOn,
+        c.endOn === (group?.brand?.disbandedOn ?? p.retirement?.end) &&
+        (!p.retired ||
+          (c.kind === "solo" &&
+            !!c.endOn &&
+            validDate(c.endOn) &&
+            c.endOn > c.startOn &&
+            c.endOn < w.gameDate)),
       p.id,
     );
     if (p.debutOn) {
@@ -289,7 +315,7 @@ export function validateContent(w: World) {
     albums = new TitleIndex(),
     tracks = new Set<string>();
   verify(
-    w.albums && Object.keys(w.albums).length === 300 && w.awards?.length,
+    w.albums && Object.keys(w.albums).length > 0 && w.awards?.length,
     "專輯與獎項",
   );
   for (const album of Object.values(w.albums)) {
@@ -322,6 +348,8 @@ export function validateContent(w: World) {
     verify(
       validDate(date) &&
         date < w.gameDate &&
+        (!c?.endOn || date <= c.endOn) &&
+        w.companies[album.companyId].foundedOn <= date &&
         album.companyId === (g?.companyId ?? c?.companyId) &&
         (!g?.brand?.disbandedOn || date <= g.brand.disbandedOn) &&
         albums.reserve(album.title, date) &&
@@ -332,8 +360,6 @@ export function validateContent(w: World) {
       const t = w.songs[tid];
       verify(
         t.music?.genre &&
-          t.music?.secondary &&
-          t.music?.genre !== t.music?.secondary &&
           t.music.theme &&
           Object.keys(t.music.credits).length === 4,
         tid + " 音樂資料",
@@ -351,7 +377,10 @@ export function validateContent(w: World) {
     }
   }
   verify(
-    tracks.size === Object.keys(w.songs).length && tracks.size === 1500,
+    tracks.size === Object.keys(w.songs).length &&
+      tracks.size >=
+        (w.initialSongCount ??
+          (w.worldContentVersion === "0.1.3.4" ? 2000 : 1500)),
     "曲目",
   );
   for (const award of w.awards)

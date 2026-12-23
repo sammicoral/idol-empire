@@ -39,10 +39,10 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   expect(groups.find((g) => g.name === "BLACKPINK")?.debutOn).toBe(
     "2016-08-12",
   );
-  expect(v.lists.歷史陣容).toHaveLength(5);
+  expect(v.lists.歷史陣容).toHaveLength(20 + 99 + 15);
   expect(v.lists.藝人資料庫).toHaveLength(450);
   expect(v.lists.團體資料庫).toHaveLength(80);
-  expect(v.lists.專輯與單曲).toHaveLength(300);
+  expect(v.lists.專輯與單曲.length).toBeGreaterThan(300);
   expect(v.lists.旗下團體).toHaveLength(12);
   const portraits: Record<string, number> = {};
   const people = Object.values(w.people);

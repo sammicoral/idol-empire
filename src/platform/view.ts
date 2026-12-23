@@ -1,3 +1,5 @@
+import { companySize } from "../engine/companySize";
+import { hitIndex } from "../engine/hits";
 import { levels, scenarios, unit } from "../data/balance";
 import type { World } from "../engine/model";
 import { months } from "./format";
@@ -8,6 +10,9 @@ import { strategyLabels } from "../data/content/companies";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
 import { displayName } from "../engine/displayName";
 export interface Entry {
+  hitYear?: number;
+  credits?: Record<string, string[]>;
+  soloCompany?: string;
   relative?: { tied: boolean; share: number; rank: number };
   average?: number;
   trainingMonths?: number;
@@ -66,12 +71,14 @@ export function project(w: World) {
     name: c.name,
     kind: "公司",
     date: c.foundedOn,
-    tag: c.id === owner ? "玩家公司" : (c.profile?.size ?? "競爭公司"),
+    tag:
+      companySize(c.profile?.size) ||
+      (c.id === owner ? "玩家公司" : "競爭公司"),
     history: c.profile?.history.map(historyText),
     facts: c.profile
       ? {
           定位: c.profile.focus,
-          規模: c.profile.size,
+          規模: companySize(c.profile.size),
           ...(c.profile.strategy
             ? {
                 ...(c.profile.listingYear
@@ -90,6 +97,7 @@ export function project(w: World) {
         }
       : undefined,
   }));
+  const hits = hitIndex(w);
   const groups: Entry[] = Object.values(w.groups).map((g) => ({
     id: g.id,
     name: g.name,
@@ -97,13 +105,20 @@ export function project(w: World) {
     date: g.debutOn,
     company: g.companyId,
     members: g.membershipIds.map((id) => w.memberships[id].personId),
-    grade: g.brand?.grade,
+    grade: hits.grade(g.id, g.brand?.grade),
     keywords: g.brand?.fandom,
     archived: !!g.brand?.disbandedOn,
     facts: g.brand
       ? {
           活動狀態: g.brand.activity,
-          人氣等級: g.brand.grade,
+          ...(g.brand.history
+            ? {
+                解散日期: g.brand.history.end,
+                歷史高峰: g.brand.history.peak,
+                解散背景: g.brand.history.reason,
+              }
+            : {}),
+          人氣等級: hits.grade(g.id, g.brand.grade)!,
           類型: g.brand.gender === "混合" ? "混聲企劃" : g.brand.gender + "團",
           粉絲名稱: g.brand.fandom,
           團體概念: g.brand.concepts.join("、"),
@@ -125,6 +140,20 @@ export function project(w: World) {
     if (!own && !p.debutOn) continue;
     const age = Math.floor(months(p.birthDate, w.gameDate) / 12);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
+    const info = publicProfile(
+      p,
+      own,
+      c.groupId ? w.groups[c.groupId] : undefined,
+      w,
+    );
+    info.grade = hits.grade(p.id, info.grade);
+    if (info.grade) info.facts.Solo人氣等級 = info.grade;
+    if (p.retirement)
+      Object.assign(info.facts, {
+        退役日期: p.retirement.end,
+        歷史高峰: p.retirement.peak,
+        退役背景: p.retirement.reason,
+      });
     people.push({
       id: p.id,
       name: displayName(p),
@@ -138,7 +167,10 @@ export function project(w: World) {
           ? spelling(p)
           : undefined,
       archived: p.archived || p.retired,
-      ...publicProfile(p, own, c.groupId ? w.groups[c.groupId] : undefined, w),
+      ...info,
+      soloCompany: p.roles.includes("soloist")
+        ? (p.profile?.soloCompanyId ?? c.companyId)
+        : undefined,
       kind,
       company: c.companyId,
       group: c.groupId ?? undefined,
@@ -149,13 +181,15 @@ export function project(w: World) {
       date: p.debutOn ?? c.startOn,
       joined: own ? c.startOn : undefined,
       training: own ? p.trainingStartOn : null,
-      tag: p.debutOn
-        ? c.groupId
-          ? "團體成員"
-          : "獨唱藝人"
-        : kind === "員工"
-          ? "在職"
-          : "培訓中",
+      tag: p.retired
+        ? "已退役 Solo"
+        : p.debutOn
+          ? c.groupId
+            ? "團體成員"
+            : "獨唱藝人"
+          : kind === "員工"
+            ? "在職"
+            : "培訓中",
     });
   }
   const songs: Entry[] = Object.values(w.songs).map((s) => ({
@@ -165,16 +199,22 @@ export function project(w: World) {
     date: s.releasedOn,
     performer: s.performerId,
     album: s.music?.albumId,
+    hitYear: hits.years.get(s.id),
+    credits: s.music
+      ? Object.fromEntries(
+          Object.entries(s.music.credits).map(([role, name]) => [
+            role,
+            [...(s.music?.contributors?.[role] ?? []), ...(name ? [name] : [])],
+          ]),
+        )
+      : undefined,
     company: s.music ? w.albums?.[s.music.albumId].companyId : undefined,
     facts: s.music
       ? {
           類別: s.music.lead ? "主打歌" : "收錄曲",
-          主曲風: s.music.genre,
-          次曲風: s.music.secondary,
+          曲風: s.music.genre,
           歌詞主題: s.music.theme,
           演唱語言: s.music.language,
-          歷史最高名次: s.music.peak,
-          ...s.music.credits,
         }
       : undefined,
     tag: s.releasedOn.slice(0, 4) + " 年",
@@ -204,6 +244,7 @@ export function project(w: World) {
     facts: {
       類型: a.type,
       專輯概念: a.concept,
+      ...(a.genre ? { 曲風: a.genre } : {}),
       發行市場: a.market,
       主要媒介: a.medium,
       歷史銷量: a.sales.toLocaleString("zh-TW") + " 份",
@@ -213,7 +254,30 @@ export function project(w: World) {
       .map((t) => t.year + " " + t.name),
   }));
   const all = [...companies, ...groups, ...people, ...songs, ...albums];
+  function index(entries: Entry[], keys: (e: Entry) => string[]) {
+    const result = new Map<string, Entry[]>();
+    for (const entry of entries)
+      for (const id of new Set(keys(entry))) {
+        if (!result.has(id)) result.set(id, []);
+        result.get(id)!.push(entry);
+      }
+    return result;
+  }
+  const releasesByArtist = index(
+    [...albums].sort((a, b) => b.date.localeCompare(a.date)),
+    (e) => [
+      e.performer!,
+      ...(e.participants ?? []),
+      ...(e.collaborators ?? []),
+      ...(e.creators ?? []),
+    ],
+  );
+  const songsByCreator = index(songs, (e) =>
+    Object.values(e.credits ?? {}).flat(),
+  );
   const byId = new Map(all.map((e) => [e.id, e]));
+  for (const [id, name] of Object.entries(w.externalCreators ?? {}))
+    byId.set(id, { id, name, kind: "外部創作者", tag: "創作", date: "" });
   const artists = people.filter((e) => e.kind === "藝人");
   const history: Entry[] = [
     ...companies,
@@ -269,6 +333,8 @@ export function project(w: World) {
   return {
     owner,
     byId,
+    releasesByArtist,
+    songsByCreator,
     lists,
     date: w.gameDate,
     week: w.weekIndex + 1,

@@ -9,9 +9,7 @@ export function catalogueFor(v: View, artist: Entry) {
     if (!sections.has(title)) sections.set(title, new Map());
     sections.get(title)!.set(a.id, a);
   }
-  for (const album of v.lists.專輯與單曲
-    .slice()
-    .sort((a, b) => b.date.localeCompare(a.date))) {
+  for (const album of v.releasesByArtist.get(artist.id) ?? []) {
     const member = album.participants?.includes(artist.id);
     const collab = album.collaborators?.includes(artist.id);
     if (album.performer === artist.id || member || collab) {

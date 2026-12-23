@@ -1,3 +1,4 @@
+import { companySizes } from "../engine/companySize";
 import {
   Summary,
   TraineeFilters,
@@ -5,7 +6,8 @@ import {
   defaults,
   numeric,
 } from "./Trainees";
-import { useState } from "react";
+import { activities } from "../engine/careers";
+import { useMemo, useState } from "react";
 import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
 import { type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
@@ -28,9 +30,33 @@ export function Avatar({ item }: { item: Entry }) {
     </span>
   );
 }
+export function Hit({ year }: { year?: number }) {
+  return year ? (
+    <span className="hitStar" role="img" aria-label={year + " 年度熱門歌曲"}>
+      ★
+    </span>
+  ) : null;
+}
 export function Link({ v, id }: { v: View; id: string }) {
   const item = v.byId.get(id);
-  return item ? <a href={href(id)}>{item.name}</a> : <>未有資料</>;
+  return item ? (
+    <a href={href(id)}>
+      {item.name}
+      <Hit year={item.hitYear} />
+    </a>
+  ) : (
+    <>未有資料</>
+  );
+}
+const collator = new Intl.Collator("zh-TW");
+const keys = new WeakMap<Entry, string>();
+function searchKey(e: Entry) {
+  let key = keys.get(e);
+  if (key === undefined) {
+    key = normalize(e.name + " " + (e.keywords ?? ""));
+    keys.set(e, key);
+  }
+  return key;
 }
 export function directoryRows(
   items: Entry[],
@@ -39,14 +65,11 @@ export function directoryRows(
   order: string,
 ) {
   const key = normalize(query);
-  const collator = new Intl.Collator("zh-TW");
+
   return items
     .filter(
       (e) =>
-        (!filter || e.tag === filter) &&
-        normalize(
-          e.name + " " + ("keywords" in e ? (e.keywords ?? "") : ""),
-        ).includes(key),
+        (!filter || e.tag === filter) && (!key || searchKey(e).includes(key)),
     )
     .sort((a, b) =>
       order === "人氣等級"
@@ -106,10 +129,17 @@ export function Directory({
     [tag, filter] = useState(""),
     [order, sort] = useState(history ? "日期由新到舊" : "名稱"),
     [index, set] = useState(0);
-  const companies = page === "公司資料庫",
+  const companies = page === "公司資料庫" || page === "競爭公司",
     groups = page === "團體資料庫";
   const tabular = companies || (key ? prefs[key] : table);
   const [criteria, setCriteria] = useState<Record<string, string>>({});
+  const retired =
+    page === "藝人資料庫"
+      ? v.lists.歷史陣容.filter((e) => e.tag === "已退役 Solo")
+      : [];
+  const selectable = groups
+    ? [...items, ...v.lists.歷史陣容.filter((e) => e.kind === "團體")]
+    : items;
   const fields: Record<string, (e: Entry) => string> = {
     團體性別: (e) => String(e.facts?.類型 ?? ""),
     公司: (e) => v.byId.get(e.company!)?.name ?? "",
@@ -119,19 +149,29 @@ export function Directory({
   const [f, update] = useState(defaults),
     [desc, reverse] = useState(true);
   const training = page === "練習生";
-  const filtered = directoryRows(
-    groups
-      ? items.filter((e) =>
-          Object.entries(criteria).every(([k, x]) => !x || fields[k](e) === x),
-        )
-      : items,
-    query,
-    tag,
-    training && numeric.includes(order) ? "名稱" : order,
+  const filtered = useMemo(
+    () =>
+      directoryRows(
+        groups
+          ? (criteria.活動狀態 === "已解散" ? selectable : items).filter((e) =>
+              Object.entries(criteria).every(
+                ([k, x]) => !x || fields[k](e) === x,
+              ),
+            )
+          : tag === "已退役 Solo"
+            ? retired
+            : items,
+        query,
+        tag,
+        training && numeric.includes(order) ? "名稱" : order,
+      ),
+    [criteria, groups, items, v, query, tag, order, training],
   );
   const result = training ? traineeRows(filtered, f, order, desc) : filtered,
     batch = result.slice(index * size, (index + 1) * size);
-  const tags = [...new Set(items.map((e) => e.tag))].sort();
+  const tags = companies
+    ? companySizes
+    : [...new Set([...selectable, ...retired].map((e) => e.tag))].sort();
   function row(e: Entry) {
     const role = tabular ? "cell" : undefined;
     const id = e.performer ?? e.group ?? e.company;
@@ -160,6 +200,21 @@ export function Directory({
       </>
     );
   }
+  const category = (
+    <select
+      aria-label="篩選"
+      value={tag}
+      onChange={(e) => {
+        filter(e.target.value);
+        set(0);
+      }}
+    >
+      <option value="">全部分類</option>
+      {tags.map((t) => (
+        <option key={t}>{t}</option>
+      ))}
+    </select>
+  );
   if (!items.length)
     if (page === "歷史陣容" || page === "專輯與單曲")
       return <Empty>此存檔沒有這類歷史資料。</Empty>;
@@ -194,20 +249,48 @@ export function Directory({
               set(0);
             }}
           />
+        ) : groups ? (
+          <details className="groupFilters">
+            <summary>
+              篩選條件（
+              {Object.values(criteria).filter(Boolean).length + Number(!!tag)}）
+            </summary>
+            <div>
+              {category}{" "}
+              {Object.entries(fields).map(([k, get]) => (
+                <select
+                  key={k}
+                  aria-label={k}
+                  value={criteria[k] ?? ""}
+                  onChange={(e) => {
+                    setCriteria({ ...criteria, [k]: e.target.value });
+                    set(0);
+                  }}
+                >
+                  <option value="">全部{k}</option>
+                  {(k === "團體性別"
+                    ? ["男團", "女團", "混聲企劃"]
+                    : k === "活動狀態"
+                      ? activities
+                      : [...new Set(selectable.map(get))].filter(Boolean)
+                  ).map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              ))}
+              <button
+                onClick={() => {
+                  filter("");
+                  setCriteria({});
+                  set(0);
+                }}
+              >
+                清除篩選
+              </button>
+            </div>
+          </details>
         ) : (
-          <select
-            aria-label="篩選"
-            value={tag}
-            onChange={(e) => {
-              filter(e.target.value);
-              set(0);
-            }}
-          >
-            <option value="">全部分類</option>
-            {tags.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+          category
         )}
         <select
           aria-label="排序"
@@ -238,26 +321,6 @@ export function Directory({
             {desc ? "由高至低" : "由低至高"}
           </button>
         )}
-        {groups &&
-          Object.entries(fields).map(([k, get]) => (
-            <select
-              key={k}
-              aria-label={k}
-              value={criteria[k] ?? ""}
-              onChange={(e) => {
-                setCriteria({ ...criteria, [k]: e.target.value });
-                set(0);
-              }}
-            >
-              <option value="">全部{k}</option>
-              {(k === "團體性別"
-                ? ["男團", "女團", "混聲企劃"]
-                : [...new Set(items.map(get))].filter(Boolean)
-              ).map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          ))}
         {!companies && (
           <div className="pair">
             {[LayoutGrid, Table2].map((Icon, i) => (
@@ -357,6 +420,7 @@ export function GlobalSearch({ v }: { v: View }) {
         {result.slice(index * size, (index + 1) * size).map((e) => (
           <a key={e.id} href={href(e.id)}>
             {e.name}
+            <Hit year={v.byId.get(e.id)?.hitYear} />
             <small>{e.kind}</small>
           </a>
         ))}

@@ -163,7 +163,7 @@ export function generate(setup: Setup, seed: number): World {
     for (let i = 0; i < total; i++)
       person(role, i < owned ? w.playerCompanyId : npc());
   }
-  for (let i = 0; i < r.songs; i++) {
+  for (let i = 0; i < 1500; i++) {
     const act = acts[i % acts.length];
     const year = i < acts.length ? act.year : int(act.year, last);
     const releasedOn =
