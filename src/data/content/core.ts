@@ -1,7 +1,14 @@
 export const grades = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS"] as const;
 export type Grade = (typeof grades)[number];
 export const rank = (g: Grade) => grades.indexOf(g);
-export const skillLabels = ["歌唱", "舞蹈", "Rap", "舞台表現", "外貌", "魅力"];
+export const skillLabels = [
+  "歌唱",
+  "舞蹈",
+  "Rap",
+  "舞台表現力",
+  "外貌",
+  "魅力",
+];
 export type Gender = "男" | "女" | "混合";
 export interface CoreMember {
   stage: string;
@@ -271,13 +278,13 @@ IAN|尹利安|18||領唱、忙內`),
     ["街頭潮流", "暗黑叛逆"],
     [13, 12, 12, 11, 15, 19, 18],
     roster(`
-NEO|韓俊赫|25||隊長、主Rapper
-SEOK|金民碩|27||領唱、門面
-DUSK|閔宰河|26||Rapper、製作人
-SUNNY|鄭河俊|25||主舞、Rapper
-YUL|朴志律|24||主舞、領唱
-RUNE|姜道賢|24||領唱、門面
-JIWOO|李智宇|22||主唱、Center、忙內`),
+NEO|韓俊赫|25||隊長、主Rapper|64,70,98,88,71,90
+SEOK|金民碩|27||領唱、門面|86,75,62,85,84,90
+DUSK|閔宰河|26||Rapper、製作人|62,77,96,89,75,91
+SUNNY|鄭河俊|25||主舞、Rapper|74,98,88,91,73,91
+YUL|朴志律|24||主舞、領唱|85,96,65,93,77,93
+RUNE|姜道賢|24||領唱、門面|86,82,65,94,100,94
+JIWOO|李智宇|22||主唱、Center、忙內|93,88,80,95,93,96`),
   ],
   [
     4,

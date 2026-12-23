@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ChevronsRight,
 } from "lucide-react";
+import { Swatches } from "../ui/Swatches";
 import { menu, href, pages, upcoming } from "./routes";
 import { type View } from "./view";
 import { usePrefs, useLocal } from "./preferences";
@@ -133,10 +134,29 @@ export function Layout({
   const box = { messages, read, mark };
   const unread = messages.filter((m) => !read.includes(m.id));
   const important = unread.find((m) => m.priority === "重大阻塞");
+  const settings = route === "介面設定";
+  const prior = useRef({ page: "", y: 0, returning: false });
+  const background = settings ? prior.current.page || "公司總覽" : route;
+  function back() {
+    if (history.state?.inside && prior.current.returning) history.back();
+    else location.replace(href("公司總覽"));
+  }
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     open(false);
-    window.scrollTo(0, 0);
+    const last = prior.current;
+    if (settings) {
+      last.returning = last.page !== "";
+    } else {
+      window.scrollTo(0, last.returning && last.page === route ? last.y : 0);
+      prior.current = { page: route, y: window.scrollY, returning: false };
+      const track = () => {
+        if (location.hash === href(route)) prior.current.y = window.scrollY;
+      };
+      window.addEventListener("scroll", track);
+      content.current?.focus({ preventScroll: true });
+      return () => window.removeEventListener("scroll", track);
+    }
     content.current?.focus({ preventScroll: true });
   }, [route]);
   const item = v.byId.get(route);
@@ -145,7 +165,8 @@ export function Layout({
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
-  function render() {
+  function render(page: string) {
+    const item = v.byId.get(page);
     if (item) return <Detail item={item} v={v} />;
     if (Object.hasOwn(v.lists, page))
       return <Directory page={page} v={v} prefs={prefs} change={change} />;
@@ -235,7 +256,16 @@ export function Layout({
                 <small>{unread.length}</small>
               )}
             </a>
-            <a aria-label="遊戲設定" href={href("介面設定")}>
+            <a
+              onClick={(e) => {
+                if (settings) {
+                  e.preventDefault();
+                  back();
+                }
+              }}
+              aria-label="遊戲設定"
+              href={href("介面設定")}
+            >
               <Settings />
             </a>
           </div>
@@ -246,12 +276,17 @@ export function Layout({
           role="main"
           tabIndex={-1}
           ref={content}
-          key={page}
+          key={background}
         >
           {failed || readError ? (
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
+            {settings && (
+              <button aria-label="返回上一頁" onClick={back}>
+                <ArrowLeft />
+              </button>
+            )}
             {item && (
               <button
                 aria-label="返回上一頁"
@@ -274,7 +309,14 @@ export function Layout({
               <h2>{item?.name ?? page}</h2>
             </div>
           </div>
-          {render()}
+          <div hidden={settings}>{render(background)}</div>
+          {settings && (
+            <>
+              {render(page)}
+              <h3>公司代表色</h3>
+              <Swatches color={v.color ?? ""} />
+            </>
+          )}
         </div>
       </div>
       <div className="dock" role="navigation" aria-label="常用功能">

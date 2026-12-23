@@ -28,13 +28,13 @@ export function publicProfile(
     Object.assign(facts, {
       性別: id.gender,
       背景: id.background,
-      出生地: id.born,
-      成長地: id.raised,
+      "出生地／成長地": (id.born || "未記錄") + "／" + (id.raised || "未記錄"),
       母語: id.native,
     });
     if (id.local !== p.legalName) facts.原文姓名 = id.local;
     if (id.roman && id.roman !== p.legalName) facts.羅馬拼音 = id.roman;
   }
+  if (!id) facts["出生地／成長地"] = "未記錄／未記錄";
   if (p.birthSpelling) {
     if (p.birthSpelling.local !== p.legalName)
       facts.原文姓名 = p.birthSpelling.local;
@@ -42,16 +42,19 @@ export function publicProfile(
   }
   if (profile) {
     facts.定位 = profile.position;
+    if (grade && profile.style) facts.個人風格 = profile.style;
     if (grade) facts.Solo人氣等級 = grade;
     facts.健康狀態 = profile.health;
     if (detailed) {
       if (grade) facts.Solo人氣 = profile.popularity;
       if (relative)
-        Object.assign(facts, {
-          團內相對人氣: relative.score.toFixed(1),
-          團內人氣排名: "第 " + relative.rank + " 名",
-          團內人氣占比: relative.share + "%",
-        });
+        facts.團內人氣 =
+          (relative.tied ? "並列" : "") +
+          "第" +
+          relative.rank +
+          "名　佔" +
+          relative.share +
+          "%";
       facts.事業目標 = profile.goal;
     }
     if (own) {
@@ -65,7 +68,7 @@ export function publicProfile(
     nationality: id?.nationality,
     grade,
     relative,
-    average: profile ? strength(profile.skills) : undefined,
+    average: own && profile ? strength(profile.skills) : undefined,
     skills: profile
       ? Object.fromEntries(
           skillLabels.map((label, i) => [label, profile.skills[i]]),

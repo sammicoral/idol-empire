@@ -58,7 +58,7 @@ test("六項等權、資格不捨入、轉會與既有能力不保底", () => {
   }
   expect(rosterQualifies(main, [pass])).toBeFalsy();
   expect(
-    rosterQualifies(main, [{ ...pass, skills: Array(6).fill(80) }]),
+    rosterQualifies(main, [{ ...pass, skills: Array(6).fill(75) }]),
   ).toBeTruthy();
   expect(rosterQualifies(own, [pass])).toBeTruthy();
   expect(
@@ -110,14 +110,16 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
         throw Error("公開能力或藝名");
       const g = c.groupId ? w.groups[c.groupId] : undefined;
       const floor =
-        g && rank(g.brand!.grade) >= rank("S")
-          ? 85
+        rank(g?.brand?.grade ?? entry.grade!) >= rank("S")
+          ? 80
           : g &&
               +c.companyId.split("-")[1] >= 1 &&
               +c.companyId.split("-")[1] <= 4
-            ? 80
+            ? 75
             : 65;
-      if (entry.average! < floor) throw Error("能力門檻");
+      if ((entry.average !== undefined) !== (c.companyId === v.owner))
+        throw Error("綜合實力公開");
+      if (strength(p.profile!.skills) < floor) throw Error("能力門檻");
       if (
         g &&
         !!entry.relative !==
@@ -141,26 +143,31 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
       if (title === "BTS") {
         expect(Math.max(...shares) - Math.min(...shares)).toBe(8);
         expect(Object.values(entries[5].skills!)).toEqual([
-          88, 86, 55, 96, 100, 94,
+          86, 82, 65, 94, 100, 94,
         ]);
         expect(Object.values(entries[6].skills!)).toEqual([
-          96, 90, 60, 99, 90, 99,
+          93, 88, 80, 95, 93, 96,
         ]);
         expect(
           entries.slice(0, 5).every((e) => +e.skills!.外貌 <= 89),
         ).toBeTruthy();
         expect(
-          entries.slice(5).map((e) => [e.average, e.relative!.rank]),
+          entries
+            .slice(5)
+            .map((e) => [
+              strength(Object.values(e.skills!).map(Number)),
+              e.relative!.rank,
+            ]),
         ).toEqual([
-          [86.5, 1],
-          [89, 2],
+          [521 / 6, 1],
+          [545 / 6, 2],
         ]);
       } else {
         expect(entries[8]).toMatchObject({
           name: "YUNFEI",
           legal: "沈昀霏",
           skills: { 外貌: 100 },
-          relative: { score: 100, rank: 1, share: 15 },
+          relative: { tied: false, rank: 1, share: 15 },
         });
         expect(entries[0].relative?.rank).toBe(2);
         expect(entries[3].relative?.rank).toBe(2);
@@ -246,6 +253,8 @@ for (const width of [320, 768, 1440])
     }
     await go("練習生");
     const card = page.locator(".trainee").first();
+    await expect(card).not.toContainText("綜合實力");
+    await card.locator("button").click();
     await expect(card).toContainText("綜合實力");
     await expect(card).not.toContainText(setup.name);
     await expect(card).not.toContainText(/未滿|歲以上|16 至/);
@@ -286,7 +295,7 @@ for (const width of [320, 768, 1440])
     await go("group-0");
     await page.getByRole("button", { name: "作品", exact: true }).click();
     const first = page.locator('.results a[href*="album-"]').first();
-    await expect(first).toContainText("首");
+    await expect(first).not.toContainText(/\d+ 首/);
     await first.click();
     await expect(page.locator(".content")).toContainText("主打歌");
     await expect(page.locator(".content")).toContainText("作詞");

@@ -7,6 +7,8 @@ export const colors = [
   "#128578",
   "#CE712F",
   "#435066",
+  "#CC3344",
+  "#F5C518",
 ];
 export function palette(color: string, dark: boolean) {
   const channels = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));

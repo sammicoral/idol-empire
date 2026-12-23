@@ -6,14 +6,7 @@ import {
   numeric,
 } from "./Trainees";
 import { useState } from "react";
-import {
-  Building2,
-  Disc3,
-  UserRound,
-  Users,
-  LayoutGrid,
-  Table2,
-} from "lucide-react";
+import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
 import { type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
 import { normalize } from "./format";
@@ -22,14 +15,9 @@ import { type Prefs, type Change } from "./preferences";
 import { Empty, SearchBar } from "./Common";
 const portraits: Record<string, string> = {};
 export function Avatar({ item }: { item: Entry }) {
+  if (item.kind === "公司") return null;
   const Icon =
-    item.kind === "團體"
-      ? Users
-      : item.kind === "公司"
-        ? Building2
-        : item.kind === "作品"
-          ? Disc3
-          : UserRound;
+    item.kind === "團體" ? Users : item.kind === "作品" ? Disc3 : UserRound;
   return (
     <span className="avatar">
       {item.portrait && portraits[item.portrait] ? (
@@ -118,12 +106,25 @@ export function Directory({
     [tag, filter] = useState(""),
     [order, sort] = useState(history ? "日期由新到舊" : "名稱"),
     [index, set] = useState(0);
-  const tabular = key ? prefs[key] : table;
+  const companies = page === "公司資料庫",
+    groups = page === "團體資料庫";
+  const tabular = companies || (key ? prefs[key] : table);
+  const [criteria, setCriteria] = useState<Record<string, string>>({});
+  const fields: Record<string, (e: Entry) => string> = {
+    團體性別: (e) => String(e.facts?.類型 ?? ""),
+    公司: (e) => v.byId.get(e.company!)?.name ?? "",
+    人氣等級: (e) => e.grade ?? "",
+    活動狀態: (e) => String(e.facts?.活動狀態 ?? ""),
+  };
   const [f, update] = useState(defaults),
     [desc, reverse] = useState(true);
   const training = page === "練習生";
   const filtered = directoryRows(
-    items,
+    groups
+      ? items.filter((e) =>
+          Object.entries(criteria).every(([k, x]) => !x || fields[k](e) === x),
+        )
+      : items,
     query,
     tag,
     training && numeric.includes(order) ? "名稱" : order,
@@ -150,7 +151,9 @@ export function Directory({
               {e.grade && <b className="grade">{e.grade}</b>}
               {e.age != null ? " · " + e.age + " 歲" : ""}
             </span>
-            <span role={role}>{id && <Link v={v} id={id} />}</span>
+            {!companies && (
+              <span role={role}>{id && <Link v={v} id={id} />}</span>
+            )}
             <span role={role}>{e.date}</span>
           </>
         )}
@@ -235,18 +238,40 @@ export function Directory({
             {desc ? "由高至低" : "由低至高"}
           </button>
         )}
-        <div className="pair">
-          {[LayoutGrid, Table2].map((Icon, i) => (
-            <button
-              key={i}
-              aria-label={i ? "表格模式" : "卡片模式"}
-              aria-pressed={tabular === !!i}
-              onClick={() => (key ? change({ [key]: !!i }) : mode(!!i))}
+        {groups &&
+          Object.entries(fields).map(([k, get]) => (
+            <select
+              key={k}
+              aria-label={k}
+              value={criteria[k] ?? ""}
+              onChange={(e) => {
+                setCriteria({ ...criteria, [k]: e.target.value });
+                set(0);
+              }}
             >
-              <Icon />
-            </button>
+              <option value="">全部{k}</option>
+              {(k === "團體性別"
+                ? ["男團", "女團", "混聲企劃"]
+                : [...new Set(items.map(get))].filter(Boolean)
+              ).map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
           ))}
-        </div>
+        {!companies && (
+          <div className="pair">
+            {[LayoutGrid, Table2].map((Icon, i) => (
+              <button
+                key={i}
+                aria-label={i ? "表格模式" : "卡片模式"}
+                aria-pressed={tabular === !!i}
+                onClick={() => (key ? change({ [key]: !!i }) : mode(!!i))}
+              >
+                <Icon />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <p role="status">
         共 {result.length.toLocaleString("zh-TW")} 筆
@@ -256,14 +281,18 @@ export function Directory({
         <Empty>沒有符合條件的資料。</Empty>
       ) : tabular ? (
         <div
-          className={training ? "rows trainees" : "rows"}
+          className={
+            training ? "rows trainees" : companies ? "rows companies" : "rows"
+          }
           role="table"
           aria-label={page}
         >
           <div className="line headings" role="row">
             {(training
-              ? ["本名", "基本資料", "核心能力", "綜合實力"]
-              : ["名稱", "分類", "關聯", "日期"]
+              ? ["本名", "基本資料", "能力值"]
+              : companies
+                ? ["公司名稱", "分類", "成立日期"]
+                : ["名稱", "分類", "關聯", "日期"]
             ).map((k) => (
               <span key={k} role="columnheader">
                 {k}

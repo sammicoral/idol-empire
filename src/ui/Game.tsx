@@ -7,7 +7,7 @@ import { generate } from "../engine/world";
 import type { Setup, World } from "../engine/model";
 
 import { slot } from "../save";
-import { colors } from "./colors";
+import { Swatches } from "./Swatches";
 const titles = [
   "選擇開局模式",
   "選擇遊戲難度",
@@ -205,32 +205,7 @@ export function Wizard({
             />
           </label>
           <p>公司代表色</p>
-          <div className="swatches">
-            {colors.map((c, i) => (
-              <button
-                key={c}
-                aria-label={
-                  ["玫瑰粉", "鳶尾紫", "海洋藍", "松石綠", "琥珀橘", "石墨灰"][
-                    i
-                  ]
-                }
-                aria-pressed={color === c}
-                style={{ background: c }}
-                onClick={() => preview(c)}
-              >
-                {color === c && <Check />}
-              </button>
-            ))}
-          </div>
-          <label className="custom">
-            自訂色彩{" "}
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => preview(e.target.value.toUpperCase())}
-            />
-            {color}
-          </label>
+          <Swatches color={color} preview={preview} />
         </>
       )}
       {step === 3 && (

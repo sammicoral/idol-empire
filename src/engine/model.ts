@@ -61,6 +61,7 @@ type Contract = Entity<"contract"> & {
   startOn: string;
 };
 export type Group = Entity<"group"> & {
+  naming?: import("./aliases").Naming;
   name: string;
   debutOn: string;
   companyId: Company["id"];
@@ -136,6 +137,7 @@ export interface Identity {
   aliasType: string;
 }
 export interface Profile {
+  style?: string;
   position: string;
   skills: number[];
   potentialBySkill?: number[];

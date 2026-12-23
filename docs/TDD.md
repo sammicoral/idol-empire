@@ -97,8 +97,10 @@ src/platform/view.ts 明列玩家可見欄位，名單、詳情、資料庫與�
 
 本名修改在 IndexedDB 同一讀寫交易內重新取得目前存檔、比對世界種子，由 editBirthName 檢查角色與有效培訓合約、出道足跡、修改資格及輸入，再驗證世界並提交。成功後以新快照重建公開資料與搜尋，不保留舊名索引。失敗中止交易。未來出道流程須永久設 everDebuted，職務變更不得清除。
 
-### V0.1.3.2 分工與相容性
+### V0.1.3.3 分工與相容性
 
 ability.ts 的 strength 計算六項平均。qualifies 與 rosterQualifies 只檢查能力，V0.2 須合併培訓年資、合約及未成年保護檢查。balanceInitial 只由新世界建構呼叫。roster.ts 的隊長選擇只服務 NPC。執行 npm run audit:world 可驗證 100 組種子並更新驗收表。
 
 CEO 補填在 IndexedDB 同一交易中重讀並檢查既有姓名。舊世界不重算能力或隊長。displayName 與 publicProfile 提供統一顯示及分級，職涯發行物以發行 ID 去重，明示參與名單優先，否則依加入至退出前的日期區間判定。舊世界若無發行物，不由散曲推測專輯。
+
+initialSkills.ts 隔離新世界抽樣與校準。外貌使用獨立種子序列。aliases.ts、business.ts 負責團體命名與公司分配。介面設定保留前頁元件及捲動位置，改色交易只更新玩家公司。

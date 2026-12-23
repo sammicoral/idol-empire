@@ -138,8 +138,10 @@ V0.1.2 與 V0.1.2.1 的 schemaVersion 1 初始快照維持原樣。畫面讀取�
 - schemaVersion 仍為 1，worldContentVersion 仍為 0.1.3.1。修正後新世界使用 contentRevision = 2。舊世界缺欄時沿用原有上市狀態及姓名，不重新生成。Company.profile.listingYear 為上市年份，未指定月日。
 - Person.birthNameEdited 與 everDebuted 為持久布林值。缺值時仍檢查 debutOn、身分、團員與合約資料。出生姓名寫入 legalName、identity.local、identity.roman；沿用本名的 stage 同步更新。缺少 identity 的早期角色只在確認修改後補 birthSpelling.local、birthSpelling.roman，不猜測國籍。所有關聯沿用人物 ID，不保存舊名、修改日期或變更歷史。
 
-### V0.1.3.2 增量欄位
+### V0.1.3.3 增量欄位
 
-schemaVersion 仍為 1。新世界 worldContentVersion 為 0.1.3.2。Company.ceo 只存姓名，舊檔選填。Company.debutPolicy.homegrownGroupMinimum 為自行培育新團員的強制門檻。Person.trainedBy、debutCompanyId 分開記錄培育及出道公司。
+schemaVersion 仍為 1。新世界 worldContentVersion 為 0.1.3.3。Company.ceo 只存姓名，舊檔選填。Company.debutPolicy.homegrownGroupMinimum 為自行培育新團員的強制門檻。Person.trainedBy、debutCompanyId 分開記錄培育及出道公司。
 
-Profile.skills 依序為歌唱、舞蹈、Rap、舞台表現、外貌、魅力。既有額外表情資料不參與計算。potentialBySkill 依同順序保密。團體使用 brand.grade，正式 Solo 使用 soloGrade，舊 grade 只供舊 Solo 讀取。share 為團內占比，排名與相對分數即時計算。Album 的 participantIds、creatorIds、collaboratorIds 為可選人物 ID，不靠同名推測關係。
+Profile.skills 依序為歌唱、舞蹈、Rap、舞台表現、外貌、魅力。既有額外表情資料不參與計算。potentialBySkill 依同順序保密。團體使用 brand.grade，正式 Solo 使用 soloGrade，舊 grade 只供舊 Solo 讀取。share 為團內占比，排名與並列狀態即時計算。Album 的 participantIds、creatorIds、collaboratorIds 為可選人物 ID，不靠同名推測關係。
+
+Group.naming 與 Profile.style 均可缺省。出生地與成長地仍獨立保存。舊政策由 policy 讀取時對四大套用 75，不重寫舊資料。
