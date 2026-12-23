@@ -91,6 +91,7 @@ export function Layout({
   dark,
   toggle,
   dateBar,
+  management,
   decide,
 }: {
   v: View;
@@ -98,6 +99,7 @@ export function Layout({
   dark: boolean;
   toggle: () => void;
   dateBar: React.ReactNode;
+  management: React.ReactNode;
   decide: Decide;
 }) {
   const { prefs, change, failed } = usePrefs();
@@ -156,6 +158,8 @@ export function Layout({
     if (Object.hasOwn(v.lists, page))
       return <Directory page={page} v={v} prefs={prefs} change={change} />;
     switch (page) {
+      case "存檔管理":
+        return management;
       case "公司總覽":
         return <Dashboard v={v} prefs={prefs} change={change} box={box} />;
       case "公司資訊":
@@ -276,6 +280,7 @@ export function Layout({
             {(settings ||
               item ||
               [
+                "存檔管理",
                 "公司資訊",
                 "財務總覽",
                 "收入及支出",

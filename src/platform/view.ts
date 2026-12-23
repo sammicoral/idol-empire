@@ -57,7 +57,7 @@ export interface Entry {
   portrait?: string | null;
 }
 import { age as ageAt, daysBetween } from "../engine/calendar";
-export function project(w: World) {
+export function project(w: World, saveId?: string) {
   const owner = w.playerCompanyId,
     me = w.companies[owner],
     mode = scenarios[w.settings.mode];
@@ -360,7 +360,7 @@ export function project(w: World) {
     search: all.filter(
       (e) => e.kind !== "員工" && (e.kind !== "練習生" || e.company === owner),
     ),
-    noticeKey: "idol.notice." + w.worldSeed,
+    noticeKey: "idol.notice." + (saveId ?? w.worldSeed),
   };
 }
 export type View = ReturnType<typeof project>;

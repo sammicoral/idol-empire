@@ -89,7 +89,6 @@ export const upcoming: Record<string, string> = {
   融資: "評估融資方案。",
   股權: "檢視持股結構。",
   股票: "查看上市與股價資訊。",
-  存檔管理: "多存檔與匯入匯出預計於 V0.1.5 開放。目前遊戲已儲存在此瀏覽器。",
 };
 export const pages: string[] = menu.flatMap(([, , items]) => [...items]);
 export const href = (page: string) =>

@@ -6,6 +6,8 @@ import {
   Moon,
   Play,
   History,
+  FolderOpen,
+  Upload,
   SlidersHorizontal,
   Info,
   ChevronRight,
@@ -19,7 +21,18 @@ import { rose, palette } from "./colors";
 import { ColorContext } from "./Swatches";
 import { CEOContext } from "../platform/CEO";
 import { NameWriter } from "../platform/NameEditor";
-import { slot } from "../save";
+import { Library, InGame } from "./Saves";
+import {
+  listSaves,
+  load,
+  commit,
+  importSave,
+  limit,
+  fullMessage,
+  message,
+  version,
+  type Save,
+} from "../save";
 import type { World } from "../engine/model";
 import { TimeBar } from "../platform/TimeBar";
 import { Layout } from "../platform/Layout";
@@ -29,9 +42,14 @@ export function Home() {
   const { theme, choose, temporary } = useTheme();
   const dark = theme === "dark";
   const [saved, save] = useState<World>();
-  const [screen, show] = useState<"home" | "new">("home");
+  const [id, identify] = useState("");
+  const [rows, setRows] = useState<Save[]>([]);
+  const input = useRef<HTMLInputElement>(null);
+  const [error, warn] = useState("");
+  const refresh = async () => setRows(await listSaves());
+  const [screen, show] = useState<"home" | "new" | "library">("home");
   const [route, navigate] = useState(current);
-  const view = useMemo(() => (saved ? project(saved) : null), [saved]);
+  const view = useMemo(() => (saved ? project(saved, id) : null), [saved, id]);
   useEffect(() => {
     let last = location.hash;
     function follow() {
@@ -44,6 +62,7 @@ export function Home() {
         history.replaceState({ inside: true }, "");
       last = location.hash;
       navigate(current());
+      if (!current()) refresh().catch((e) => warn(message(e)));
       show("home");
       setPreview(undefined);
       if (!location.hash.startsWith("#/")) window.scrollTo(0, 0);
@@ -51,23 +70,71 @@ export function Home() {
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
-  function enter() {
-    show("home");
-    location.hash = href("公司總覽");
-    navigate("公司總覽");
-  }
   const [preview, setPreview] = useState<string>();
   const [status, setStatus] = useState("讀取存檔中…");
+  function activate(w: World, key: string) {
+    identify(key);
+    save(w);
+    setPreview(undefined);
+    try {
+      sessionStorage.setItem("idol.active", key);
+    } catch {}
+  }
+  function enter(w: World, key: string) {
+    activate(w, key);
+    show("home");
+    warn("");
+    location.hash = href("公司總覽");
+    navigate("公司總覽");
+    window.scrollTo(0, 0);
+  }
+  async function resume(start = false) {
+    setStatus("讀取存檔中…");
+    try {
+      const entries = await listSaves();
+      setRows(entries);
+      if (start && !current()) return;
+      let active = "";
+      try {
+        active = sessionStorage.getItem("idol.active") ?? "";
+      } catch {}
+      const choices =
+        start && active ? entries.filter((s) => s.id === active) : entries;
+      for (const row of choices) {
+        try {
+          const { world } = await load(row.id);
+          if (start) activate(world, row.id);
+          else enter(world, row.id);
+          return;
+        } catch (e) {
+          if (start && active) throw e;
+        }
+      }
+      if (entries.length || (active && start))
+        throw Error("沒有可讀取的有效進度。");
+    } catch (e) {
+      warn("無法讀取存檔。" + message(e));
+      if (start && current()) location.hash = "#/";
+    } finally {
+      setStatus("");
+    }
+  }
   useEffect(() => {
-    slot()
-      .then((w) => {
-        save(w);
-        setStatus("");
-      })
-      .catch(() =>
-        setStatus("無法讀取存檔，請確認瀏覽器允許網站儲存後重新整理。"),
-      );
+    void resume(true);
   }, []);
+  async function upload(file: File) {
+    setStatus("匯入中…");
+    warn("");
+    try {
+      await importSave(file);
+      await refresh();
+      show("library");
+    } catch (e) {
+      warn(message(e));
+    } finally {
+      setStatus("");
+    }
+  }
   const color =
     preview ??
     (saved && saved.companies[saved.playerCompanyId].brandColor) ??
@@ -83,6 +150,16 @@ export function Home() {
     setPanel(title);
     dialog.current?.showModal();
   }
+  const activeId = id;
+  async function change(update: Parameters<typeof commit>[2]) {
+    try {
+      save(await commit(activeId, saved!, update));
+    } catch (e) {
+      alert(message(e));
+      throw e;
+    }
+  }
+
   if (route && status)
     return (
       <div className="page" data-theme={theme} style={palette(color, dark)}>
@@ -93,46 +170,39 @@ export function Home() {
     return (
       <div
         className="page managed"
+        onClickCapture={async (event) => {
+          if (
+            !(event.target instanceof Element) ||
+            !event.target.closest('a[href="#/"]')
+          )
+            return;
+          event.preventDefault();
+          try {
+            const entry = (await listSaves()).find((s) => s.id === id);
+            if (
+              (!entry ||
+                entry.current.revision !== (saved!.saveRevision ?? 0)) &&
+              !confirm(
+                "此進度已由其他分頁變更或刪除，無法儲存。確定離開目前畫面並返回主選單？",
+              )
+            )
+              return;
+            location.hash = "#/";
+          } catch (e) {
+            alert(message(e));
+          }
+        }}
         data-theme={theme}
         style={palette(color, dark)}
       >
-        <NameWriter.Provider
-          value={async (id, name) => {
-            const result = await slot(undefined, saved!.worldSeed, {
-              id,
-              name,
-            });
-            if (!result) throw Error();
-            save(result);
-          }}
-        >
-          <CEOContext.Provider
-            value={async (ceo) => {
-              const w = await slot(undefined, saved!.worldSeed, { ceo });
-              if (!w) throw Error();
-              save(w);
-            }}
-          >
-            <ColorContext.Provider
-              value={async (color) => {
-                const w = await slot(undefined, saved!.worldSeed, { color });
-                if (!w) throw Error();
-                save(w);
-              }}
-            >
+        <NameWriter.Provider value={(id, name) => change({ id, name })}>
+          <CEOContext.Provider value={(ceo) => change({ ceo })}>
+            <ColorContext.Provider value={(color) => change({ color })}>
               <Layout
-                decide={async (id, value) => {
-                  const next = answer(saved!, id, value);
-                  const result = await slot(
-                    next,
-                    saved!.worldSeed,
-                    undefined,
-                    saved!.saveRevision ?? 0,
-                  );
-                  if (!result) throw Error();
-                  save(result);
-                }}
-                dateBar={<TimeBar world={saved!} update={save} />}
+                key={id}
+                management={<InGame id={id} world={saved!} enter={enter} />}
+                decide={(id, value) => change(answer(saved!, id, value))}
+                dateBar={<TimeBar saveId={id} world={saved!} update={save} />}
                 route={route}
                 v={view}
                 dark={dark}
@@ -158,67 +228,107 @@ export function Home() {
           {dark ? <Sun /> : <Moon />}
         </button>
       </header>
-      <main className={screen}>
-        {screen === "new" ? (
-          <Wizard
-            saved={saved}
-            color={color}
-            preview={setPreview}
-            cancel={home}
-            done={(w) => {
-              save(w);
-              setPreview(undefined);
-              enter();
-            }}
-          />
-        ) : (
-          <section>
-            <div className="kicker">偶像經紀公司經營模擬</div>
-            <h1>
-              IDOL <span>EMPIRE</span>
-            </h1>
-            <nav aria-label="主選單">
-              <button
-                disabled={!!status}
-                onClick={() => {
-                  setPreview(rose);
-                  show("new");
-                  window.scrollTo(0, 0);
-                }}
-              >
-                <Play fill="currentColor" />
-                開始新遊戲
-                <ChevronRight />
-              </button>
-              <button
-                disabled={!saved}
-                onClick={() => {
-                  enter();
-                  window.scrollTo(0, 0);
-                }}
-              >
-                <History />
-                繼續遊戲{saved ? <ChevronRight /> : <small>尚無存檔</small>}
-              </button>
-              <button onClick={() => open("遊戲設定")}>
-                <SlidersHorizontal />
-                遊戲設定
-                <ChevronRight />
-              </button>
-              <button onClick={() => open("關於遊戲")}>
-                <Info />
-                關於遊戲
-                <ChevronRight />
-              </button>
-            </nav>
-            {temporary && <p role="status">瀏覽器無法儲存主題，僅本次有效。</p>}
-            {status && <p role="status">{status}</p>}
-          </section>
-        )}
-        <RecordArt />
-      </main>
+      {screen === "library" && status && <p role="status">{status}</p>}
+      <input
+        hidden
+        type="file"
+        accept=".json,application/json"
+        ref={input}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void upload(file);
+          e.target.value = "";
+        }}
+      />
+      {error && <p role="alert">{error}</p>}
+      {screen === "library" ? (
+        <Library
+          rows={rows}
+          refresh={refresh}
+          back={home}
+          pick={() => input.current?.click()}
+          enter={enter}
+        />
+      ) : (
+        <main className={screen}>
+          {screen === "new" ? (
+            <Wizard
+              color={color}
+              preview={setPreview}
+              cancel={home}
+              done={enter}
+            />
+          ) : (
+            <section>
+              <div className="kicker">偶像經紀公司經營模擬</div>
+              <h1>
+                IDOL <span>EMPIRE</span>
+              </h1>
+              <nav aria-label="主選單">
+                <button
+                  disabled={!!status || rows.length >= limit}
+                  onClick={() => {
+                    setPreview(rose);
+                    show("new");
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <Play fill="currentColor" />
+                  開始新遊戲
+                  <ChevronRight />
+                </button>
+                <button
+                  disabled={!rows.length || !!status}
+                  onClick={() => resume()}
+                >
+                  <History />
+                  繼續遊戲
+                  {rows.length ? <ChevronRight /> : <small>尚無存檔</small>}
+                </button>
+                <button
+                  disabled={!!status}
+                  onClick={() => {
+                    warn("");
+                    refresh().catch((e) => warn(message(e)));
+                    show("library");
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <FolderOpen />
+                  載入遊戲
+                  <ChevronRight />
+                </button>
+                <button
+                  disabled={!!status || rows.length >= limit}
+                  onClick={() => input.current?.click()}
+                >
+                  <Upload />
+                  匯入存檔
+                  <ChevronRight />
+                </button>
+                <button onClick={() => open("遊戲設定")}>
+                  <SlidersHorizontal />
+                  遊戲設定
+                  <ChevronRight />
+                </button>
+                <button onClick={() => open("關於遊戲")}>
+                  <Info />
+                  關於遊戲
+                  <ChevronRight />
+                </button>
+              </nav>
+              {rows.length >= limit && <p>{fullMessage}</p>}
+              {temporary && (
+                <p role="status">瀏覽器無法儲存主題，僅本次有效。</p>
+              )}
+              {status && <p role="status">{status}</p>}
+            </section>
+          )}
+          <RecordArt />
+        </main>
+      )}
       <footer>
-        <span>© IDOL EMPIRE</span>開發版本　V0.1.4.4
+        <span>© IDOL EMPIRE</span>開發版本　V{version}
       </footer>
       <dialog ref={dialog} aria-labelledby="title">
         <div className="heading">
@@ -248,11 +358,11 @@ export function Home() {
           </>
         ) : (
           <>
-            <p>IDOL EMPIRE　V0.1.4.4</p>
+            <p>IDOL EMPIRE　V{version}</p>
             <p>
               本作採架空歷史。部分團名及粉絲名稱取自現實，人物、外貌、經歷、作品與事件均為虛構，與真實藝人無關，亦不代表官方合作或背書。
             </p>
-            <p>可建立世界並繼續遊戲。經營模擬與多存檔管理尚未開放。</p>
+            <p>存檔保存在此瀏覽器，請定期匯出重要進度。</p>
           </>
         )}
       </dialog>

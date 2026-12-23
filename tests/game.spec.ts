@@ -123,8 +123,8 @@ for (const [width, height] of [
     await page.getByLabel("公司名稱").fill("新月");
     await page.getByLabel("CEO 姓名").fill("林青");
     await advance();
-    await button("覆蓋並建立世界").click();
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(button("建立世界")).toBeEnabled();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     await button("取消").click();
     expect(await brand()).toBe("#F5C518");
     await page.reload();
@@ -132,7 +132,7 @@ for (const [width, height] of [
     await expect(page.locator(".brand span")).toHaveText("晨露");
   });
 }
-test("同意覆蓋後讀取新公司", async ({ page }) => {
+test("另建新存檔後讀取新公司", async ({ page }) => {
   test.setTimeout(90000);
   await page.goto("./");
   for (const name of ["初代", "二代"]) {
@@ -143,7 +143,6 @@ test("同意覆蓋後讀取新公司", async ({ page }) => {
     await page.getByLabel("CEO 姓名").fill("林青");
     if (name === "二代") await page.getByLabel("松石綠").click();
     await page.getByText("下一步").click();
-    if (name === "二代") await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /建立世界/ }).click();
     await page.getByText("返回首頁").click();
   }

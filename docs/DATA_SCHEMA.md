@@ -138,8 +138,10 @@ AssetManifest：assetId、relativePath、kind（portrait/cover/placeholder）、
 Customization：只允許玩家公司、旗下藝人及團體基本資料（名稱、代表色等白名單欄位），不提供完整世界編輯器；不得直接改動隱藏潛力、歷史 ID 或合約。具體可編輯欄位待 UI 規格確認。
 
 ## 12. 存檔、索引及遷移（V0.1）
-SaveEnvelope：schemaVersion、gameVersion、saveId、slotName、savedAt（真實 UTC 時間）、worldId、revision、worldState、checksum（損壞檢查，非防竄改）。IndexedDB stores 建議 saves、backups、preferences；大型歷史後續可拆 historyChunks，以 manifest 索引，匯出須包含完整引用資料。保留上一有效備份，交易原子提交，多分頁 revision 檢查。
-GameSettings：difficulty、eventFrequencyByType、notificationPreferences、theme、accentColor、tutorialEnabled、autosaveEnabled、reloadRandomization（預設允許）、locale（zh-TW）。RngState：algorithmVersion、seed、streamStates；測試固定種子，正式讀檔可重新取未來亂數種子。不可重寫已提交歷史或已確定事件。
+games.saves 為存檔摘要陣列，每筆 Save 包含 id、name、created、saved、played（毫秒時間，未遊玩為 0）、settings、current 及 backups。快照記錄世界鍵、遊戲日期、公司、CEO、代表色、韓元現金、版本、修訂及實際時間。previous、week、month 可缺，指向相同邊界時不重存世界。世界本身維持 schemaVersion 1，含 worldSeed、rngState、clock、saveRevision 與完整歷史，沒有巢狀備份。
+
+匯出格式為 idol-empire/save，包含 version 1、gameVersion、schemaVersion、name、exportedAt、world 及世界內容的 SHA-256 checksum（檢查損毀，不提供防竄改保證）。舊版純世界 JSON 仍可遷移。新副本從修訂 0 開始且保留內部實體 ID。
+裝置主題及介面偏好獨立保存。讀檔沿用世界與 NPC 亂數狀態，不重寫已提交歷史或已確定事件。
 索引：公司→有效合約、人物→成員紀錄、團體→作品、日期→排程/帳本/事件、作品→榜單、人物→關係、存檔→revision。索引可重建，不是第二份真實來源。匯入先驗證版本、大小、型別、數值、引用及日期，再建立新槽；未知新版本拒絕，舊版逐級遷移並保留原檔。Safari 可能清除本機資料，鼓勵定期匯出。
 
 ## 13. 指令、驗證與驗收

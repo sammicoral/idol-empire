@@ -275,6 +275,7 @@ async function loadMobile(page: import("@playwright/test").Page, w: World) {
   );
   await page.reload();
   await page.getByText("繼續遊戲").click();
+  await page.locator(".datebar").waitFor();
 }
 test("手機明暗模式日期列只有兩個操作且不溢出", async ({ page }) => {
   await loadMobile(page, game());
@@ -647,12 +648,13 @@ test("結算後寫入失敗，重新載入保留原有現金與待續目標", as
           const db = indexedDB.open("idol-empire", 1);
           db.onerror = () => no();
           db.onsuccess = () => {
-            const r = db.result
-              .transaction("games")
-              .objectStore("games")
-              .get("initial");
-            r.onsuccess = () => ok([r.result.npc, r.result.office?.reports]);
-            r.onerror = () => no();
+            const store = db.result.transaction("games").objectStore("games");
+            const index = store.get("saves");
+            index.onsuccess = () => {
+              const r = store.get(index.result[0].current.key);
+              r.onsuccess = () => ok([r.result.npc, r.result.office?.reports]);
+              r.onerror = () => no();
+            };
             db.result.close();
           };
         }),
@@ -712,7 +714,7 @@ async function failSecondWrite(page: import("@playwright/test").Page) {
     const put = IDBObjectStore.prototype.put;
     let calls = 0;
     IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-      if (++calls === 2) {
+      if (args[0]?.schemaVersion === 1 && ++calls === 2) {
         this.transaction.abort();
         throw Error("test");
       }

@@ -6,7 +6,7 @@ import { unit } from "../data/balance";
 import { generate } from "../engine/world";
 import type { Setup, World } from "../engine/model";
 
-import { slot } from "../save";
+import { create, message } from "../save";
 import { Swatches } from "./Swatches";
 const titles = [
   "選擇開局模式",
@@ -78,21 +78,18 @@ export function Wizard({
   preview,
   cancel,
   done,
-  saved,
 }: {
   color: string;
   preview: (s: string) => void;
   cancel: () => void;
-  done: (w: World) => void;
-  saved?: World;
+  done: (w: World, id: string) => void;
 }) {
   const [step, go] = useState(0),
     [mode, select] = useState(0),
     [difficulty, level] = useState<Setup["difficulty"]>("normal"),
     [ceo, setCEO] = useState(""),
     [name, rename] = useState(""),
-    [error, fail] = useState(""),
-    [confirmed, confirm] = useState(false);
+    [error, fail] = useState("");
   const s = scenarios[mode];
   function move(next: number) {
     go(next);
@@ -110,7 +107,6 @@ export function Wizard({
     if (step === 2 && !validCEO(ceo))
       return fail("請輸入 1 至 80 個字元的 CEO 姓名。");
     if (step < 3) return move(step + 1);
-    if (saved && !confirmed) return fail("請先確認是否覆蓋原存檔。");
     move(4);
     await new Promise((resolve) => setTimeout(resolve, 100));
     try {
@@ -118,14 +114,11 @@ export function Wizard({
         { ceo, name: name.trim(), difficulty, mode, color },
         crypto.getRandomValues(new Uint32Array(1))[0],
       );
-      await slot(w, saved?.worldSeed);
-      done(w);
-    } catch {
+      const { world, entry } = await create(w);
+      done(world, entry.id);
+    } catch (e) {
       move(3);
-      confirm(false);
-      fail(
-        "無法建立世界。請檢查儲存空間，若其他分頁已更新存檔，請重新整理後再試。",
-      );
+      fail(message(e));
     }
   }
   return (
@@ -217,20 +210,6 @@ export function Wizard({
             mode={mode}
             difficulty={difficulty}
           />
-          {saved && (
-            <label className="warning">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(e) => {
-                  confirm(e.target.checked);
-                  fail("");
-                }}
-              />
-              我同意覆蓋「{saved.companies[saved.playerCompanyId].name}
-              」的唯一存檔，原進度將無法復原。
-            </label>
-          )}
         </>
       )}
       {step === 4 && (
@@ -242,7 +221,6 @@ export function Wizard({
           {step > 0 && (
             <button
               onClick={() => {
-                confirm(false);
                 move(step - 1);
               }}
             >
@@ -250,7 +228,7 @@ export function Wizard({
             </button>
           )}
           <button className="primary" onClick={next}>
-            {step === 3 ? (saved ? "覆蓋並建立世界" : "建立世界") : "下一步"}
+            {step === 3 ? "建立世界" : "下一步"}
           </button>
         </div>
       )}
