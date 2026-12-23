@@ -3,6 +3,7 @@ import { ChevronDown, ChevronsRight } from "lucide-react";
 import {
   type Advance,
   begin,
+  dateRange,
   nextDate,
   resolveDecision,
   runner,
@@ -33,6 +34,8 @@ export function TimeBar({
       stop.current = true;
     };
   }, []);
+  const { min, max } = dateRange(world.gameDate);
+  const outOfRange = date < min || date > max;
   const c = world.clock,
     pending = c?.agenda.find((a) => a.id === c.pending),
     next = nextDate(world);
@@ -105,7 +108,7 @@ export function TimeBar({
           onClick={() => run(c?.target ? undefined : "week")}
         >
           <ChevronsRight size={16} />
-          {c?.target ? "繼續推進" : "推進一週"}
+          {c?.target ? "繼續推進" : "推進至下週"}
         </button>
         {c?.target && !pending && (
           <button
@@ -143,15 +146,23 @@ export function TimeBar({
               <input
                 type="date"
                 value={date}
-                min={world.gameDate}
+                min={min}
+                max={max}
+                aria-describedby="time-range"
+                aria-invalid={!!date && outOfRange}
                 onChange={(e) => select(e.target.value)}
               />
             </label>
-            {date && date <= world.gameDate && (
-              <span>請選擇晚於目前的日期。</span>
+            <small id="time-range">
+              可選範圍：{min} 至 {max}
+            </small>
+            {date && outOfRange && (
+              <span role="alert">
+                請選擇上述範圍內的日期，最遠可推進一個曆月。
+              </span>
             )}
             <button
-              disabled={!date || date <= world.gameDate}
+              disabled={!date || outOfRange}
               onClick={() => run({ date })}
             >
               推進至指定日期

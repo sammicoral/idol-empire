@@ -25,6 +25,52 @@ test("五種開局及三種難度使用同一星期日", () => {
     expect(Object.keys(w.songs)).toHaveLength(3500);
   }
 });
+test("推進至下週只結算到週六，跨月及跨年仍抵達星期日", () => {
+  const w = game();
+  let current = w;
+  for (let i = 0; i < 7; i++) {
+    const draft = begin(current, "week"),
+      ends: string[] = [];
+    runner(draft, (_, step) => ends.push(step))(7);
+    expect(draft.gameDate).toBe("2020-01-12");
+    expect(ends.filter((s) => s === "day:end")).toHaveLength(7 - i);
+    expect(ends.filter((s) => s === "week:end")).toHaveLength(1);
+    const day = begin(current, "day");
+    runner(day)(1);
+    current = day;
+  }
+  expect(destination(current, "week")).toBe("2020-01-19");
+  for (const [gameDate, target] of [
+    ["2020-01-31", "2020-02-02"],
+    ["2020-12-31", "2021-01-03"],
+  ]) {
+    expect(destination({ ...w, gameDate }, "week")).toBe(target);
+  }
+});
+test("指定日期含首尾，短月與閏年按曆月計算，續行不重新限縮", () => {
+  const w = game();
+  for (const [gameDate, min, max, after] of [
+    ["2020-01-05", "2020-01-06", "2020-02-05", "2020-02-06"],
+    ["2020-01-31", "2020-02-01", "2020-02-29", "2020-03-01"],
+    ["2021-01-31", "2021-02-01", "2021-02-28", "2021-03-01"],
+  ]) {
+    const world = { ...w, gameDate };
+    for (const date of [min, max])
+      expect(destination(world, { date })).toBe(date);
+    for (const date of [gameDate, after])
+      expect(() => destination(world, { date })).toThrow();
+  }
+  expect(() => begin(w, { date: "2020-02-06" })).toThrow();
+  w.clock!.target = "2020-04-10";
+  w.clock!.agenda = [
+    { id: "existing", date: "2020-01-06", level: 1, title: "測試" },
+  ];
+  const draft = begin(w);
+  expect(runner(draft)(2)).toBe("blocked");
+  const resumed = resolveDecision(migrate(draft), "existing");
+  runner(resumed)(120);
+  expect(resumed.gameDate).toBe("2020-04-10");
+});
 test("逐日等同一週、日曆邊界、空行程與無效日期", () => {
   const w = game(),
     weekly = begin(w, "week");
@@ -46,7 +92,16 @@ test("逐日等同一週、日曆邊界、空行程與無效日期", () => {
   expect(plusMonths("2020-01-31", 1)).toBe("2020-02-29");
   expect(plusMonths("2021-01-31", 1)).toBe("2021-02-28");
   expect(age("2000-01-06", w.gameDate)).toBe(19);
-  const year = begin(w, { date: "2021-01-01" }),
+  w.clock!.agenda = [
+    {
+      id: "year",
+      title: "測試",
+      date: "2021-01-01",
+      important: true,
+      level: 3,
+    },
+  ];
+  const year = begin(w, "next"),
     steps: string[] = [];
   runner(year, (v, key) => steps.push(v.gameDate + key))(400);
   expect(steps.filter((s) => s.endsWith("day:end"))).toHaveLength(362);
@@ -92,14 +147,23 @@ test("行程中斷與決策存檔均可續行，不重複結算", () => {
   validate(resumed);
 });
 test("安全停止、跨年提醒一次且不退訓", () => {
-  const w = game(),
-    draft = begin(w, { date: "2030-01-05" }),
+  const w = game();
+  w.clock!.agenda = [
+    {
+      id: "future",
+      title: "測試",
+      date: "2030-01-05",
+      important: true,
+      level: 3,
+    },
+  ];
+  const draft = begin(w, "month"),
     step = runner(draft);
   step(14);
   expect(step(5, true)).toBe("stopped");
   expect(draft.gameDate).toBe("2020-01-19");
   expect(draft.clock.target).toBeUndefined();
-  const restarted = begin(migrate(draft), { date: "2030-01-05" });
+  const restarted = begin(migrate(draft), "next");
   runner(restarted)(4000);
   expect(restarted.clock.reminders).toHaveLength(36);
   expect(
@@ -123,7 +187,7 @@ test("V0.1.3.5 舊檔讀取及跨週", () => {
   expect(JSON.stringify(old) === before).toBe(true);
   const advanced = begin(old, "week");
   runner(advanced)(7);
-  expect(advanced.gameDate).toBe("2020-01-08");
+  expect(advanced.gameDate).toBe("2020-01-05");
   expect(advanced.weekIndex).toBe(1);
   validate(advanced);
   expect(advanced.songs).toBe(w.songs);
@@ -151,12 +215,70 @@ async function loadMobile(page: import("@playwright/test").Page, w: World) {
   await page.reload();
   await page.getByText("繼續遊戲").click();
 }
-test("390px 雙擊防護、重載、指定日期停止及寫入失敗", async ({ page }) => {
+test("手機明暗模式日期選單、關閉圖示及欄位對齊", async ({ page }) => {
   await loadMobile(page, game());
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(
+      (t) => localStorage.setItem("idol-empire.theme", t),
+      theme,
+    );
+    await page.reload();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 640 });
+      await expect(page.locator(".managed")).toHaveAttribute(
+        "data-theme",
+        theme,
+      );
+      await expect(
+        page.getByRole("button", { name: "推進至下週" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "其他推進方式" }).click();
+      const dialog = page.getByRole("dialog", { name: "時間推進" });
+      const close = dialog.getByRole("button", { name: "關閉" });
+      await expect(close.locator("svg")).toBeVisible();
+      expect((await close.locator("svg").boundingBox())?.width).toBe(20);
+      await expect(
+        dialog.getByRole("button", { name: /下一個重要行程/ }),
+      ).toBeDisabled();
+      const box = await close.boundingBox();
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+      const input = dialog.getByLabel("指定日期", { exact: true });
+      await expect(input).toHaveAttribute("min", "2020-01-06");
+      await expect(input).toHaveAttribute("max", "2020-02-05");
+      const a = await input.boundingBox(),
+        b = await dialog
+          .getByRole("button", { name: "推進一天" })
+          .boundingBox();
+      expect([a!.x, a!.width]).toEqual([b!.x, b!.width]);
+      expect(
+        await dialog.evaluate(
+          (d) =>
+            d.scrollWidth <= d.clientWidth &&
+            document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await close.click();
+    }
+  }
+});
+test("390px 雙擊防護、重載、指定日期上限、重要行程停止及寫入失敗", async ({
+  page,
+}) => {
+  const w = game();
+  w.clock!.agenda = [
+    {
+      id: "future",
+      title: "測試",
+      date: "2050-01-01",
+      important: true,
+      level: 3,
+    },
+  ];
+  await loadMobile(page, w);
   const bar = page.locator(".datebar time"),
     button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect(bar).toContainText("2020.01.05");
-  await button("推進一週").evaluate((el) => {
+  await button("推進至下週").evaluate((el) => {
     (el as HTMLButtonElement).click();
     (el as HTMLButtonElement).click();
   });
@@ -164,11 +286,17 @@ test("390px 雙擊防護、重載、指定日期停止及寫入失敗", async ({
   await page.reload();
   await expect(bar).toContainText("第 2 週");
   await button("其他推進方式").click();
-  await expect(
-    page.getByRole("button", { name: /下一個重要行程/ }),
-  ).toBeDisabled();
-  await page.getByLabel("指定日期", { exact: true }).fill("2050-01-01");
+  const field = page.getByLabel("指定日期", { exact: true });
+  await expect(field).toHaveAttribute("min", "2020-01-13");
+  await expect(field).toHaveAttribute("max", "2020-02-12");
+  await field.fill("2020-02-13");
+  await expect(page.getByRole("alert")).toContainText("一個曆月");
+  await expect(button("推進至指定日期")).toBeDisabled();
+  await field.fill("2020-02-12");
   await button("推進至指定日期").click();
+  await expect(bar).toContainText("2020.02.12", { timeout: 15000 });
+  await button("其他推進方式").click();
+  await page.getByRole("button", { name: /下一個重要行程/ }).click();
   await button("停止推進").click();
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 });
   const stopped = await bar.innerText();
@@ -187,7 +315,7 @@ test("390px 雙擊防護、重載、指定日期停止及寫入失敗", async ({
       throw Error("test");
     };
   });
-  await button("推進一週").click();
+  await button("推進至下週").click();
   await expect(page.getByRole("alert")).toContainText("未開始推進");
   expect(await bar.innerText()).toBe(stopped);
 });
@@ -198,7 +326,7 @@ test("緊急事件在 IndexedDB 重載後延續原目標", async ({ page }) => {
     { id: "preview", title: "測試決策", date: "2020-01-08", level: 1 },
   ];
   await loadMobile(page, w);
-  await page.getByRole("button", { name: "推進一週" }).click();
+  await page.getByRole("button", { name: "推進至下週" }).click();
   const dialog = page.getByRole("dialog", { name: "緊急決策" });
   await expect(dialog).toContainText("2020-01-12", { timeout: 15000 });
   await page.reload();
