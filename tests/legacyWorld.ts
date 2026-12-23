@@ -1,4 +1,4 @@
-import { rules as r, scenarios, unit } from "../src/data/balance";
+import { rules, scenarios, unit } from "../src/data/balance";
 import type {
   World,
   Setup,
@@ -9,6 +9,7 @@ import type {
   Person,
 } from "../src/engine/model";
 import { random } from "../src/engine/random";
+const r = { ...rules, start: "2020-01-01" };
 function entity<K extends string>(kind: K, n: number, date: string) {
   return { id: `${kind}-${n}` as Id<K>, createdOn: date, updatedOn: date };
 }

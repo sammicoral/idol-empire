@@ -48,11 +48,13 @@ export interface Entry {
   performer?: string;
   age?: number;
   birth?: string;
+  remaining?: number;
   training?: string | null;
   joined?: string;
   leader?: boolean;
   portrait?: string | null;
 }
+import { age as ageAt, daysBetween, week } from "../engine/calendar";
 export function project(w: World) {
   const owner = w.playerCompanyId,
     me = w.companies[owner],
@@ -138,7 +140,7 @@ export function project(w: World) {
     const p = w.people[c.personId],
       own = c.companyId === owner;
     if (!own && !p.debutOn) continue;
-    const age = Math.floor(months(p.birthDate, w.gameDate) / 12);
+    const age = ageAt(p.birthDate, w.gameDate);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
     const info = publicProfile(
       p,
@@ -167,6 +169,10 @@ export function project(w: World) {
           : undefined,
       archived: p.archived || p.retired,
       ...info,
+      remaining:
+        own && c.status === "active" && c.endOn && c.endOn >= w.gameDate
+          ? daysBetween(w.gameDate, c.endOn)
+          : undefined,
       soloCompany: p.roles.includes("soloist")
         ? (p.profile?.soloCompanyId ?? c.companyId)
         : undefined,
@@ -337,6 +343,21 @@ export function project(w: World) {
     lists,
     date: w.gameDate,
     week: w.weekIndex + 1,
+    opening: w.clock?.start ?? w.gameDate,
+    reminders:
+      w.clock?.reminders.map((r) => ({
+        id: r.personId + ":" + r.days,
+        page: r.personId,
+        date: r.date,
+        title:
+          w.people[r.personId].legalName + " 距離 20 歲還有 " + r.days + " 天",
+        category: "培育",
+        priority: "資訊" as const,
+      })) ?? [],
+    activities:
+      w.clock?.agenda
+        .filter((a) => week(w.gameDate).some((d) => d.date === a.date))
+        .map((a) => ({ date: a.date, name: a.title })) ?? [],
     name: me.name,
     ceo: me.ceo,
     color: me.brandColor,

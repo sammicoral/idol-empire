@@ -23,18 +23,4 @@ export function amount(n: number) {
     "韓元"
   );
 }
-export function months(start: string, end: string) {
-  const [y, m, d] = start.split("-").map(Number),
-    [yy, mm, dd] = end.split("-").map(Number);
-  return (yy - y) * 12 + mm - m - Number(dd < d);
-}
-export function week(date: string) {
-  return Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(date + "T00:00:00Z");
-    day.setUTCDate(day.getUTCDate() + i);
-    return {
-      date: day.toISOString().slice(0, 10),
-      weekday: "日一二三四五六"[day.getUTCDay()],
-    };
-  });
-}
+export { months, week } from "../engine/calendar";

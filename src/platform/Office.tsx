@@ -283,7 +283,10 @@ export function Dashboard({
     練習生: ["練習生", <b>{v.lists.練習生.length} 人</b>],
     核心員工: ["員工管理", <b>{v.lists.員工管理.length} 人</b>],
     待辦事項: ["待辦事項", <p>待辦管理尚未開放</p>],
-    本週行事曆: ["行事曆", <Calendar date={v.date} />],
+    本週行事曆: [
+      "行事曆",
+      <Calendar date={v.date} activities={v.activities} />,
+    ],
     最新通知: ["通知中心", <NotificationCenter box={box} short />],
     娛樂產業動態: ["產業歷史", <p>即時產業動態尚未開放，可查看歷史紀錄。</p>],
   };

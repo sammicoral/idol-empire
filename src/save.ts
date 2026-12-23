@@ -10,14 +10,23 @@ export function slot(
   expected?: number,
   edit?:
     { color: string } | { ceo: string } | { id: Person["id"]; name: BirthName },
+  revision?: number,
 ): Promise<World | undefined> {
   return new Promise((resolve, reject) => {
     if (world) world = migrate(world);
     const request = indexedDB.open("idol-empire", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("games");
-    request.onerror = request.onblocked = () => reject(Error());
+    let blocked = false;
+    request.onerror = request.onblocked = () => {
+      blocked = true;
+      reject(Error());
+    };
     request.onsuccess = () => {
       const db = request.result;
+      if (blocked) {
+        db.close();
+        return;
+      }
       const tx = db.transaction("games", "readwrite");
       db.close();
       const store = tx.objectStore("games");
@@ -48,6 +57,13 @@ export function slot(
           tx.abort();
           return;
         }
+        if (
+          revision !== undefined &&
+          (!source || (source.saveRevision ?? 0) !== revision)
+        ) {
+          tx.abort();
+          return;
+        }
         if (edit) {
           try {
             if ("color" in edit) {
@@ -66,13 +82,19 @@ export function slot(
             return;
           }
         }
-        if (read.result) store.put(world, "initial");
-        else store.add(world, "initial");
+        if (world && (edit || revision !== undefined))
+          world.saveRevision = (source?.saveRevision ?? 0) + 1;
+        try {
+          if (read.result) store.put(world, "initial");
+          else store.add(world, "initial");
+        } catch {
+          tx.abort();
+        }
       };
       tx.oncomplete = () => {
         const result = world ?? read.result;
         try {
-          if (result) validate(result);
+          if (result && !world) validate(result);
           resolve(result);
         } catch {
           reject(Error());
