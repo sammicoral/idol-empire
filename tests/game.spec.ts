@@ -135,6 +135,13 @@ for (const [width, height] of [
 test("另建新存檔後讀取新公司", async ({ page }) => {
   test.setTimeout(90000);
   await page.goto("./");
+  const resume = page.getByRole("button", { name: "繼續遊戲" });
+  async function returnHome() {
+    await page.getByText("返回首頁").click();
+    // The revision check finishes asynchronously before the hash changes.
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(resume).toBeEnabled();
+  }
   for (const name of ["初代", "二代"]) {
     await page.getByText("開始新遊戲").click();
     await page.getByText("下一步").click();
@@ -144,10 +151,19 @@ test("另建新存檔後讀取新公司", async ({ page }) => {
     if (name === "二代") await page.getByLabel("松石綠").click();
     await page.getByText("下一步").click();
     await page.getByRole("button", { name: /建立世界/ }).click();
-    await page.getByText("返回首頁").click();
+    await returnHome();
   }
   await page.reload();
-  await page.getByText("繼續遊戲").click();
+  await expect(resume).toBeEnabled();
+  await resume.click();
   await expect(page.locator(".brand span")).toHaveText("二代");
   await expect(page.locator(".page")).toHaveAttribute("style", /#128578/);
+
+  await returnHome();
+  await page.getByRole("button", { name: "載入遊戲" }).click();
+  const saves = page.getByRole("article");
+  await expect(saves).toHaveCount(2);
+  await expect(saves.locator("h3")).toHaveText(["二代", "初代"]);
+  await saves.last().getByRole("button", { name: "載入遊戲" }).click();
+  await expect(page.locator(".brand span")).toHaveText("初代");
 });
