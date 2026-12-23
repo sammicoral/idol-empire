@@ -39,7 +39,16 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   expect(groups.find((g) => g.name === "BLACKPINK")?.debutOn).toBe(
     "2016-08-12",
   );
-  expect(v.lists.歷史陣容).toHaveLength(20 + 99 + 15);
+  const historicalGroups = groups.filter((g) => g.brand?.disbandedOn);
+  expect(historicalGroups).toHaveLength(20);
+  expect(Object.values(w.people).filter((p) => p.retirement)).toHaveLength(15);
+  expect(v.lists.歷史陣容.map((e) => e.id).sort()).toEqual([
+    ...historicalGroups.map((g) => g.id),
+    ...historicalGroups.flatMap((g) =>
+      g.membershipIds.map((id) => w.memberships[id].personId),
+    ),
+    ...Object.values(w.people).filter((p) => p.retirement).map((p) => p.id),
+  ].sort());
   expect(v.lists.藝人資料庫).toHaveLength(450);
   expect(v.lists.團體資料庫).toHaveLength(80);
   expect(v.lists.專輯與單曲.length).toBeGreaterThan(300);

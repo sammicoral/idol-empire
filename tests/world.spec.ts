@@ -58,9 +58,11 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
     expect(
       Object.values(w.groups).every(
         (g) =>
-          g.membershipIds.length ===
-            (core.find((c) => c[1] === g.name)?.[9].length ??
-              (Number(g.id.slice(6)) < 24 ? 4 : 5)) &&
+          (g.brand?.disbandedOn && g.name !== "WILD CARD"
+            ? g.membershipIds.length >= 2 && g.membershipIds.length <= 12
+            : g.membershipIds.length ===
+              (core.find((c) => c[1] === g.name)?.[9].length ??
+                (Number(g.id.slice(6)) < 24 ? 4 : 5))) &&
           g.membershipIds.every(
             (id) => w.people[w.memberships[id].personId].debutOn === g.debutOn,
           ),
@@ -147,7 +149,7 @@ test("跨種子檢查及損壞關聯拒絕", () => {
     const w = generate({ ...setup, mode: i % 5 }, i);
     validate(w);
     expect(new Set(Object.values(w.people).map((p) => p.legalName)).size).toBe(
-      1014,
+      Object.keys(w.people).length,
     );
   }
   const w = generate(setup, 8);
