@@ -13,6 +13,7 @@ export type Act = {
   date: string;
   company: Company["id"];
   grade: Grade;
+  peak?: Grade;
   concept: string;
   end?: string;
   market: string;
@@ -130,8 +131,8 @@ export function catalogue(w: World, acts: Act[], int: Draw) {
 
     const popularity = Math.max(
       0,
-      rank(a.grade) -
-        Number(year === +a.date.slice(0, 4) && rank(a.grade) >= 5),
+      rank(a.peak ?? a.grade) -
+        Number(year === +a.date.slice(0, 4) && rank(a.peak ?? a.grade) >= 5),
     );
     const sales = Math.round(
       ([0, 80000, 43000, 115000, 240000][generation] *

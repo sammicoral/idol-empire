@@ -147,7 +147,7 @@ test("跨種子檢查及損壞關聯拒絕", () => {
     const w = generate({ ...setup, mode: i % 5 }, i);
     validate(w);
     expect(new Set(Object.values(w.people).map((p) => p.legalName)).size).toBe(
-      904,
+      1014,
     );
   }
   const w = generate(setup, 8);

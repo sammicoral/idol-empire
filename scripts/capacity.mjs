@@ -3,6 +3,7 @@ import { build } from "vite";
 import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import os from "node:os";
+const market = process.argv.includes("--market");
 const entry = "virtual:capacity";
 const output = await build({
   configFile: false,
@@ -42,7 +43,7 @@ const browser = await chromium.launch({
 });
 try {
   console.log(
-    "## 補修 B　容量測試\n\n" +
+    "### 曲庫容量測試\n\n" +
       os.cpus()[0].model +
       "，Linux " +
       os.arch() +
@@ -55,17 +56,25 @@ try {
       "。獨立瀏覽器來源，production 元件，單頁循序執行。",
   );
   console.log(
-    "固定種子 12、中型公司，每格暖機一次、量測 10 次。毫秒數為平均／中位／P95（最近秩，10 次時即最大值，尾端僅供參考）。大小為 UTF-8 JSON MB。2,000–3,000 使用同版生成器不同開發預算。5,000 與 10,000 從 3,000 起逐張複製發行結構，配新 ID、標題與 2020 年後日期，僅測資料量，並非時間推進結果。",
+    "固定種子 12、中型公司，每格暖機一次、量測 10 次。毫秒數為平均／中位／P95（最近秩，10 次時即最大值，尾端僅供參考）。大小為 UTF-8 JSON MB。" +
+      (market
+        ? "固定 3,000 首。"
+        : "2,000–3,000 使用同版生成器不同開發預算。5,000 與 10,000 從 3,000 起逐張複製發行結構，配新 ID、標題與 2020 年後日期，僅測資料量，並非時間推進結果。"),
   );
   console.log(
     "頁面可用從已有投影開始掛載至雙動畫幀，含首批 24 筆。首批與詳情為同步 React 掛載含排版，搜尋、分類排序、藝人目錄及專輯查詢為資料操作。長任務為單次流程內最長觀測值，含生成、JSON 與儲存，0 表示未收到事件。無可靠實機記憶體數據。",
   );
-  for (const [width, rate] of [
-    [390, 1],
-    [768, 1],
-    [1440, 1],
-    [390, 4],
-  ]) {
+  for (const [width, rate] of market
+    ? [
+        [390, 1],
+        [390, 4],
+      ]
+    : [
+        [390, 1],
+        [768, 1],
+        [1440, 1],
+        [390, 4],
+      ]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     await page.route("http://localhost/**", (route) =>
       route.fulfill({
@@ -87,10 +96,10 @@ try {
         width +
         "px，CPU 節流倍率 " +
         rate +
-        "\n\n曲量|MB|生成含合成|序列化|解析|寫入|讀取|投影索引|頁面可用|首批|搜尋|分類排序|藝人|專輯|歌曲詳情|最長任務\n" +
-        Array(16).fill("---").join("|"),
+        "\n\n曲量|MB|生成含合成|序列化|解析|寫入|讀取|投影索引|頁面可用|首批|搜尋|分類排序|藝人|專輯|歌曲詳情|藝人搜尋|團體搜尋|藝人詳情|最長任務\n" +
+        Array(19).fill("---").join("|"),
     );
-    for (const capacity of [2000, 2500, 3000, 5000, 10000]) {
+    for (const capacity of market ? [3000] : [2000, 2500, 3000, 5000, 10000]) {
       const results = await page.evaluate(async (capacity) => {
         const {
           generate,
@@ -227,6 +236,12 @@ try {
           t = now();
           render(h(Detail, { v, item: song }));
           const detail = elapsed();
+          directoryRows(v.lists.藝人資料庫, "a", "", "名稱");
+          const peopleTime = elapsed();
+          directoryRows(v.lists.團體資料庫, "a", "", "名稱");
+          const groupsTime = elapsed();
+          render(h(Detail, { v, item: v.lists.藝人資料庫[0] }));
+          const personTime = elapsed();
           await frames();
           if (round >= 0)
             rows.push([
@@ -244,6 +259,9 @@ try {
               artist,
               album,
               detail,
+              peopleTime,
+              groupsTime,
+              personTime,
               Math.max(0, ...times),
             ]);
         }

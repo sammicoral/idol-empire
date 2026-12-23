@@ -133,6 +133,10 @@ export function Directory({
     groups = page === "團體資料庫";
   const tabular = companies || (key ? prefs[key] : table);
   const [criteria, setCriteria] = useState<Record<string, string>>({});
+  const retired =
+    page === "藝人資料庫"
+      ? v.lists.歷史陣容.filter((e) => e.tag === "已退役 Solo")
+      : [];
   const selectable = groups
     ? [...items, ...v.lists.歷史陣容.filter((e) => e.kind === "團體")]
     : items;
@@ -154,7 +158,9 @@ export function Directory({
                 ([k, x]) => !x || fields[k](e) === x,
               ),
             )
-          : items,
+          : tag === "已退役 Solo"
+            ? retired
+            : items,
         query,
         tag,
         training && numeric.includes(order) ? "名稱" : order,
@@ -165,7 +171,7 @@ export function Directory({
     batch = result.slice(index * size, (index + 1) * size);
   const tags = companies
     ? companySizes
-    : [...new Set(selectable.map((e) => e.tag))].sort();
+    : [...new Set([...selectable, ...retired].map((e) => e.tag))].sort();
   function row(e: Entry) {
     const role = tabular ? "cell" : undefined;
     const id = e.performer ?? e.group ?? e.company;

@@ -155,3 +155,9 @@ schemaVersion = 1 保留，dataRevision = 4 表示完成資料遷移。worldCont
 ## V0.1.3.4 驗收補修
 
 initialSongCount 為新世界生成時的基準，不是容量上限。schemaVersion 1、dataRevision 4 保留。既有 1,500 或 2,000 首存檔不重分配、不變更 ID、作品或已結算年度。舊規模文字只在讀取時映射，保留公司、合約、財務及人物。公司規模是分類，不能用固定 ID 代替。
+
+## V0.1.3.4 第二次補修
+
+新生成世界以 pastRoster 標記完整歷史陣容。Group.brand.history 與 Person.retirement 以 end、peak、reason 表達結束日期、事業高峰與結束背景，與當前等級分開。保留解散日期、成員 ID 及已結束合約。解散團員以 archived 表示歷史身分，不推定本人已退役。退役獨立歌手另有 retired。欄位皆相容舊檔，不變更 dataRevision 4。已結算年度沿用 annualHits，按歌曲 ID 終身去重。
+
+年度預算與歷史人口僅用於新遊戲。舊存檔不補人、不重排作品、不重算已結算年度。

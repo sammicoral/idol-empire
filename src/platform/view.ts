@@ -111,6 +111,13 @@ export function project(w: World) {
     facts: g.brand
       ? {
           活動狀態: g.brand.activity,
+          ...(g.brand.history
+            ? {
+                解散日期: g.brand.history.end,
+                歷史高峰: g.brand.history.peak,
+                解散背景: g.brand.history.reason,
+              }
+            : {}),
           人氣等級: hits.grade(g.id, g.brand.grade)!,
           類型: g.brand.gender === "混合" ? "混聲企劃" : g.brand.gender + "團",
           粉絲名稱: g.brand.fandom,
@@ -141,6 +148,12 @@ export function project(w: World) {
     );
     info.grade = hits.grade(p.id, info.grade);
     if (info.grade) info.facts.Solo人氣等級 = info.grade;
+    if (p.retirement)
+      Object.assign(info.facts, {
+        退役日期: p.retirement.end,
+        歷史高峰: p.retirement.peak,
+        退役背景: p.retirement.reason,
+      });
     people.push({
       id: p.id,
       name: displayName(p),
@@ -168,13 +181,15 @@ export function project(w: World) {
       date: p.debutOn ?? c.startOn,
       joined: own ? c.startOn : undefined,
       training: own ? p.trainingStartOn : null,
-      tag: p.debutOn
-        ? c.groupId
-          ? "團體成員"
-          : "獨唱藝人"
-        : kind === "員工"
-          ? "在職"
-          : "培訓中",
+      tag: p.retired
+        ? "已退役 Solo"
+        : p.debutOn
+          ? c.groupId
+            ? "團體成員"
+            : "獨唱藝人"
+          : kind === "員工"
+            ? "在職"
+            : "培訓中",
     });
   }
   const songs: Entry[] = Object.values(w.songs).map((s) => ({

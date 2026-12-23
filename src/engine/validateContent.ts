@@ -98,6 +98,18 @@ export function validateContent(w: World) {
   const contracts = new Map(
     Object.values(w.contracts).map((c) => [c.personId, c]),
   );
+  if (w.pastRoster)
+    verify(
+      Object.values(w.groups).filter((g) => g.brand?.disbandedOn).length ===
+        20 &&
+        Object.values(w.people).filter(
+          (p) => p.retired && p.roles.includes("soloist"),
+        ).length === 15 &&
+        Object.values(w.people).filter(
+          (p) => !p.archived && !p.retired && p.roles.includes("soloist"),
+        ).length === 40,
+      "歷史及現役事業",
+    );
   const grouped = new Set<string>();
   let coreCount = 0,
     portraits = 0;
@@ -124,7 +136,12 @@ export function validateContent(w: World) {
     );
     if (b.disbandedOn)
       verify(
-        b.disbandedOn === "2018-12-31" && b.disbandedOn > g.debutOn,
+        validDate(b.disbandedOn) &&
+          b.disbandedOn < w.gameDate &&
+          (g.name === "WILD CARD"
+            ? b.disbandedOn === "2018-12-31"
+            : b.history?.end === b.disbandedOn) &&
+          b.disbandedOn > g.debutOn,
         g.name + " 解散日",
       );
     if (spec) {
@@ -238,7 +255,13 @@ export function validateContent(w: World) {
         c.startOn <= w.gameDate &&
         !!group === grouped.has(p.id) &&
         c.status === (p.archived || p.retired ? "ended" : "active") &&
-        c.endOn === group?.brand?.disbandedOn,
+        c.endOn === (group?.brand?.disbandedOn ?? p.retirement?.end) &&
+        (!p.retired ||
+          (c.kind === "solo" &&
+            !!c.endOn &&
+            validDate(c.endOn) &&
+            c.endOn > c.startOn &&
+            c.endOn < w.gameDate)),
       p.id,
     );
     if (p.debutOn) {
@@ -325,6 +348,8 @@ export function validateContent(w: World) {
     verify(
       validDate(date) &&
         date < w.gameDate &&
+        (!c?.endOn || date <= c.endOn) &&
+        w.companies[album.companyId].foundedOn <= date &&
         album.companyId === (g?.companyId ?? c?.companyId) &&
         (!g?.brand?.disbandedOn || date <= g.brand.disbandedOn) &&
         albums.reserve(album.title, date) &&

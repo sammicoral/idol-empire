@@ -301,3 +301,44 @@ test("核心曲量與詞曲參與", () => {
     }
   }
 });
+test("年度相對競爭、候選去重及歷史人口", () => {
+  const w = generate(setup, 9);
+  expect(
+    Object.values(w.groups).filter((g) => g.brand?.disbandedOn),
+  ).toHaveLength(20);
+  expect(Object.values(w.people).filter((p) => p.retirement)).toHaveLength(15);
+  const pool = Object.values(w.songs)
+    .slice(0, 10)
+    .map(({ id }, i) => ({
+      id,
+      year: 2020,
+      quality: 10,
+      popularity: 5,
+      days: i / 100,
+      wins: 0,
+      discussion: i / 10,
+    }));
+  function run(rows: Impact[]) {
+    const world = { ...w, annualHits: {} } as World;
+    settle(world, "2021-01-01", rows);
+    return world.annualHits![2020];
+  }
+  expect(run(pool).length).toBeGreaterThanOrEqual(5);
+  expect(run(pool)).toEqual(
+    run(
+      pool.map((x) => ({
+        ...x,
+        days: x.days * 100,
+        discussion: x.discussion * 10,
+      })),
+    ),
+  );
+  expect(
+    run([
+      ...pool.slice(0, 4),
+      pool[0],
+      { ...pool[7], quality: NaN },
+      { ...pool[8], year: 2021 },
+    ]),
+  ).toHaveLength(4);
+});

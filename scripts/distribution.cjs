@@ -1,4 +1,4 @@
-// Pass compiled engine directories in order: PR 40544c6, current, main 97be553.
+// Pass compiled engine directories in order: PR 40544c6, 985a7a9 (archived comparison only), main 97be553.
 const [before, after, legacy] = process.argv.slice(2);
 const assert = require("node:assert/strict");
 const { historicalInputs, score, hitPolicy } = require(after + "/hits");

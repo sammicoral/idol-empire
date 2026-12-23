@@ -49,6 +49,7 @@ export type Person = Entity<"person"> & {
   profile?: Profile;
   archived?: boolean;
   retired?: boolean;
+  retirement?: import("./past").CareerEnd;
   opinion?: { pressure: number; confidence: number; requests: string[] };
 };
 type Contract = Entity<"contract"> & {
@@ -73,6 +74,7 @@ export type Group = Entity<"group"> & {
     activity: import("./careers").Activity;
     market: string;
     disbandedOn?: string;
+    history?: import("./past").CareerEnd;
     generation: number;
   };
   membershipIds: Id<"membership">[];
@@ -105,6 +107,7 @@ export interface World {
   schemaVersion: 1;
   dataRevision?: 4;
   initialSongCount?: number;
+  pastRoster?: true;
   annualHits?: Record<number, Song["id"][]>;
   externalCreators?: Record<string, string>;
   worldContentVersion?: string;

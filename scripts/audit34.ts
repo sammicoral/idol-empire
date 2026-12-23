@@ -87,6 +87,9 @@ for (let seed = 0; seed < 100; seed++) {
     styles: unknown[][] = [];
   for (const g of groups)
     acts.set(g.id, { name: g.name, grade: g.brand!.grade });
+  for (const p of Object.values(w.people))
+    if (p.retired)
+      acts.set(p.id, { name: p.identity!.stage, grade: p.profile!.soloGrade! });
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId],
       profile = p.profile;
@@ -187,6 +190,18 @@ for (let seed = 0; seed < 100; seed++) {
       const n = music.filter((s) =>
         written(s).some((pid) => members.some((p) => p.id === pid)),
       ).length;
+      const lyricsOrMusic = music.filter((s) =>
+        ["作詞", "作曲"].some((role) =>
+          s.music!.contributors?.[role]?.some((pid) =>
+            members.some((p) => p.id === pid),
+          ),
+        ),
+      ).length;
+      assert(lyricsOrMusic > music.length / 2);
+      sample(
+        act.name + "團員詞或曲參與率（%）",
+        (100 * lyricsOrMusic) / music.length,
+      );
       const lower = act.name === "BTS" ? 0.75 : 0.8;
       assert(n / music.length >= lower && n / music.length <= lower + 0.150001);
       sample(act.name + "創作參與率（%）", (100 * n) / music.length);

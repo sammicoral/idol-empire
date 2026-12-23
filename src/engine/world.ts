@@ -1,3 +1,4 @@
+import { draftCohorts, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
 import { businessPlan } from "../data/content/business";
@@ -150,6 +151,7 @@ export function generate(setup: Setup, seed: number): World {
     schemaVersion: 1,
     worldContentVersion: version,
     dataRevision: 4,
+    pastRoster: true,
     initialSongCount: r.songs,
     contentRevision: 2,
     balanceVersion: "0.2",
@@ -381,10 +383,17 @@ export function generate(setup: Setup, seed: number): World {
     count: number,
     roster?: CoreMember[],
     fixedShares?: number[] | null,
+    history?: CareerEnd,
   ) {
     const id = `group-${i}` as const;
     const disbandedOn =
-      roster && name === "WILD CARD" ? "2018-12-31" : undefined;
+      roster && name === "WILD CARD" ? "2018-12-31" : history?.end;
+    if (name === "WILD CARD")
+      history = {
+        end: "2018-12-31",
+        peak: grade,
+        reason: "2018 年團體活動結束，未記錄詳細原因",
+      };
     const g: Group = {
       id,
       ...stamp(date),
@@ -401,6 +410,7 @@ export function generate(setup: Setup, seed: number): World {
         market,
         generation: era(+date.slice(0, 4)),
         disbandedOn,
+        history,
       },
     };
     if (!roster)
@@ -568,14 +578,15 @@ export function generate(setup: Setup, seed: number): World {
       market: year > 2010 ? "全球" : "韓國",
     });
   }
+  draftCohorts(w, acts.slice(core.length), stream(803));
   // Keep the global quotas exact. Rank slots, not people or abilities.
   const overseas = origin.filter((k) => k !== 0);
   pending
     .sort((a, b) => b.score - a.score)
     .forEach((slot) => slot.assign(overseas.pop() ?? 0));
   const roll = () => leadership(0, 99999) / 100000;
-  for (const g of generated) {
-    if (g.companyId === w.playerCompanyId) continue;
+  function appoint(g: Group) {
+    if (g.companyId === w.playerCompanyId) return;
     const memberships = g.membershipIds.map((id) => w.memberships[id]);
     const leader = chooseLeader(
       memberships.map((m) => w.people[m.personId]),
@@ -589,6 +600,7 @@ export function generate(setup: Setup, seed: number): World {
         (m.leaderFlag ? "隊長、" : "") + profile.position.replace("隊長、", "");
     }
   }
+  generated.forEach(appoint);
   const baselines = new Set(
     core.filter((g) => g[0] === 1).flatMap((g) => g[9].map((m) => m.stage)),
   );
@@ -622,6 +634,74 @@ export function generate(setup: Setup, seed: number): World {
         role === "staff" ? "核心職員" : "練習生",
       );
   }
+  // Append after all active IDs, including trainees and staff.
+  pending.length = 0;
+  const past = stream(509);
+  for (const [i, { year, company, solo, history }] of pastCareers(
+    past,
+  ).entries()) {
+    const date = annual(year, past),
+      tags = concepts[past(0, year < 2008 ? 1 : 5)];
+    const gender = i % 2 ? "男" : "女";
+    if (!solo) {
+      const [name, fandom] = chooseBrand(
+        available,
+        year,
+        5,
+        gender,
+        "韓國",
+        tags[0],
+        w.companies[company].profile!.focus,
+      );
+      makeGroup(
+        81 + i,
+        company,
+        name,
+        date,
+        gender,
+        grades[Math.max(1, rank(history.peak) - 2)],
+        fandom,
+        "已解散",
+        tags,
+        "韓國",
+        5,
+        undefined,
+        null,
+        history,
+      );
+    } else {
+      const p = addPerson(
+        "soloist",
+        company,
+        gender,
+        i % 4 ? "主唱" : "主Rapper",
+        date,
+      );
+      p.retirement = history;
+      p.retired = p.archived = true;
+      p.portraitAssetId = null;
+      const c = w.contracts[`contract-${sequence - 1}`];
+      c.status = "ended";
+      c.endOn = history.end;
+      p.profile!.soloGrade = grades[Math.max(1, rank(history.peak) - 2)];
+      p.profile!.style = tags[0];
+      acts.push({
+        id: p.id,
+        date,
+        company,
+        grade: p.profile!.soloGrade,
+        concept: tags[0],
+        market: "韓國",
+        end: history.end,
+      });
+    }
+    acts.at(-1)!.peak = history.peak;
+  }
+  const pastOrigins = pool(pending.length, past).filter((k) => k !== 0);
+  pending
+    .sort((a, b) => b.score - a.score)
+    .forEach((slot) => slot.assign(pastOrigins.pop() ?? 0));
+  generated.slice(66).forEach(appoint);
   for (const company of Object.values(w.companies)) {
     if (!company.profile || company.profile.strategy) continue;
     const earliest = acts
@@ -651,7 +731,7 @@ export function generate(setup: Setup, seed: number): World {
     const p = w.people[c.personId];
     if (!p.profile) continue;
     const grade = c.groupId ? w.groups[c.groupId].brand?.grade : undefined;
-    if (p.profile.soloStructure) {
+    if (p.profile.soloStructure && !p.archived) {
       const min = initialMinimum(p, w.companies[c.companyId]);
       const indices = [
         p.profile.soloStructure === "rap" ? 2 : 0,
@@ -666,8 +746,9 @@ export function generate(setup: Setup, seed: number): World {
       }
     }
     if (
+      !p.archived &&
       strength(p.profile.skills, p.profile) <
-      initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
+        initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
     )
       throw Error("未達開局能力標準");
     p.profile.potentialBySkill = p.profile.skills.map((s) =>

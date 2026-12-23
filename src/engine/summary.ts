@@ -20,7 +20,9 @@ export function summary(w: World) {
         .length,
       出道藝人: people.filter((p) => p.debutOn && !p.archived && !p.retired)
         .length,
-      其中獨唱藝人: people.filter((p) => p.roles.includes("soloist")).length,
+      其中獨唱藝人: people.filter(
+        (p) => p.roles.includes("soloist") && !p.retired && !p.archived,
+      ).length,
       練習生: people.filter((p) => p.roles.includes("trainee")).length,
       核心員工: people.filter((p) => p.roles.includes("staff")).length,
       歷史歌曲: Object.keys(w.songs).length,

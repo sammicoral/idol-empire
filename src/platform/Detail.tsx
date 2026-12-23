@@ -89,6 +89,26 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             </div>
           </>
         )}
+        {v.lists.歷史陣容.some(
+          (x) =>
+            x.company === e.id &&
+            (x.kind === "團體" || x.tag === "已退役 Solo"),
+        ) && (
+          <>
+            <h3>歷史事業</h3>
+            <div className="panel results">
+              {v.lists.歷史陣容
+                .filter(
+                  (x) =>
+                    x.company === e.id &&
+                    (x.kind === "團體" || x.tag === "已退役 Solo"),
+                )
+                .map((x) => (
+                  <Link key={x.id} id={x.id} v={v} />
+                ))}
+            </div>
+          </>
+        )}
         {e.history && (
           <>
             <h3>公司沿革</h3>
@@ -236,7 +256,9 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                     年齡: e.age + " 歲",
                     國籍: e.nationality ?? "未有資料",
                     狀態: e.archived
-                      ? "歷史成員"
+                      ? e.tag === "已退役 Solo"
+                        ? "已退役"
+                        : "歷史成員"
                       : e.kind === "員工"
                         ? "在職"
                         : e.kind === "練習生"

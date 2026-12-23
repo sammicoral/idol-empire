@@ -4,7 +4,7 @@ import { rank, type Grade } from "../data/content/core";
 export const hitPolicy = {
   weights: [30, 20, 25, 15, 10],
   scales: [21, 6, 100],
-  minimum: 42,
+  closeGap: 7,
   maximum: 8,
 };
 export type Impact = {
@@ -19,8 +19,8 @@ export type Impact = {
 const normalize = (n: number, scale: number) =>
   1 - Math.exp(-Math.max(0, n) / scale);
 const unit = (n: number) => Math.min(1, Math.max(0, n / 100));
-export function score(x: Impact) {
-  const [a, b, c] = hitPolicy.scales;
+export function score(x: Impact, scales = hitPolicy.scales) {
+  const [a, b, c] = scales;
   // days is the union of number-one dates across charts.
   return [
     normalize(x.days, a),
@@ -41,26 +41,42 @@ export function settle(
   const used = new Set(Object.values(ledger).flat());
   for (let y = start; y < end; y++) {
     if (Object.hasOwn(ledger, y)) continue;
-    const pool = new Map<Song["id"], number>();
+    const candidates = new Map<Song["id"], Impact>();
     for (const x of inputs) {
-      const s = w.songs[x.id];
+      const song = w.songs[x.id];
       if (
-        !s ||
+        !song ||
         x.year !== y ||
-        +s.releasedOn.slice(0, 4) > y ||
+        +song.releasedOn.slice(0, 4) > y ||
         used.has(x.id) ||
-        !(x.days || x.wins || x.discussion)
+        ![x.days, x.wins, x.discussion, x.quality, x.popularity].every(
+          (n) => Number.isFinite(n) && n >= 0,
+        ) ||
+        x.quality > 100 ||
+        x.popularity > 100
       )
         continue;
-      const value = score(x);
-      if (value >= hitPolicy.minimum)
-        pool.set(x.id, Math.max(value, pool.get(x.id) ?? 0));
+      const existing = candidates.get(x.id);
+      if (!existing || score(x) > score(existing)) candidates.set(x.id, x);
     }
-    const limit = Math.min(hitPolicy.maximum, 5 + Math.floor(pool.size / 25));
-    ledger[y] = [...pool]
-      .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
-      .slice(0, limit)
-      .map(([id]) => id);
+    const batch = [...candidates.values()];
+    const scales = (["days", "wins", "discussion"] as const).map(
+      (k) => batch.reduce((sum, x) => sum + x[k], 0) / batch.length || 1,
+    );
+    const ranked = batch
+      .map((x) => ({ id: x.id, value: score(x, scales) }))
+      .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
+    const limit =
+      ranked.length < 5
+        ? ranked.length
+        : 5 +
+          ranked
+            .slice(5, hitPolicy.maximum)
+            .filter(
+              (x, i) =>
+                ranked[4].value - x.value <= hitPolicy.closeGap / (i + 1),
+            ).length;
+    ledger[y] = ranked.slice(0, limit).map((x) => x.id);
     ledger[y].forEach((id) => used.add(id));
   }
 }

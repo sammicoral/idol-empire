@@ -26,122 +26,197 @@ export const yearsBand = (years: number) =>
   [1, 2, 4, 7, 10, 15, Infinity].findIndex((y) => years < y);
 export const baseline = [1, 4, 8, 15, 20, 25, 30];
 export const high = [4, 10, 20, 30, 45, 60, 80];
-// Give every act a tenure-based floor before sharing the remaining budget.
-// Prior peaks are seeded proxies, not stored market events.
+export const annualBase = Array.from(
+  { length: 20 },
+  (_, i) => 100 + Math.round((i * 100) / 19),
+);
+export function annualBudgets(int: Draw, count: number) {
+  const capacity = annualBase.map((b) => Math.round((b * count) / 3000));
+  // Pairwise transfers keep the sum exact, with no catch-all final year.
+  const order = shuffled(
+    capacity.map((_, i) => i),
+    int,
+  );
+  const correction = count - capacity.reduce((a, b) => a + b, 0);
+  for (const i of order.slice(0, Math.abs(correction)))
+    capacity[i] += Math.sign(correction);
+  for (let i = 0; i < 20; i += 2) {
+    const a = order[i],
+      b = order[i + 1],
+      bound = Math.floor(0.14 * Math.min(capacity[a], capacity[b]));
+    const change = int(-bound, bound);
+    capacity[a] += change;
+    capacity[b] -= change;
+  }
+  return capacity;
+}
 export function releasePlan(w: World, acts: Act[], int: Draw) {
+  const cap = annualBudgets(int, rules.songs);
   const rows = acts.map((a) => {
     const g = w.groups[a.id as keyof World["groups"]],
       profile = w.companies[a.company].profile;
-    const start = Date.parse(a.date),
-      end = Date.parse(a.end ?? "2019-12-31");
-    const years = (end - start) / day / 365.25,
-      band = yearsBand(years);
-    const top = rank(a.grade) >= rank("S"),
-      range = g && coreTargets[g.name];
-    const peak = int(25, 100) / 100,
-      current = rank(a.grade) / 8;
-    const late =
-      g?.brand?.activity === "休團"
-        ? 0.72
-        : g?.brand?.activity === "低頻率活動"
-          ? 0.83
-          : g?.brand?.activity === "個人活動為主"
-            ? 0.9
-            : 1;
+    const start = +a.date.slice(0, 4) - 2000,
+      end = a.end ? +a.end.slice(0, 4) - 2000 : 19;
+    const years =
+      (Date.parse(a.end ?? "2019-12-31") - Date.parse(a.date)) / day / 365.25;
+    const band = yearsBand(years),
+      top = !a.end && rank(a.grade) >= 6;
+    const range = g && coreTargets[g.name];
+    const peak = rank(a.peak ?? a.grade) / 8,
+      pace = int(75, 125) / 100;
     const resources =
       1 + Math.max(0, companySizes.indexOf(companySize(profile?.size))) * 0.06;
-    const music = /音樂|創作|歌手/.test(profile?.focus ?? "") ? 1.12 : 1;
+    const frequency =
+      g?.brand?.activity === "休團"
+        ? 0.7
+        : g?.brand?.activity === "低頻率活動"
+          ? 0.8
+          : g?.brand?.activity === "個人活動為主"
+            ? 0.85
+            : 1;
     const weight =
-      (high[band] - baseline[band]) *
-      (0.2 + 0.45 * peak + 0.35 * current) *
+      (0.45 + peak) *
+      pace *
       resources *
-      music *
+      frequency *
       (g ? 1 : 0.91) *
-      (+a.date.slice(0, 4) < 2010 ? 1.12 : 1) *
-      late;
-    const hard = top ? 30 : Math.min(5, baseline[band]);
-    const goal = range ? int(...range) : Math.max(hard, baseline[band]);
+      (/音樂|創作|歌手/.test(profile?.focus ?? "") ? 1.12 : 1);
+    const target = range
+      ? int(...range)
+      : Math.max(
+          1,
+          (baseline[band] + (high[band] - baseline[band]) * peak) * weight,
+        );
     return {
       a,
       start,
       end,
-      late,
-      years,
       top,
       range,
-      hard,
-      goal,
+      years,
       weight,
-      count: hard,
+      target,
+      band,
+      frequency,
+      n: 0,
+      slots: Array<number>(20).fill(0),
     };
   });
-  let left = rules.songs - rows.reduce((n, x) => n + x.hard, 0);
-  if (left < 0) throw Error("歷史曲庫不足，最低需求超出 " + -left + " 首");
-  // Largest remainder keeps the budget exact even for unusually many top acts.
-  function allocate(
-    weight: (x: (typeof rows)[number]) => number,
-    amount: number,
-  ) {
-    const total = rows.reduce((n, x) => n + weight(x), 0);
-    if (!total) return;
-    const fractions = rows
-      .map((x) => {
-        const share = (amount * weight(x)) / total,
-          n = Math.floor(share);
-        x.count += n;
-        left -= n;
-        return { x, part: share - n };
-      })
-      .sort((a, b) => b.part - a.part);
-    const remainder =
-      amount -
-      fractions.reduce(
-        (n, { x }) => n + Math.floor((amount * weight(x)) / total),
-        0,
-      );
-    for (const { x } of fractions.slice(0, remainder)) {
-      x.count++;
-      left--;
+  type Row = (typeof rows)[number];
+  function take(r: Row, y: number, n: number) {
+    cap[y] -= n;
+    r.slots[y] += n;
+    r.n += n;
+  }
+  // Place complete album reservations first, favouring slack within each window.
+  function place(r: Row, amount: number, full = false) {
+    while (amount > 0) {
+      let best = -Infinity,
+        year = -1;
+      for (let y = r.start; y <= r.end; y++) {
+        if (cap[y] < (full ? amount : 1)) continue;
+        const score =
+          cap[y] / annualBase[y] -
+          r.slots[y] / 10 -
+          (y - r.start) * 0.024 +
+          int(0, 15) / 100;
+        if (score > best) {
+          best = score;
+          year = y;
+        }
+      }
+      if (year < 0)
+        throw Error(
+          "活動窗口容量不足 " + r.a.id + " " + r.a.date + " " + amount,
+        );
+      const size = full ? amount : Math.min(amount, cap[year], int(5, 11));
+      take(r, year, size);
+      amount -= size;
     }
   }
-  const need = rows.reduce((n, x) => n + x.goal - x.hard, 0);
-  allocate((x) => x.goal - x.hard, Math.min(need, left));
-  allocate((x) => (x.range ? 0 : x.weight), left);
-  if (left) throw Error("曲庫預算不一致");
-  return rows
-    .flatMap(({ a, start, end, late, years, top, count }) => {
-      const sizes: number[] = [];
-      if (top)
-        for (let i = 0; i < 2; i++) {
-          const n = years < 1 ? 15 : int(9, 13);
-          sizes.push(n);
-          count -= n;
+  const priority = rows
+    .slice()
+    .sort(
+      (x, y) =>
+        x.end - x.start - (y.end - y.start) ||
+        y.start - x.start ||
+        Number(y.top) - Number(x.top),
+    );
+  for (const r of priority) {
+    if (r.top) {
+      place(r, 10, true);
+      place(r, 10, true);
+    }
+    const minimum = r.range
+      ? r.range[0]
+      : r.a.end
+        ? Math.round(7 + Math.min(8, r.years) * r.weight)
+        : [1, 3, 5, 7, 9, 11, 14][r.band];
+    place(r, Math.max(r.top ? 30 : 0, minimum) - r.n);
+  }
+  for (const r of priority)
+    if (r.range) {
+      const spare = cap.slice(r.start, r.end + 1).reduce((n, x) => n + x, 0);
+      place(r, Math.min(spare, r.target - r.n));
+    }
+  // Share each remaining year among legal careers, taking prior allocations
+  // into account. Only then package each act-year into distinct releases.
+  for (let y = 0; y < 20; y++) {
+    const candidates = rows.filter(
+      (r) => r.start <= y && r.end >= y && !r.range,
+    );
+    while (cap[y]) {
+      let best = -1,
+        chosen: Row | undefined;
+      for (const r of candidates) {
+        const phase = (y - r.start) / Math.max(1, r.end - r.start);
+        const affinity =
+          phase > r.frequency ? 0.2 : 1 - Math.abs(0.45 - phase) * 0.35;
+        const merit =
+          (affinity * r.weight * int(80, 120)) /
+          ((1 + r.n / r.target) ** 2 * (1 + r.slots[y] / 4) ** 2);
+        if (merit > best) {
+          chosen = r;
+          best = merit;
         }
-      while (count) {
-        const n =
-          count <= 7
-            ? count
-            : Math.min(
-                count,
-                years > 6 && int(0, 2) > 0 ? int(8, 13) : int(2, 7),
-              );
-        sizes.push(n);
-        count -= n;
       }
-      const order = shuffled(sizes, int);
-      return order.map((length, i) => {
+      if (!chosen) throw Error("無可用發行事業 " + (2000 + y));
+      take(chosen, y, Math.min(cap[y], y < 8 ? int(6, 12) : int(3, 9)));
+    }
+  }
+  const plan: { a: Act; date: string; length: number }[] = [];
+  for (const r of rows) {
+    const { a } = r;
+    let albums = 0;
+    r.slots.forEach((n, y) => {
+      if (!n) return;
+      const sizes: number[] = [];
+      while (n) {
+        const size = n >= 20 ? 10 : n > 15 ? n - 8 : n;
+        sizes.push(size);
+        n -= size;
+        if (size >= 8) albums++;
+      }
+      const start = Date.parse(y === r.start ? a.date : 2000 + y + "-01-01");
+      const end =
+        Date.parse(y === r.end && a.end ? a.end : 2000 + y + "-12-31") -
+        (a.end && y === r.end ? day : 0);
+      sizes.forEach((length, i) => {
         const fraction =
-          i === 0 ? 0 : (i + int(-15, 15) / 100) / (order.length - 0.7);
-        return {
+          (i + (i === 0 && y === r.start ? 0 : int(10, 90) / 100)) /
+          sizes.length;
+        plan.push({
           a,
           length,
-          date: new Date(start + (end - start) * late * fraction)
+          date: new Date(start + fraction * (end - start))
             .toISOString()
             .slice(0, 10),
-        };
+        });
       });
-    })
-    .sort((x, y) => x.date.localeCompare(y.date));
+    });
+    if (r.top && (albums < 2 || r.n < 30)) throw Error("頂流作品不足 " + a.id);
+  }
+  return plan.sort((x, y) => x.date.localeCompare(y.date));
 }
 export const families = [
   ["Ballad", "Acoustic", "Jazz", "R&B"],

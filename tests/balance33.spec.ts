@@ -159,12 +159,21 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
       "目前沒有旗下團體",
     );
     await fits();
+    await go("藝人資料庫");
+    await menu.selectOption("已退役 Solo");
+    await expect(page.locator(".entity")).toHaveCount(15);
+    await page.locator(".entity .identity a").first().click();
+    await expect(page.locator(".content")).toContainText("退役日期");
+    await fits();
     await go("團體資料庫");
     await expect(page.getByLabel("團體性別")).not.toBeVisible();
     await page.locator(".groupFilters summary").click();
 
     await page.getByLabel("活動狀態").selectOption("已解散");
-    await expect(page.locator(".entity")).toContainText("WILD CARD");
+    await expect(page.locator(".entity")).toHaveCount(20);
+    await expect(
+      page.locator(".entity").filter({ hasText: "WILD CARD" }),
+    ).toHaveCount(1);
     await page.getByText("清除篩選").click();
     await page.getByLabel("團體性別").selectOption("男團");
     await page.locator('select[aria-label="人氣等級"]').selectOption("SSS");
