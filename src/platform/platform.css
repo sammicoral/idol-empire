@@ -528,7 +528,7 @@
     padding: 4px 0;
     gap: 2px;
   }
-  .datebar .timeActions button:first-child svg {
+  .datebar .timeActions .advancePrimary svg {
     display: none;
   }
   .platform .datebar button {
@@ -994,25 +994,19 @@
   min-height: 44px;
   min-width: 44px;
 }
-.platform .datebar .timeActions button:first-child {
+.platform .datebar .timeActions .advancePrimary {
   background: var(--accent);
   color: var(--panel);
   padding-inline: 12px;
 }
-.platform .datebar .timeActions button:last-child svg {
-  display: block;
-}
-.timeChoices {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.timeChoices label {
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
+@media (max-width: 390px) {
+  .platform .datebar .timeActions button {
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  .datebar time {
+    font-size: 12px;
+  }
 }
 .platform dialog .modalClose {
   width: 44px;
@@ -1028,30 +1022,6 @@
 .platform dialog .modalClose:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -6px;
-}
-.timeChoices input[type="date"] {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-inline-size: 0;
-  min-height: 44px;
-  display: block;
-  color-scheme: light;
-  font: inherit;
-  font-size: 16px;
-  min-width: 0;
-  width: 100%;
-  background: var(--bg);
-  color: inherit;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 10px;
-}
-[data-theme="dark"] .timeChoices input[type="date"] {
-  color-scheme: dark;
-}
-.timeChoices input::-webkit-date-and-time-value {
-  min-width: 0;
-  text-align: start;
 }
 .datebar progress {
   display: block;

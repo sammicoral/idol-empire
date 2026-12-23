@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronsRight } from "lucide-react";
+import { ChevronsRight } from "lucide-react";
 import {
   type Advance,
   begin,
-  dateRange,
-  nextDate,
+  hasLongTarget,
   resolveDecision,
   runner,
 } from "../engine/time";
@@ -20,9 +19,7 @@ export function TimeBar({
   world: World;
   update: (w: World) => void;
 }) {
-  const [options, open] = useState(false),
-    [date, select] = useState(""),
-    [error, fail] = useState("");
+  const [error, fail] = useState("");
   const [progress, show] = useState<Progress>();
   const active = useRef(false),
     stop = useRef(false),
@@ -34,23 +31,22 @@ export function TimeBar({
       stop.current = true;
     };
   }, []);
-  const { min, max } = dateRange(world.gameDate);
-  const outOfRange = date < min || date > max;
+  const legacy = hasLongTarget(world);
   const c = world.clock,
     pending = c?.agenda.find((a) => a.id === c.pending),
-    next = nextDate(world);
+    resumeLabel = legacy ? "完成當日" : "繼續推進";
   async function run(mode?: Advance, cancel = false) {
     if (active.current) return;
     let draft: ReturnType<typeof begin>;
     try {
       draft = pending ? resolveDecision(world, pending.id) : begin(world, mode);
     } catch {
-      fail("請選擇有效且晚於目前的日期。");
+      fail("無法開始推進，請確認目前的存檔進度。");
       return;
     }
     active.current = true;
     stop.current = cancel;
-    open(false);
+
     fail("");
     const target = draft.clock.target!;
     const status = (stage: string) =>
@@ -73,7 +69,7 @@ export function TimeBar({
       draft = begin(checkpoint);
       const step = runner(draft);
       for (;;) {
-        const result = step(28, stop.current);
+        const result = step(1, stop.current);
         if (result !== "running") break;
         status("逐日結算中");
         await new Promise<void>((ok) => requestAnimationFrame(() => ok()));
@@ -103,72 +99,28 @@ export function TimeBar({
         <small>第 {world.weekIndex + 1} 週</small>
       </time>
       <div className="timeActions">
+        {c?.target ? (
+          !pending && (
+            <button disabled={!!progress} onClick={() => run(undefined, true)}>
+              停止
+            </button>
+          )
+        ) : (
+          <button disabled={!!progress} onClick={() => run("day")}>
+            推進一日
+          </button>
+        )}
         <button
+          className="advancePrimary"
           disabled={!!progress || !!pending}
           onClick={() => run(c?.target ? undefined : "week")}
         >
           <ChevronsRight size={16} />
-          {c?.target ? "繼續推進" : "推進至下週"}
+          {c?.target ? resumeLabel : "推進至下週"}
         </button>
-        {c?.target && !pending && (
-          <button
-            disabled={!!progress}
-            onClick={() => {
-              void run(undefined, true);
-            }}
-          >
-            停止
-          </button>
-        )}
-        {!c?.target && (
-          <button
-            aria-label="其他推進方式"
-            disabled={!!progress}
-            onClick={() => {
-              select("");
-              open(true);
-            }}
-          >
-            <ChevronDown size={18} />
-          </button>
-        )}
       </div>
-      {options && (
-        <Modal title="時間推進" close={() => open(false)}>
-          <div className="timeChoices">
-            <button onClick={() => run("day")}>推進一天</button>
-            <button onClick={() => run("month")}>推進一個月</button>
-            <button disabled={!next} onClick={() => run("next")}>
-              下一個重要行程 · {next ?? "尚無行程"}
-            </button>
-            <label>
-              指定日期
-              <input
-                type="date"
-                value={date}
-                min={min}
-                max={max}
-                aria-describedby="time-range"
-                aria-invalid={!!date && outOfRange}
-                onChange={(e) => select(e.target.value)}
-              />
-            </label>
-            <small id="time-range">
-              可選範圍：{min} 至 {max}
-            </small>
-            {date && outOfRange && (
-              <span role="alert">
-                請選擇上述範圍內的日期，最遠可推進一個曆月。
-              </span>
-            )}
-            <button
-              disabled={!date || outOfRange}
-              onClick={() => run({ date })}
-            >
-              推進至指定日期
-            </button>
-          </div>
-        </Modal>
+      {legacy && !pending && (
+        <small>舊存檔目標超過七天，續行只完成當日結算。</small>
       )}
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
@@ -199,8 +151,14 @@ export function TimeBar({
           <p>
             {world.gameDate} · {pending.title}
           </p>
-          <p>原定推進至 {c?.target}</p>
-          <button onClick={() => run()}>確認處理並繼續</button>
+          <p>
+            {legacy
+              ? "舊存檔目標超過七天，處理後只完成當日結算。"
+              : "原定推進至 " + c?.target}
+          </p>
+          <button onClick={() => run()}>
+            {legacy ? "確認處理並完成當日" : "確認處理並繼續"}
+          </button>
         </Modal>
       )}
     </div>
