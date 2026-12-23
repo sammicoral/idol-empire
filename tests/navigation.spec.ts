@@ -17,6 +17,13 @@ test("最窄手機逐頁檢查功能入口、未開放提示及固定工具列",
   await page.getByLabel("展開功能選單").click();
   await expect(page.locator("dialog .sideLinks a")).toHaveCount(pages.length);
   await page.getByLabel("關閉").click();
+  const bar = page.locator(".datebar");
+  const week = bar.getByRole("button", { name: "推進一週", exact: true });
+  const more = bar.getByRole("button", { name: "其他推進方式", exact: true });
+  await more.click();
+  const choices = page.getByRole("dialog", { name: "時間推進" });
+  await expect(choices.getByRole("button", { name: "推進一天" })).toBeEnabled();
+  await choices.getByRole("button", { name: "關閉" }).click();
   for (const name of [...pages, "全站搜尋"]) {
     if (name === "返回主選單") continue;
     await page.evaluate((hash) => (location.hash = hash), href(name));
@@ -29,6 +36,7 @@ test("最窄手機逐頁檢查功能入口、未開放提示及固定工具列",
       await page.evaluate(() => document.documentElement.scrollWidth),
       name,
     ).toBe(320);
-    await expect(page.locator(".datebar button")).toBeDisabled();
+    await expect(week).toBeEnabled();
+    await expect(more).toBeEnabled();
   }
 });
