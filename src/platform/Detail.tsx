@@ -17,15 +17,9 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
       <>
         <h3>參與創作</h3>
         <div className="panel results">
-          {v.lists.音樂作品
-            .filter((song) =>
-              Object.values(song.credits ?? {}).some((ids) =>
-                ids.includes(e.id),
-              ),
-            )
-            .map((song) => (
-              <Link key={song.id} v={v} id={song.id} />
-            ))}
+          {(v.songsByCreator.get(e.id) ?? []).map((song) => (
+            <Link key={song.id} v={v} id={song.id} />
+          ))}
         </div>
       </>
     );

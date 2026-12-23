@@ -1,3 +1,4 @@
+import { companySize } from "../engine/companySize";
 import { hitIndex } from "../engine/hits";
 import { levels, scenarios, unit } from "../data/balance";
 import type { World } from "../engine/model";
@@ -70,12 +71,14 @@ export function project(w: World) {
     name: c.name,
     kind: "公司",
     date: c.foundedOn,
-    tag: c.id === owner ? "玩家公司" : (c.profile?.size ?? "競爭公司"),
+    tag:
+      companySize(c.profile?.size) ||
+      (c.id === owner ? "玩家公司" : "競爭公司"),
     history: c.profile?.history.map(historyText),
     facts: c.profile
       ? {
           定位: c.profile.focus,
-          規模: c.profile.size,
+          規模: companySize(c.profile.size),
           ...(c.profile.strategy
             ? {
                 ...(c.profile.listingYear
@@ -236,6 +239,27 @@ export function project(w: World) {
       .map((t) => t.year + " " + t.name),
   }));
   const all = [...companies, ...groups, ...people, ...songs, ...albums];
+  function index(entries: Entry[], keys: (e: Entry) => string[]) {
+    const result = new Map<string, Entry[]>();
+    for (const entry of entries)
+      for (const id of new Set(keys(entry))) {
+        if (!result.has(id)) result.set(id, []);
+        result.get(id)!.push(entry);
+      }
+    return result;
+  }
+  const releasesByArtist = index(
+    [...albums].sort((a, b) => b.date.localeCompare(a.date)),
+    (e) => [
+      e.performer!,
+      ...(e.participants ?? []),
+      ...(e.collaborators ?? []),
+      ...(e.creators ?? []),
+    ],
+  );
+  const songsByCreator = index(songs, (e) =>
+    Object.values(e.credits ?? {}).flat(),
+  );
   const byId = new Map(all.map((e) => [e.id, e]));
   for (const [id, name] of Object.entries(w.externalCreators ?? {}))
     byId.set(id, { id, name, kind: "外部創作者", tag: "創作", date: "" });
@@ -294,6 +318,8 @@ export function project(w: World) {
   return {
     owner,
     byId,
+    releasesByArtist,
+    songsByCreator,
     lists,
     date: w.gameDate,
     week: w.weekIndex + 1,

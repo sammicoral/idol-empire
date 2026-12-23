@@ -70,6 +70,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
   test("名單、返回、舊色、病休與作品 " + width, async ({ page }) => {
     const w = generate(setup, 7);
 
+    w.companies["company-4"].profile!.size = "四大娛樂公司";
     const v = project(w),
       group = v.lists.團體資料庫.find((g) => g.name === "BTS")!;
     const custom =
@@ -130,6 +131,26 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     );
     await fits();
     await go("競爭公司");
+    await expect(page.locator(".filters .pair")).toHaveCount(0);
+    const menu = page.locator('select[aria-label="篩選"]');
+    await expect(menu.locator("option")).toHaveText([
+      "全部分類",
+      "小型及獨立公司",
+      "中型公司",
+      "中大型公司",
+      "娛樂龍頭公司",
+    ]);
+    await menu.selectOption("娛樂龍頭公司");
+    await expect(page.locator(".companies .line:not(.headings)")).toHaveCount(
+      4,
+    );
+    await page.getByLabel("排序", { exact: true }).selectOption("日期由新到舊");
+    await page.getByLabel("搜尋名稱").fill("AURA");
+    await expect(page.locator(".companies .line:not(.headings)")).toHaveCount(
+      1,
+    );
+    await page.locator(".companies .identity a").click();
+    await expect(page.getByRole("main")).toContainText("娛樂龍頭公司");
     await expect(page.locator(".filters .pair")).toHaveCount(0);
     await go("company-23", "27 Music");
     await expect(page.locator(".content")).toContainText("旗下 Solo 藝人");

@@ -249,7 +249,7 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
   await expect(main).toContainText("1,500");
   await expect(main.locator(".line:not(.headings)")).toHaveCount(24);
   console.log(
-    "2000 首作品導覽至首批 24 筆可見耗時（毫秒）",
+    "1500 首作品導覽至首批 24 筆可見耗時（毫秒）",
     Date.now() - before,
   );
   await main.getByText("下一頁").click();

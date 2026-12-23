@@ -150,6 +150,7 @@ export function generate(setup: Setup, seed: number): World {
     schemaVersion: 1,
     worldContentVersion: version,
     dataRevision: 4,
+    initialSongCount: r.songs,
     contentRevision: 2,
     balanceVersion: "0.2",
     worldSeed: seed,
@@ -196,7 +197,7 @@ export function generate(setup: Setup, seed: number): World {
         focus,
         size:
           i < 4
-            ? "四大娛樂公司"
+            ? "娛樂龍頭公司"
             : i < 10
               ? "中大型公司"
               : i < 20
@@ -674,6 +675,7 @@ export function generate(setup: Setup, seed: number): World {
     );
   }
   catalogue(w, acts, int);
+  if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");
   historicalHits(w);
   w.rngState = state();
   return w;

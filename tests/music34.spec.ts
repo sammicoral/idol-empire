@@ -115,7 +115,7 @@ test("核心創作固定、單曲風、正規專輯、年度及公開投影", ()
   const w = generate(setup, 3),
     v = project(w);
   const songs = Object.values(w.songs);
-  expect(songs).toHaveLength(2000);
+  expect(songs).toHaveLength(3000);
   expect(new Set(Object.values(w.annualHits!).flat()).size).toBe(
     Object.values(w.annualHits!).flat().length,
   );
@@ -252,4 +252,52 @@ test("年度金星及歌曲署名連結", async ({ page }) => {
   await expect(page.locator(".content .hitStar")).toBeVisible();
   await expect(page.locator(".content")).toContainText("年度熱門歌曲");
   await expect(page.locator('dd a[href*="person-"]').first()).toBeVisible();
+});
+import { companySizes } from "../src/engine/companySize";
+import { directoryRows } from "../src/platform/Directory";
+import { coreTargets } from "../src/engine/discography";
+import { policy } from "../src/engine/ability";
+test("公司規模可變且舊名相容，完整曲庫與索引", () => {
+  const w = generate(setup, 0);
+  w.companies["company-1"].profile!.size = "四大娛樂公司";
+  const other = w.companies["company-9"];
+  other.profile!.size = "娛樂龍頭公司";
+  expect(policy(other).homegrownGroupMinimum).toBe(75);
+  const v = project(w);
+  for (const list of [v.lists.公司資料庫, v.lists.競爭公司]) {
+    expect(directoryRows(list, "", companySizes[3], "名稱")).toHaveLength(5);
+    expect(directoryRows(list, "AURA", companySizes[3], "名稱")).toHaveLength(
+      1,
+    );
+  }
+  expect(v.byId.get("company-1")!.facts!.規模).toBe(companySizes[3]);
+  const last = v.lists.音樂作品.at(-1)!;
+  expect(
+    directoryRows(v.lists.音樂作品, last.name, last.tag, "名稱"),
+  ).toContain(last);
+  expect(
+    v.releasesByArtist.get(last.performer!)!.some((a) => a.id === last.album),
+  ).toBeTruthy();
+  for (const id of Object.values(last.credits!).flat())
+    expect(v.songsByCreator.get(id)).toContain(last);
+});
+test("核心曲量與詞曲參與", () => {
+  const w = generate({ ...setup, mode: 0 }, 0);
+  for (const g of Object.values(w.groups)) {
+    const target = coreTargets[g.name];
+    if (!target) continue;
+    const songs = Object.values(w.songs).filter((s) => s.performerId === g.id);
+    expect(songs.length).toBeGreaterThanOrEqual(target[0]);
+    expect(songs.length).toBeLessThanOrEqual(target[1]);
+    if (fixedWriting[g.name]) {
+      const members = g.membershipIds.map((id) => w.memberships[id].personId);
+      expect(
+        songs.filter((s) =>
+          ["作詞", "作曲"].some((r) =>
+            s.music?.contributors?.[r]?.some((id) => members.includes(id)),
+          ),
+        ).length,
+      ).toBeGreaterThan(songs.length / 2);
+    }
+  }
 });

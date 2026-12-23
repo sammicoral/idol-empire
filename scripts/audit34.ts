@@ -73,7 +73,7 @@ for (let seed = 0; seed < 100; seed++) {
   const albums = Object.values(w.albums!),
     songs = Object.values(w.songs),
     groups = Object.values(w.groups);
-  assert.equal(songs.length, 2000);
+  assert.equal(songs.length, 3000);
   releases.push(albums.length);
   const byAct = new Map<string, Album[]>();
   for (const a of albums) {
@@ -125,7 +125,7 @@ for (let seed = 0; seed < 100; seed++) {
     const applies = [
       true,
       !!g &&
-        company.profile?.size === "四大娛樂公司" &&
+        company.profile?.size === "娛樂龍頭公司" &&
         p.trainedBy === p.debutCompanyId,
       !!g && rank(grade!) >= 6,
       !g && rank(grade!) >= 6,
@@ -365,7 +365,7 @@ sections.push(
     "檢查|樣本|違規",
     [
       "現役 65",
-      "四大自培 75",
+      "龍頭自培 75",
       "頂流團員 80",
       "頂流 Solo 80",
       "女團外貌 75",

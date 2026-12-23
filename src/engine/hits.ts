@@ -64,7 +64,7 @@ export function settle(
     ledger[y].forEach((id) => used.add(id));
   }
 }
-export function historicalHits(w: World) {
+export function historicalInputs(w: World) {
   const { int } = random(w.worldSeed ^ 0x41ac);
   const inputs = Object.values(w.songs).map((s) => {
     const year = +s.releasedOn.slice(0, 4);
@@ -92,7 +92,10 @@ export function historicalHits(w: World) {
       wins: int(0, 10) * reach ** 3,
     };
   });
-  settle(w, w.gameDate, inputs, 2000);
+  return inputs;
+}
+export function historicalHits(w: World) {
+  settle(w, w.gameDate, historicalInputs(w), 2000);
 }
 export function hitIndex(w: World) {
   const years = new Map<string, number>(),

@@ -1,3 +1,4 @@
+import { companySizes } from "../engine/companySize";
 import {
   Summary,
   TraineeFilters,
@@ -6,7 +7,7 @@ import {
   numeric,
 } from "./Trainees";
 import { activities } from "../engine/careers";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
 import { type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
@@ -47,6 +48,16 @@ export function Link({ v, id }: { v: View; id: string }) {
     <>未有資料</>
   );
 }
+const collator = new Intl.Collator("zh-TW");
+const keys = new WeakMap<Entry, string>();
+function searchKey(e: Entry) {
+  let key = keys.get(e);
+  if (key === undefined) {
+    key = normalize(e.name + " " + (e.keywords ?? ""));
+    keys.set(e, key);
+  }
+  return key;
+}
 export function directoryRows(
   items: Entry[],
   query: string,
@@ -54,14 +65,11 @@ export function directoryRows(
   order: string,
 ) {
   const key = normalize(query);
-  const collator = new Intl.Collator("zh-TW");
+
   return items
     .filter(
       (e) =>
-        (!filter || e.tag === filter) &&
-        normalize(
-          e.name + " " + ("keywords" in e ? (e.keywords ?? "") : ""),
-        ).includes(key),
+        (!filter || e.tag === filter) && (!key || searchKey(e).includes(key)),
     )
     .sort((a, b) =>
       order === "人氣等級"
@@ -137,19 +145,27 @@ export function Directory({
   const [f, update] = useState(defaults),
     [desc, reverse] = useState(true);
   const training = page === "練習生";
-  const filtered = directoryRows(
-    groups
-      ? (criteria.活動狀態 === "已解散" ? selectable : items).filter((e) =>
-          Object.entries(criteria).every(([k, x]) => !x || fields[k](e) === x),
-        )
-      : items,
-    query,
-    tag,
-    training && numeric.includes(order) ? "名稱" : order,
+  const filtered = useMemo(
+    () =>
+      directoryRows(
+        groups
+          ? (criteria.活動狀態 === "已解散" ? selectable : items).filter((e) =>
+              Object.entries(criteria).every(
+                ([k, x]) => !x || fields[k](e) === x,
+              ),
+            )
+          : items,
+        query,
+        tag,
+        training && numeric.includes(order) ? "名稱" : order,
+      ),
+    [criteria, groups, items, v, query, tag, order, training],
   );
   const result = training ? traineeRows(filtered, f, order, desc) : filtered,
     batch = result.slice(index * size, (index + 1) * size);
-  const tags = [...new Set(selectable.map((e) => e.tag))].sort();
+  const tags = companies
+    ? companySizes
+    : [...new Set(selectable.map((e) => e.tag))].sort();
   function row(e: Entry) {
     const role = tabular ? "cell" : undefined;
     const id = e.performer ?? e.group ?? e.company;

@@ -104,6 +104,7 @@ type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
   schemaVersion: 1;
   dataRevision?: 4;
+  initialSongCount?: number;
   annualHits?: Record<number, Song["id"][]>;
   externalCreators?: Record<string, string>;
   worldContentVersion?: string;

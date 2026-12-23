@@ -353,7 +353,9 @@ export function validateContent(w: World) {
   }
   verify(
     tracks.size === Object.keys(w.songs).length &&
-      tracks.size === (w.worldContentVersion === "0.1.3.4" ? 2000 : 1500),
+      tracks.size >=
+        (w.initialSongCount ??
+          (w.worldContentVersion === "0.1.3.4" ? 2000 : 1500)),
     "曲目",
   );
   for (const award of w.awards)

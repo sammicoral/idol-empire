@@ -144,10 +144,14 @@ schemaVersion 仍為 1。新世界 worldContentVersion 為 0.1.3.4。Company.ceo
 
 Profile.skills 依序為歌唱、舞蹈、Rap、表現力、外貌、魅力。既有額外表情資料不參與計算。potentialBySkill 依同順序保密。團體使用 brand.grade，正式 Solo 使用 soloGrade，舊 grade 只供舊 Solo 讀取。share 為團內占比，排名與並列狀態即時計算。Album 的 participantIds、creatorIds、collaboratorIds 為可選人物 ID，不靠同名推測關係。
 
-Group.naming 與 Profile.style 均可缺省。出生地與成長地仍獨立保存。舊政策由 policy 讀取時對四大套用 75，不重寫舊資料。
+Group.naming 與 Profile.style 均可缺省。出生地與成長地仍獨立保存。舊政策由 policy 讀取時對娛樂龍頭公司套用 75，不重寫舊資料。
 
 ## V0.1.3.4 資料修訂
 
 schemaVersion = 1 保留，dataRevision = 4 表示完成資料遷移。worldContentVersion 只描述世界來源。Profile.creation 為 50–100 或 null，缺欄表示待轉換。soloStructure 為 vocal 或 rap，僅獨立 Solo 使用。原 skills 陣列保留，投影只列有效項。
 
 歌曲保留單一 genre，移除 secondary、peak。music.credits 指向 externalCreators 字典，contributors 依職務列人物 ID。annualHits 以已結束年份索引歌曲 ID 陣列，不存公開評分。團體 activity 僅活躍、個人活動為主、低頻率活動、休團、已解散。
+
+## V0.1.3.4 驗收補修
+
+initialSongCount 為新世界生成時的基準，不是容量上限。schemaVersion 1、dataRevision 4 保留。既有 1,500 或 2,000 首存檔不重分配、不變更 ID、作品或已結算年度。舊規模文字只在讀取時映射，保留公司、合約、財務及人物。公司規模是分類，不能用固定 ID 代替。

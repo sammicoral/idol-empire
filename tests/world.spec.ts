@@ -33,7 +33,7 @@ for (const [mode, [cash, artists, trainees, staff, debt]] of [
         其中獨唱藝人: 40,
         練習生: 300,
         核心員工: 150,
-        歷史歌曲: 2000,
+        歷史歌曲: 3000,
       },
     });
     const ids = [

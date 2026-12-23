@@ -1,3 +1,4 @@
+import { companySize } from "./companySize";
 import { skillLabels } from "../data/content/core";
 import { rank, type Grade } from "../data/content/core";
 import type { Company, Person } from "./model";
@@ -41,7 +42,7 @@ export function strength(values: readonly number[], mode: Structure = {}) {
 }
 export type Policy = { homegrownGroupMinimum: number };
 export function policy(company: Company): Policy {
-  if (company.profile?.size === "四大娛樂公司")
+  if (companySize(company.profile?.size) === "娛樂龍頭公司")
     return { homegrownGroupMinimum: 75 };
   return company.debutPolicy ?? { homegrownGroupMinimum: 65 };
 }
