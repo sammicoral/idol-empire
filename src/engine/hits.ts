@@ -1,3 +1,5 @@
+import type { Act } from "./music";
+import { companySize, companySizes } from "./companySize";
 import type { Song, World } from "./model";
 import { random } from "./random";
 import { rank, type Grade } from "../data/content/core";
@@ -110,8 +112,70 @@ export function historicalInputs(w: World) {
   });
   return inputs;
 }
-export function historicalHits(w: World) {
-  settle(w, w.gameDate, historicalInputs(w), 2000);
+// Only new worlds supply the original career snapshot. Legacy imports keep
+// their existing signal model and settle skips all previously closed years.
+export function initialInputs(w: World, acts: Act[]) {
+  const { int } = random(w.worldSeed ^ 0x41ac);
+  const careers = new Map(acts.map((a) => [a.id, a]));
+  const inputs: Impact[] = [];
+  for (const s of Object.values(w.songs)) {
+    const a = careers.get(s.performerId)!;
+    const grade = a.end ? (a.peak ?? a.grade) : a.grade;
+    if (rank(grade) < rank("D")) continue;
+    const released = +s.releasedOn.slice(0, 4);
+    const debut = +a.date.slice(0, 4);
+    const last = a.end ? +a.end.slice(0, 4) : 2019;
+    const phase = (released - debut) / Math.max(1, last - debut);
+    const development = a.end
+      ? 1 - 0.48 * Math.abs(phase - 0.55) * 2
+      : 0.68 + 0.32 * phase;
+    const resources = Math.max(
+      0,
+      companySizes.indexOf(companySize(w.companies[a.company].profile?.size)),
+    );
+    const scale =
+      released < 2003
+        ? 80000
+        : released < 2012
+          ? 43000
+          : released < 2018
+            ? 115000
+            : 240000;
+    const sales = w.albums![s.music!.albumId].sales / scale;
+    const popularity = Math.min(
+      100,
+      (rank(grade) * 9 + Math.cbrt(sales) * 26) * development,
+    );
+    const quality = int(30, 99);
+    const reach =
+      (quality * 0.35 +
+        popularity * 0.52 +
+        resources * 2 +
+        int(0, 48) +
+        (s.music!.lead ? 16 : 0)) /
+      100;
+    // Late releases may make their main impact in the following completed year.
+    const carry =
+      released < 2019 && +s.releasedOn.slice(5, 7) >= 11 && int(1, 3) === 1;
+    inputs.push({
+      id: s.id,
+      year: released + Number(carry),
+      quality,
+      popularity,
+      discussion: int(10, 220) * reach ** 2,
+      days: int(0, 36) * reach ** 3,
+      wins: int(0, 10) * reach ** 3,
+    });
+  }
+  return inputs;
+}
+export function historicalHits(w: World, acts?: Act[]) {
+  settle(
+    w,
+    w.gameDate,
+    acts ? initialInputs(w, acts) : historicalInputs(w),
+    2000,
+  );
 }
 export function hitIndex(w: World) {
   const years = new Map<string, number>(),

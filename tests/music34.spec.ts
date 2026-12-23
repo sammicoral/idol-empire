@@ -115,7 +115,7 @@ test("核心創作固定、單曲風、正規專輯、年度及公開投影", ()
   const w = generate(setup, 3),
     v = project(w);
   const songs = Object.values(w.songs);
-  expect(songs).toHaveLength(3000);
+  expect(songs).toHaveLength(3500);
   expect(new Set(Object.values(w.annualHits!).flat()).size).toBe(
     Object.values(w.annualHits!).flat().length,
   );

@@ -25,13 +25,13 @@ export const coreTargets: Record<string, [number, number]> = {
 export const yearsBand = (years: number) =>
   [1, 2, 4, 7, 10, 15, Infinity].findIndex((y) => years < y);
 export const baseline = [1, 4, 8, 15, 20, 25, 30];
-export const high = [4, 10, 20, 30, 45, 60, 80];
-export const annualBase = Array.from(
-  { length: 20 },
-  (_, i) => 100 + Math.round((i * 100) / 19),
-);
+export const high = [6, 15, 25, 40, 55, 70, 85];
+export const annualBase = [
+  117, 123, 129, 135, 141, 147, 154, 160, 166, 172, 178, 184, 190, 196, 203,
+  209, 215, 221, 227, 233,
+];
 export function annualBudgets(int: Draw, count: number) {
-  const capacity = annualBase.map((b) => Math.round((b * count) / 3000));
+  const capacity = annualBase.map((b) => Math.round((b * count) / 3500));
   // Pairwise transfers keep the sum exact, with no catch-all final year.
   const order = shuffled(
     capacity.map((_, i) => i),
@@ -55,7 +55,7 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
   const rows = acts.map((a) => {
     const g = w.groups[a.id as keyof World["groups"]],
       profile = w.companies[a.company].profile;
-    const start = +a.date.slice(0, 4) - 2000,
+    const start = Math.max(0, +a.date.slice(0, 4) - 2000),
       end = a.end ? +a.end.slice(0, 4) - 2000 : 19;
     const years =
       (Date.parse(a.end ?? "2019-12-31") - Date.parse(a.date)) / day / 365.25;
@@ -154,6 +154,13 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
         : [1, 3, 5, 7, 9, 11, 14][r.band];
     place(r, Math.max(r.top ? 30 : 0, minimum) - r.n);
   }
+  // Use spare capacity for ordinary careers before optional core extras.
+  const ordinary = priority.filter((r) => !r.range && !r.top && !r.a.end);
+  for (const r of ordinary.sort((a, b) => b.band - a.band)) {
+    const need = Math.round(baseline[r.band] * r.frequency) - r.n;
+    const spare = cap.slice(r.start, r.end + 1).reduce((a, b) => a + b, 0);
+    place(r, Math.min(need, spare));
+  }
   for (const r of priority)
     if (r.range) {
       const spare = cap.slice(r.start, r.end + 1).reduce((n, x) => n + x, 0);
@@ -173,7 +180,10 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
         const affinity =
           phase > r.frequency ? 0.2 : 1 - Math.abs(0.45 - phase) * 0.35;
         const merit =
-          (affinity * r.weight * int(80, 120)) /
+          (affinity *
+            (!r.top && !r.a.end ? 1.5 : 1) *
+            r.weight *
+            int(80, 120)) /
           ((1 + r.n / r.target) ** 2 * (1 + r.slots[y] / 4) ** 2);
         if (merit > best) {
           chosen = r;
@@ -197,7 +207,9 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
         n -= size;
         if (size >= 8) albums++;
       }
-      const start = Date.parse(y === r.start ? a.date : 2000 + y + "-01-01");
+      const start = Date.parse(
+        y === r.start && a.date >= "2000-01-01" ? a.date : 2000 + y + "-01-01",
+      );
       const end =
         Date.parse(y === r.end && a.end ? a.end : 2000 + y + "-12-31") -
         (a.end && y === r.end ? day : 0);

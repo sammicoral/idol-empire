@@ -1,4 +1,4 @@
-import { draftCohorts, pastCareers, type CareerEnd } from "./past";
+import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
 import { businessPlan } from "../data/content/business";
@@ -426,7 +426,8 @@ export function generate(setup: Setup, seed: number): World {
       const m = roster?.[j];
       const position =
         m?.position ??
-        ["隊長、領唱", "主唱", "主舞", "主Rapper", "領舞、門面"][j];
+        ["隊長、領唱", "主唱", "主舞", "主Rapper", "領舞、門面"][j] ??
+        ["副唱", "領舞", "副Rapper"][(j - 5) % 3];
       const p = addPerson(
         "idol",
         company,
@@ -644,10 +645,17 @@ export function generate(setup: Setup, seed: number): World {
       tags = concepts[past(0, year < 2008 ? 1 : 5)];
     const gender = i % 2 ? "男" : "女";
     if (!solo) {
+      const size = pastSize(
+        year,
+        w.companies[company].profile!.focus,
+        gender,
+        tags[0],
+        past,
+      );
       const [name, fandom] = chooseBrand(
         available,
         year,
-        5,
+        size,
         gender,
         "韓國",
         tags[0],
@@ -664,7 +672,7 @@ export function generate(setup: Setup, seed: number): World {
         "已解散",
         tags,
         "韓國",
-        5,
+        size,
         undefined,
         null,
         history,
@@ -757,7 +765,7 @@ export function generate(setup: Setup, seed: number): World {
   }
   catalogue(w, acts, int);
   if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");
-  historicalHits(w);
+  historicalHits(w, acts);
   w.rngState = state();
   return w;
 }

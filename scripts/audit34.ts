@@ -73,7 +73,7 @@ for (let seed = 0; seed < 100; seed++) {
   const albums = Object.values(w.albums!),
     songs = Object.values(w.songs),
     groups = Object.values(w.groups);
-  assert.equal(songs.length, 3000);
+  assert.equal(songs.length, 3500);
   releases.push(albums.length);
   const byAct = new Map<string, Album[]>();
   for (const a of albums) {
