@@ -129,6 +129,7 @@ test("星期日逐日推進七次等同推進至下週，跨年結算不重複",
     daily = next;
   }
   expect(daily.clock).toEqual(weekly.clock);
+  expect(daily.npc).toEqual(weekly.npc);
   expect(daily.finance).toEqual(weekly.finance);
   expect(daily.companies).toEqual(weekly.companies);
   expect(daily.gameDate).toBe(weekly.gameDate);
@@ -189,6 +190,10 @@ test("行程中斷與決策存檔均可續行，不重複結算", () => {
   expect(log.filter((s) => s.endsWith("day:start"))).toHaveLength(7);
   expect(log.filter((s) => s.endsWith("appointment"))).toHaveLength(2);
   expect(log.filter((s) => s.endsWith("week:end"))).toHaveLength(1);
+  const uninterrupted = begin(game(), "week");
+  runner(uninterrupted)(7);
+  expect(resumed.npc).toEqual(uninterrupted.npc);
+  expect(resumed.finance).toEqual(uninterrupted.finance);
   validate(resumed);
 });
 test("安全停止、跨年提醒一次且不退訓", () => {
@@ -221,6 +226,9 @@ test("V0.1.3.5 舊檔讀取及跨週", () => {
     ? JSON.parse(readFileSync(process.env.OLD135, "utf8"))
     : game();
   if (!process.env.OLD135) {
+    delete w.npc;
+    for (const c of Object.values(w.companies))
+      if (c.id !== w.playerCompanyId) c.cashKRW = null;
     delete w.clock;
     w.gameDate = "2020-01-01";
     for (const c of Object.values(w.contracts))
@@ -228,7 +236,12 @@ test("V0.1.3.5 舊檔讀取及跨週", () => {
   }
   const before = JSON.stringify(w),
     old = migrate(w);
-  expect(JSON.stringify(old) === before).toBe(true);
+  expect(JSON.stringify(w) === before).toBe(true);
+  expect(old.gameDate).toBe(w.gameDate);
+  expect(old.companies[w.playerCompanyId]).toEqual(
+    w.companies[w.playerCompanyId],
+  );
+  expect(migrate(old)).toBe(old);
   const advanced = begin(old, "week");
   runner(advanced)(7);
   expect(advanced.gameDate).toBe("2020-01-05");
@@ -407,6 +420,8 @@ test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () 
   expect(report(w).monthly).toBe(285000);
   expect(report(w).upcoming.map((x) => x.name)).toEqual(["水電與行政"]);
   const co = Object.values(w.companies).find((x) => x.id !== id)!;
+  delete w.npc;
+  for (const c of Object.values(w.companies)) if (c.id !== id) c.cashKRW = null;
   co.cashKRW = 1e10;
   const old = { ...w, gameDate: "2020-01-26", weekIndex: 3 };
   const next = advanceUntil(migrate(old), "2020-02-01");
@@ -422,7 +437,7 @@ test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () 
     Object.values(accounts).some((a) =>
       a.obligations?.some((x) => x.status === "待核資"),
     ),
-  ).toBe(true);
+  ).toBe(false);
   expect(co.cashKRW).toBe(1e10);
   validate(next);
 });
@@ -430,6 +445,8 @@ function legacyBooks() {
   const w = game(0),
     id = w.playerCompanyId;
   const [npc, unknown] = Object.values(w.companies).filter((c) => c.id !== id);
+  delete w.npc;
+  unknown.cashKRW = null;
   npc.cashKRW = 10000;
   w.finance = financeDraft(w);
   w.gameDate = "2020-03-01";
@@ -612,17 +629,38 @@ test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
 test("結算後寫入失敗，重新載入保留原有現金與待續目標", async ({ page }) => {
   const w = game();
   await loadMobile(page, w);
+  const readNPC = () =>
+    page.evaluate(
+      () =>
+        new Promise((ok, no) => {
+          const db = indexedDB.open("idol-empire", 1);
+          db.onerror = () => no();
+          db.onsuccess = () => {
+            const r = db.result
+              .transaction("games")
+              .objectStore("games")
+              .get("initial");
+            r.onsuccess = () => ok(r.result.npc);
+            r.onerror = () => no();
+            db.result.close();
+          };
+        }),
+    );
   await failSecondWrite(page);
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
     timeout: 15000,
   });
+  expect(await readNPC()).toEqual(w.npc);
   await page.reload();
   await expect(page.locator(".datebar time")).toContainText("2020.01.05");
   await page.evaluate((hash) => (location.hash = hash), href("收入及支出"));
   await expect(page.getByRole("main")).toContainText("目前沒有符合條件的紀錄");
   await page.getByRole("button", { name: "繼續推進" }).click();
   await expect(page.locator(".bookLine")).toHaveCount(1, { timeout: 15000 });
+  const expected = begin(w, "week");
+  runner(expected)(7);
+  expect(await readNPC()).toEqual(expected.npc);
 });
 test("藝人週中改變活動強度按日計費，資金警告使用未取整續航", () => {
   const w = game(2, "hard");
@@ -691,4 +729,40 @@ test("跨月封存寫入失敗後重載及重試", async ({ page }) => {
   await expect(
     page.getByText("交易明細保留最近12個月", { exact: false }),
   ).toBeVisible();
+});
+test("NPC 舊檔先封存後核資，跨越核資月仍可核對現金", () => {
+  const { w, unknown, npc, bill } = legacyBooks();
+  archiveFinance(w);
+  validate(w);
+  const id = unknown.id,
+    old = w.finance!.accounts[id];
+  expect(old.archive!.months[0].opening).toBeNull();
+  const upgraded = migrate(w);
+  expect(upgraded.companies[npc.id].cashKRW).toBe(9500);
+  expect(unknown.cashKRW).toBeNull();
+  expect(upgraded.finance).toEqual(w.finance);
+  const amount = upgraded.companies[id].cashKRW!;
+  expect(upgraded.npc![id].funding).toEqual({ date: w.gameDate, amount });
+  expect(migrate(upgraded)).toBe(upgraded);
+  const next = begin(upgraded, "day");
+  postOperation(next, id, "fresh", bill, "核資後");
+  runner(next)(1);
+  const account = next.finance.accounts[id];
+  expect(account.obligations).toEqual(old.obligations);
+  const paid = account.rows.reduce((n, x) => n + x.amount, 0);
+  expect(next.companies[id].cashKRW).toBe(amount - paid);
+  next.gameDate = "2022-04-01";
+  next.weekIndex = Math.floor(daysBetween(next.clock.start, next.gameDate) / 7);
+  for (const a of Object.values(next.finance.accounts)) a.last = "2022-03-31";
+  archiveFinance(next);
+  expect(account.archive!.months.at(-1)).toMatchObject({
+    month: "2021-03",
+    opening: null,
+    closing: amount - paid,
+    income: 0,
+    expense: paid,
+  });
+  validate(next);
+  next.companies[id].cashKRW!++;
+  expect(() => validate(next)).toThrow("現金與交易不符");
 });

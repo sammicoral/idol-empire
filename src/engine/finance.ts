@@ -129,11 +129,16 @@ function statements(
   const first = last ? nextMonth(last.month) : start.slice(0, 7);
   const result: Record<string, Statement> = {};
   if (first >= until) return result;
+  const funding = w.npc?.[co.id]?.funding;
   let opening = last
     ? last.closing
     : co.id === w.playerCompanyId
       ? scenarios[w.settings.mode].cash * unit
-      : co.cashKRW;
+      : funding
+        ? funding.date < start
+          ? funding.amount
+          : null
+        : co.cashKRW;
   for (let m = first; m < until; m = nextMonth(m))
     result[m] = statement(m, null);
   for (const x of a.rows) {
@@ -148,8 +153,17 @@ function statements(
     if (s) addEntry(s, x);
   }
   for (const s of Object.values(result)) {
+    // Mid-month activation does not turn the unknown opening into historical cash.
+    const activated =
+      funding?.date.slice(0, 7) === s.month ? funding : undefined;
+    if (
+      activated &&
+      (activated.date.endsWith("-01") || activated.date === start)
+    )
+      opening = activated.amount;
     s.opening = opening;
     finish(s);
+    if (activated) s.closing = money(activated.amount + s.net);
     opening = s.closing;
   }
   return result;
@@ -215,7 +229,7 @@ export function daily(n: number, d: string) {
     total = monthDays(d);
   return fraction(n, day, total) - fraction(n, day - 1, total);
 }
-function index(w: World) {
+export function contractIndex(w: World) {
   const result = new Map<CID, Contract[]>();
   for (const c of Object.values(w.contracts)) {
     if (c.status !== "active") continue;
@@ -224,6 +238,10 @@ function index(w: World) {
     result.set(c.companyId, list);
   }
   return result;
+}
+export function monthlyCost(w: World, co: Company, list: Contract[]) {
+  const plan = costs(w, co, list, w.gameDate);
+  return total([...plan.rent, ...plan.salary, ...plan.care, plan.admin]);
 }
 function costs(w: World, co: Company, list: Contract[], date: string) {
   const rent: Charge[] = [],
@@ -388,7 +406,7 @@ export function postOperation(
   post(w.companies[id], a, w.gameDate, x, settlement, memo);
 }
 export function settlement(w: World) {
-  const people = index(w),
+  const people = contractIndex(w),
     f = w.finance!;
   return (phase: "open" | "close") => {
     const d = w.gameDate;
@@ -480,10 +498,15 @@ export function validateFinance(w: World) {
       if (c.cashKRW !== null) money(c.cashKRW);
       const cutoff = detailStart(w.gameDate);
       let cursor = f.start.slice(0, 7);
+      const funding = w.npc?.[c.id]?.funding;
       let balance: number | null =
         c.id === w.playerCompanyId
           ? expected
-          : (a.archive?.months[0]?.opening ?? null);
+          : funding
+            ? funding.date < f.start
+              ? funding.amount
+              : null
+            : (a.archive?.months[0]?.opening ?? null);
       const dues = new Map<string, Statement>();
       for (const x of a.obligations ?? []) {
         const m = x.date.slice(0, 7);
@@ -494,13 +517,24 @@ export function validateFinance(w: World) {
       }
       for (const s of a.archive?.months ?? []) {
         const due = dues.get(cursor);
+        const activated =
+          funding?.date.slice(0, 7) === cursor ? funding : undefined;
+        if (
+          activated &&
+          (activated.date.endsWith("-01") || activated.date === f.start)
+        )
+          balance = activated.amount;
+        const base = activated?.amount ?? balance;
         if (balance !== null) money(balance);
         if (
           s.month !== cursor ||
           cursor >= cutoff ||
           s.opening !== balance ||
           s.net !== money(s.income) - money(s.expense) ||
-          s.closing !== (balance === null ? null : money(balance + s.net)) ||
+          s.closing !== (base === null ? null : money(base + s.net)) ||
+          (funding &&
+            cursor < funding.date.slice(0, 7) &&
+            (s.income || s.expense)) ||
           s.unpaid !== (due?.unpaid ?? 0) ||
           s.pending !== (due?.pending ?? 0) ||
           s.income !== money(s.byCategory.營業收入 ?? 0) ||
@@ -522,6 +556,8 @@ export function validateFinance(w: World) {
           throw Error("結算鍵異常");
         ids.add(id);
       }
+      if (funding && funding.date.slice(0, 7) >= cursor)
+        balance = funding.amount;
       for (const lines of [a.rows, a.obligations, a.archive?.records]) {
         if (!lines) continue;
         for (const x of lines) {
@@ -542,6 +578,7 @@ export function validateFinance(w: World) {
             x.companyId !== c.id ||
             !validDate(x.date) ||
             x.date < f.start ||
+            (funding && !x.due && x.date < funding.date) ||
             x.date > w.gameDate ||
             (x.direction === "收入"
               ? x.status !== "已收款"
@@ -573,7 +610,7 @@ export function report(w: World) {
     d = w.gameDate,
     start = w.finance?.start ?? d;
   const a = w.finance?.accounts[id] ?? empty();
-  const list = index(w).get(id) ?? [];
+  const list = contractIndex(w).get(id) ?? [];
   const plan = costs(w, co, list, d);
   const monthly = total([
     ...plan.rent,

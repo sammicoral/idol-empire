@@ -2,6 +2,7 @@ import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
+import { initializeNPC } from "./npc";
 import { businessPlan } from "../data/content/business";
 import { strategy } from "./aliases";
 import { sampleSkills, appearance, balanceInitial } from "./initialSkills";
@@ -778,5 +779,6 @@ export function generate(setup: Setup, seed: number): World {
   if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");
   historicalHits(w, acts);
   w.rngState = state();
+  initializeNPC(w);
   return w;
 }
