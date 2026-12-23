@@ -338,12 +338,13 @@ test("早期存檔可由公司資訊補填 CEO", async ({ page }) => {
             .objectStore("games")
             .get("initial");
           get.onsuccess = () => {
-            const w = get.result;
-            delete w.companies[w.playerCompanyId].ceo;
-            resolve(JSON.stringify(w));
+            resolve(JSON.stringify(get.result));
           };
         };
       }),
   );
-  expect(saved === JSON.stringify(migrate(original))).toBeTruthy();
+  const expected = migrate(original);
+  expected.companies[expected.playerCompanyId].ceo = "林尚賢";
+  expected.saveRevision = 1;
+  expect(JSON.parse(saved)).toStrictEqual(JSON.parse(JSON.stringify(expected)));
 });
