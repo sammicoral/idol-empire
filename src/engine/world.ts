@@ -1,5 +1,8 @@
+import { businessPlan } from "../data/content/business";
+import { strategy } from "./aliases";
+import { sampleSkills, appearance, balanceInitial } from "./initialSkills";
 import { validCEO } from "./ceo";
-import { balanceInitial, initialMinimum, ceiling, strength } from "./ability";
+import { initialMinimum, ceiling, strength } from "./ability";
 import { chooseLeader, internationalWeight } from "./roster";
 import { displayName } from "./displayName";
 import { reserveGroup } from "./brandPool";
@@ -41,7 +44,7 @@ import {
   type Draw,
 } from "./identity";
 import { catalogue, era, type Act } from "./music";
-export const version = "0.1.3.2";
+export const version = "0.1.3.3";
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (date: string) => ({ createdOn: date, updatedOn: date });
 const annual = (year: number, int: Draw) =>
@@ -57,29 +60,8 @@ function profile(
   company: number,
   popularity: number,
   int: Draw,
-  member?: CoreMember,
+  skills: number[],
 ): Profile {
-  const skills =
-    member?.skills?.slice() ??
-    [/唱/, /舞/, /Rapper/, /Center|隊長/, /門面/, /綜藝/].map((special, i) => {
-      const boost =
-        company === 2
-          ? [0, 0, 8, 0, 4, 6]
-          : company === 3
-            ? [3, 4, 0, 6, 0, 5]
-            : company === 4
-              ? [2, 5, 4, 7, 0, 4]
-              : [0, 0, 0, 0, 0, 0];
-      return Math.min(
-        99,
-        (special.test(position)
-          ? int(80, 95)
-          : i === 2
-            ? int(22, 69)
-            : int(50, 83)) + boost[i],
-      );
-    });
-
   return {
     position,
     skills,
@@ -156,6 +138,12 @@ export function generate(setup: Setup, seed: number): World {
     names = identityFactory(seed ^ 1741);
   if (!validCEO(setup.ceo)) throw Error("請輸入有效的 CEO 姓名");
   const s = scenarios[setup.mode];
+  const stream = (salt: number) =>
+    random(Math.imul(seed ^ salt, 0x9e3779b1)).int;
+  const looks = stream(314),
+    abilities = stream(875),
+    branding = stream(172),
+    plan = businessPlan(stream(17), 66 - s.artists / 5);
   const w: World = {
     schemaVersion: 1,
     worldContentVersion: version,
@@ -194,7 +182,7 @@ export function generate(setup: Setup, seed: number): World {
     w.companies[id] = {
       id,
       name,
-      debutPolicy: { homegrownGroupMinimum: i < 4 ? 80 : 65 },
+      debutPolicy: { homegrownGroupMinimum: i < 4 ? 75 : 65 },
       ...stamp(date),
       foundedOn: date,
       brandColor: null,
@@ -318,19 +306,40 @@ export function generate(setup: Setup, seed: number): World {
       pending.push({
         score: nationality(0, 10000) / 10000 + weight,
         assign(k) {
-          const person = names(k, gender, birthYear, undefined, true);
+          const person = names(
+            k,
+            gender,
+            birthYear,
+            undefined,
+            true,
+            group?.naming,
+          );
           p.legalName = person.legal;
           p.identity = person.identity;
         },
       });
     }
     if (role !== "staff") {
+      // Preserve the V0.1.3.2 fixed roster birthday stream. Outside S&K
+      // the previous sampler consumed six draws here, including BTS.
+      if (member && company !== "company-1")
+        for (let n = 0; n < 6; n++) fixed(0, 1);
       p.profile = profile(
         position,
         +company.slice(8),
         popularity,
         draw,
-        member,
+        member?.skills?.slice() ??
+          sampleSkills(
+            abilities,
+            position,
+            member?.stage === "YUNFEI"
+              ? 100
+              : appearance(looks, position.includes("門面")),
+            1,
+            date ? 2020 - Number(date.slice(0, 4)) : null,
+            company,
+          ),
       );
       if (soloGrade) p.profile.soloGrade = soloGrade;
     }
@@ -390,6 +399,13 @@ export function generate(setup: Setup, seed: number): World {
         disbandedOn,
       },
     };
+    if (!roster)
+      g.naming = strategy(
+        +date.slice(0, 4),
+        market,
+        (w.companies[company].profile?.focus ?? "") + tags.join(""),
+        branding,
+      );
     w.groups[id] = g;
     const people: Person[] = [];
     for (let j = 0; j < count; j++) {
@@ -485,7 +501,7 @@ export function generate(setup: Setup, seed: number): World {
   );
   for (let j = 0; j < 66; j++) {
     const company: Company["id"] =
-      j >= 66 - s.artists / 5 ? w.playerCompanyId : `company-${5 + (j % 31)}`;
+      j >= 66 - s.artists / 5 ? w.playerCompanyId : plan.allocation[j];
     const c = w.companies[company],
       focus = c.profile?.focus ?? "";
     const year = int(
@@ -528,25 +544,23 @@ export function generate(setup: Setup, seed: number): World {
       count,
     );
   }
-  for (let i = 0; i < 40; i++) {
-    const year = i < 20 ? 2000 + i : int(2001, 2019);
-    const eligible = companies.flatMap(([, y], j) => (y < year ? [j + 1] : []));
-    const company =
-      `company-${i === 1 ? 3 : eligible[int(0, eligible.length - 1)]}` as const;
+  for (const { year, company } of plan.singles) {
     const date = annual(year, int);
     const p = addPerson(
       "soloist",
       company,
       int(0, 1) ? "男" : "女",
-      "主唱",
+      ["主唱", "主唱", "主舞", "主Rapper"][abilities(0, 3)],
       date,
     );
+    const style = concepts[int(0, 5)][0];
+    p.profile!.style = style;
     acts.push({
       id: p.id,
       company,
       date,
       grade: p.profile!.soloGrade!,
-      concept: concepts[int(0, 5)][0],
+      concept: style,
       market: year > 2010 ? "全球" : "韓國",
     });
   }
@@ -571,6 +585,12 @@ export function generate(setup: Setup, seed: number): World {
         (m.leaderFlag ? "隊長、" : "") + profile.position.replace("隊長、", "");
     }
   }
+  const baselines = new Set(
+    core.filter((g) => g[0] === 1).flatMap((g) => g[9].map((m) => m.stage)),
+  );
+  const margins = new Map(
+    Object.values(w.groups).map((g) => [g.id, abilities(0, 5)]),
+  );
   for (const contract of Object.values(w.contracts)) {
     const p = w.people[contract.personId],
       g = contract.groupId ? w.groups[contract.groupId] : undefined;
@@ -582,7 +602,9 @@ export function generate(setup: Setup, seed: number): World {
           w.companies[p.debutCompanyId ?? contract.companyId],
           g?.brand?.grade,
         ),
-        g?.name,
+        baselines.has(p.identity!.stage)
+          ? 0
+          : (g ? margins.get(g.id)! : 0) + abilities(0, 2),
       );
   }
   for (const role of ["trainee", "staff"] as const) {

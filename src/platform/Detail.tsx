@@ -90,6 +90,22 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         <Fields
           values={{
             作品名稱: e.name,
+            ...(e.tracks ? { 曲目數量: e.tracks.length } : {}),
+            ...(e.participants?.length || e.collaborators?.length
+              ? {
+                  參與者: [
+                    ...new Set([
+                      ...(e.participants ?? []),
+                      ...(e.collaborators ?? []),
+                    ]),
+                  ].map((id) => (
+                    <span key={id}>
+                      {" "}
+                      <Link v={v} id={id} />{" "}
+                    </span>
+                  )),
+                }
+              : {}),
             發行日期: e.date,
             演出者: <Link v={v} id={e.performer} />,
             ...(e.company ? { 所屬公司: <Link v={v} id={e.company} /> } : {}),
@@ -150,19 +166,18 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         ))}
       </div>
       {tab === "能力值" && e.skills ? (
-        <Fields values={{ ...e.skills, 綜合實力: e.average?.toFixed(1) }} />
+        <Fields
+          values={{
+            ...e.skills,
+            ...(e.average == null ? {} : { 綜合實力: e.average.toFixed(1) }),
+          }}
+        />
       ) : tab === "健康" && e.facts?.健康狀態 ? (
         <Fields values={{ 健康狀態: e.facts.健康狀態 }} />
       ) : tab === "人氣" && (e.grade || e.relative) ? (
         <Fields
           values={
-            e.relative
-              ? {
-                  團內相對人氣: e.relative.score.toFixed(1),
-                  團內人氣排名: e.relative.rank,
-                  團內人氣占比: e.relative.share + "%",
-                }
-              : { 人氣等級: e.grade }
+            e.relative ? { 團內人氣: e.facts?.團內人氣 } : { 人氣等級: e.grade }
           }
         />
       ) : tab === "作品" ? (
@@ -173,8 +188,6 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         <>
           <Fields
             values={{
-              ...e.facts,
-              所屬公司: e.company && <Link id={e.company} v={v} />,
               ...(e.members
                 ? { 出道日期: e.date, 成員人數: e.members.length + " 人" }
                 : {
@@ -190,6 +203,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                         )}
                       </>
                     ),
+                    所屬公司: e.company && <Link id={e.company} v={v} />,
                     生日: e.birth,
                     年齡: e.age + " 歲",
                     國籍: e.nationality ?? "未有資料",
@@ -228,25 +242,40 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                         }
                       : {}),
                   }),
+              ...e.facts,
+              ...(e.members && e.company
+                ? { 所屬公司: <Link id={e.company} v={v} /> }
+                : {}),
             }}
           />
           {e.members && (
             <>
               <h3>團體成員</h3>
               <div className="panel results">
-                {e.members.map((id) => (
-                  <a key={id} href={href(id)}>
-                    {v.byId.get(id)?.name}
-                    {v.byId.get(id)?.leader && <small>隊長</small>}
-                    {v.byId.get(id)?.relative && (
-                      <small>
-                        團內第 {v.byId.get(id)?.relative?.rank} 名 ·{" "}
-                        {v.byId.get(id)?.relative?.share}% ·{" "}
-                        {v.byId.get(id)?.relative?.score.toFixed(1)} 分
-                      </small>
-                    )}
-                  </a>
-                ))}
+                {e.members.map((id) => {
+                  const m = v.byId.get(id)!;
+                  const roles = String(m.facts?.定位 ?? "")
+                    .split("、")
+                    .filter((s) => s !== "隊長")
+                    .join("、");
+                  const health = m.facts?.健康狀態;
+                  return (
+                    <a key={id} className="member" href={href(id)}>
+                      {m.portrait && <Avatar item={m} />}
+                      <span>
+                        {m.name} {m.leader && <b className="grade">隊長</b>}
+                        <small>
+                          {[m.age + " 歲", m.nationality, roles]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                        {health && health !== "健康" && (
+                          <strong>{health} · 暫停活動</strong>
+                        )}
+                      </span>
+                    </a>
+                  );
+                })}
               </div>
             </>
           )}

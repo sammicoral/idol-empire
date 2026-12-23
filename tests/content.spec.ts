@@ -94,13 +94,13 @@ test("NPC 資訊投影、團體門檻與心理欄位", () => {
   w.groups["group-0"].brand!.grade = "C";
   const c = project(w).byId.get(p.id)!;
   expect(c.facts).not.toHaveProperty("個人人氣");
-  expect(c.facts).not.toHaveProperty("團內人氣占比");
+  expect(c.facts).not.toHaveProperty("團內人氣");
   expect(c.skills).toHaveProperty("外貌");
   expect(c.facts).not.toHaveProperty("事業目標");
   w.groups["group-0"].brand!.grade = "B";
   const view = project(w),
     b = view.byId.get(p.id)!;
-  expect(b.facts).toHaveProperty("團內人氣占比");
+  expect(b.facts).toHaveProperty("團內人氣");
   expect(b.grade).toBeUndefined();
   expect(b.skills).toHaveProperty("外貌");
   expect(b.facts).toHaveProperty("事業目標");

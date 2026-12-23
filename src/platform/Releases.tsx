@@ -30,6 +30,12 @@ export function catalogueFor(v: View, artist: Entry) {
   }
   return sections;
 }
+const formats: Record<string, string> = {
+  "Single Album": "單曲專輯",
+  "Mini Album": "迷你專輯",
+  "Full Album": "正規專輯",
+  Repackage: "改版專輯",
+};
 export function Releases({ v, artist }: { v: View; artist: Entry }) {
   const [limit, set] = useState(12);
   const catalog = catalogueFor(v, artist);
@@ -43,11 +49,12 @@ export function Releases({ v, artist }: { v: View; artist: Entry }) {
             {[...albums.values()].slice(0, limit).map((a) => (
               <a href={href(a.id)} key={a.id}>
                 <Disc3 size={20} />
-                {a.name}
-                <small>
-                  {a.tag} · {a.date} · {v.byId.get(a.performer!)?.name} ·{" "}
-                  {a.tracks?.length} 首
-                </small>
+                <span className="releaseTitle">
+                  {a.name}
+                  <small>
+                    {formats[a.tag] ?? a.tag} · {a.date.replaceAll("-", ".")}
+                  </small>
+                </span>
               </a>
             ))}
           </div>

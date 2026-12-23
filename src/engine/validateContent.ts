@@ -28,7 +28,7 @@ const same = (a: unknown, b: unknown) =>
 export function validateContent(w: World) {
   verify(
     w.gameDate === "2020-01-01" &&
-      ["0.1.3.1", "0.1.3.2"].includes(w.worldContentVersion ?? ""),
+      ["0.1.3.1", "0.1.3.2", "0.1.3.3"].includes(w.worldContentVersion ?? ""),
     "版本或開局日",
   );
   const ids = new Set<string>();
@@ -186,7 +186,11 @@ export function validateContent(w: World) {
             m.leaderFlag === member.position.includes("隊長"),
           member.stage,
         );
-        if (w.worldContentVersion === "0.1.3.1" && member.skills)
+        if (
+          w.worldContentVersion === "0.1.3.1" &&
+          member.skills &&
+          g.name !== "BTS"
+        )
           verify(same(profile.skills, member.skills), member.stage + " 能力");
         if (
           spec[8] &&

@@ -498,7 +498,6 @@ progress::-webkit-progress-value {
   background: var(--bg);
 }
 .actions,
-.custom,
 .swatches {
   display: flex;
   align-items: center;
@@ -520,12 +519,6 @@ progress::-webkit-progress-value {
 .swatches [aria-pressed="true"] {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-.custom input {
-  width: 52px;
-  height: 46px;
-  border: none;
-  background: none;
 }
 dl {
   background: var(--panel);

@@ -8,7 +8,7 @@ import { strategyLabels } from "../data/content/companies";
 import { eligible, spelling, type BirthName } from "../engine/birthName";
 import { displayName } from "../engine/displayName";
 export interface Entry {
-  relative?: { score: number; share: number; rank: number };
+  relative?: { tied: boolean; share: number; rank: number };
   average?: number;
   trainingMonths?: number;
   participants?: string[];
@@ -104,9 +104,9 @@ export function project(w: World) {
       ? {
           活動狀態: g.brand.activity,
           人氣等級: g.brand.grade,
-          類型: g.brand.gender === "混合" ? "混合團體" : g.brand.gender + "團",
+          類型: g.brand.gender === "混合" ? "混聲企劃" : g.brand.gender + "團",
           粉絲名稱: g.brand.fandom,
-          品牌概念: g.brand.concepts.join("、"),
+          團體概念: g.brand.concepts.join("、"),
           世代: "第 " + g.brand.generation + " 代",
           目標市場: g.brand.market,
         }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { skillLabels } from "../data/content/core";
 import type { Entry } from "./view";
 export const defaults = {
@@ -100,7 +101,9 @@ export function TraineeFilters({
     </details>
   );
 }
+
 export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
+  const [open, set] = useState(false);
   return (
     <>
       <span role={role}>
@@ -111,18 +114,27 @@ export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
         練習{" "}
         {e.trainingMonths == null ? "未有資料" : e.trainingMonths + " 個月"}
       </span>
-      <span role={role} className="skillGrid">
-        {e.skills
-          ? skillLabels.map((k) => (
-              <span key={k}>
-                {k} <b>{e.skills![k]}</b>
-              </span>
-            ))
-          : "此存檔沒有能力資料"}
-      </span>
-      <span role={role} className="total">
-        綜合實力 <b>{e.average?.toFixed(1) ?? "—"}</b>
-      </span>
+      <div role={role} className="skillToggle">
+        <button aria-expanded={open} onClick={() => set(!open)}>
+          能力值 {open ? "−" : "＋"}
+        </button>
+        {open && (
+          <>
+            <span className="skillGrid">
+              {e.skills
+                ? skillLabels.map((k) => (
+                    <span key={k}>
+                      {k} <b>{e.skills![k]}</b>
+                    </span>
+                  ))
+                : "此存檔沒有能力資料"}
+            </span>
+            <span className="total">
+              綜合實力 <b>{e.average?.toFixed(1) ?? "—"}</b>
+            </span>
+          </>
+        )}
+      </div>
     </>
   );
 }

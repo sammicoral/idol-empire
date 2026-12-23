@@ -1,4 +1,4 @@
-import { translatedAlias } from "./displayName";
+import { candidates, type Naming } from "./aliases";
 import * as n from "../data/content/names";
 import {
   core,
@@ -86,7 +86,7 @@ export function portrait(p: Person, player: boolean, group?: Grade) {
       ) >= rank("S"));
   return allowed ? "portrait:" + p.id : null;
 }
-const aliases = ["完整本名", "名字", "衍生", "韓文", "英文"];
+
 const givenCountry = ["韓國", "日本", "中國", "台灣", "美國", "泰國", "越南"];
 const tongues: Record<string, string> = {
   韓國: "韓語",
@@ -114,6 +114,7 @@ export function identityFactory(seed: number) {
     born: number,
     member?: CoreMember,
     artist = true,
+    naming?: Naming,
   ): { legal: string; identity: Identity } => {
     const sex = gender === "男" ? 0 : 1;
     let country = givenCountry[k],
@@ -155,7 +156,6 @@ export function identityFactory(seed: number) {
           given = era(books[k - 1][sex]);
           legal = pick(families[k - 1]) + given;
           local = legal;
-          short = given.at(-1)! + given.at(-1)!;
         } else if (k === 4) {
           const mix = pick([
             ["韓美混血", "美國", "Kim Park Moon Choi Han Jung Lee Shin"],
@@ -168,12 +168,10 @@ export function identityFactory(seed: number) {
           given = pick(n.western[sex]);
           legal = given + " " + pick(n.words(mix[2]));
           local = roman = legal;
-          short = given + " " + legal.split(" ")[1][0] + ".";
         } else if (k === 5) {
           given = pick(n.thai[sex]);
           legal = given + " " + pick(n.thaiFamily);
           local = roman = legal;
-          short = pick(n.nick);
         } else {
           const [origin, , families, men, women] = pick(n.other);
           country = background = origin;
@@ -184,47 +182,30 @@ export function identityFactory(seed: number) {
               ? last + " " + (sex ? "Thị" : "Văn") + " " + given
               : given + " " + last;
           local = roman = legal;
-          short = given + " " + last[0] + ".";
         }
-        if (!used.has(key(legal)) && !stages.has(key(legal))) break;
-      }
-      if (used.has(key(legal))) throw Error("姓名素材不足");
-      used.add(key(legal));
-      if (artist) {
-        const value = int(0, 99),
-          type =
-            value < 20
-              ? 0
-              : value < 60
-                ? 1
-                : value < 75
-                  ? 2
-                  : value < 85
-                    ? 3
-                    : 4;
-        const choices = [
+        if (used.has(key(legal)) || stages.has(key(legal))) continue;
+        if (!artist) {
+          stage = legal;
+          break;
+        }
+        const options = candidates(
+          naming ?? "混合型",
+          k,
           legal,
           given,
           short,
-          translatedAlias(pick(n.stageKorean)),
-          pick(n.stageEnglish),
-        ];
-        for (const candidate of [type, 1, 2, 3, 4, 0]) {
-          const option = choices[candidate];
-          if (!near(key(option), stages)) {
-            stage = option;
-            aliasType =
-              candidate === 2 && k === 0 ? "英文音譯" : aliases[candidate];
-            break;
-          }
+          pick(n.western[sex]),
+          !!int(0, 1),
+        );
+        const chosen = options.find(([name]) => !near(key(name), stages));
+        if (chosen) {
+          [stage, aliasType] = chosen;
+          break;
         }
-        if (!stage) {
-          stage =
-            n.stageEnglish.find((name) => !near(key(name), stages)) ?? legal;
-          aliasType = stage === legal ? aliases[0] : aliases[4];
-        }
-        stages.add(key(stage));
-      } else stage = legal;
+      }
+      if (!stage) throw Error("姓名素材不足");
+      used.add(key(legal));
+      if (artist) stages.add(key(stage));
     }
     return {
       legal,

@@ -781,10 +781,61 @@
   font-size: 16px;
 }
 .trainees .line {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(
-      205px,
-      1.6fr
-    ) minmax(80px, 0.7fr);
+  grid-template-columns: 1fr 1fr minmax(220px, 1.4fr);
+}
+.companies .line {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.platform .results .member,
+.platform .results a:has(.releaseTitle) {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+}
+.member small,
+.releaseTitle small {
+  display: block;
+  margin-top: 4px;
+}
+.releaseTitle,
+.member > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.releaseTitle {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+.platform .skillToggle button {
+  position: relative;
+  z-index: 2;
+  color: var(--accent);
+  min-height: 44px;
+}
+.platform .skillToggle {
+  grid-column: auto;
+}
+.platform .swatches button {
+  width: 46px;
+  border-radius: 50%;
+  padding: 0;
+}
+@media (max-width: 900px) {
+  .trainees .line .skillToggle {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 600px) {
+  .companies .line {
+    grid-template-columns: 1fr 1fr;
+  }
+  .companies .identity {
+    grid-column: 1/-1;
+  }
+  .trainees .line .avatar {
+    display: inline-flex;
+  }
 }
 .platform .filters select {
   flex: 1 1 160px;

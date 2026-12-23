@@ -87,9 +87,9 @@ for (const [width, height] of [
     await page.getByLabel("CEO 姓名").fill("林青");
     await button("松石綠").click();
     expect(await brand()).toBe("#128578");
-    await page.locator("input[type=color]").fill("#ffff00");
+    await button("黃色").click();
     await button("切換至深色主題").click();
-    expect(await brand()).toBe("#FFFF00");
+    expect(await brand()).toBe("#F5C518");
     await fits();
     await advance();
     await expect(page.locator("dl dd")).toHaveText([
@@ -114,7 +114,7 @@ for (const [width, height] of [
     await page.getByText("返回首頁").click();
     await button("繼續遊戲").click();
     await expect(page.locator(".brand span")).toHaveText("晨露");
-    expect(await brand()).toBe("#FFFF00");
+    expect(await brand()).toBe("#F5C518");
     await page.getByText("返回首頁").click();
     await button("開始新遊戲").click();
     await advance();
@@ -126,7 +126,7 @@ for (const [width, height] of [
     await button("覆蓋並建立世界").click();
     await expect(page.getByRole("alert")).toBeVisible();
     await button("取消").click();
-    expect(await brand()).toBe("#FFFF00");
+    expect(await brand()).toBe("#F5C518");
     await page.reload();
     await button("繼續遊戲").click();
     await expect(page.locator(".brand span")).toHaveText("晨露");
