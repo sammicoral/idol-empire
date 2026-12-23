@@ -14,7 +14,6 @@ import {
   Ellipsis,
   ChevronDown,
   ArrowLeft,
-  ChevronsRight,
 } from "lucide-react";
 import { Swatches } from "../ui/Swatches";
 import { menu, href, pages, upcoming } from "./routes";
@@ -90,43 +89,28 @@ function Sidebar({
     </div>
   );
 }
-export interface TimeActions {
-  advanceWeek?: () => void;
-}
-function GameDateBar({ v, actions }: { v: View; actions: TimeActions }) {
-  return (
-    <div className="datebar">
-      <time dateTime={v.date}>
-        {v.date.replaceAll("-", ".")}　第 {v.week} 週
-      </time>
-      <button disabled={!actions.advanceWeek} onClick={actions.advanceWeek}>
-        <ChevronsRight size={16} />
-        推進下一週{!actions.advanceWeek && <small>尚未開放</small>}
-      </button>
-    </div>
-  );
-}
 export function Layout({
   v,
   route,
   dark,
   toggle,
-  actions = {},
+  dateBar,
 }: {
   v: View;
   route: string;
   dark: boolean;
   toggle: () => void;
-  actions?: TimeActions;
+  dateBar: React.ReactNode;
 }) {
   const { prefs, change, failed } = usePrefs();
   const [drawer, open] = useState(false);
   const [read, mark, readError] = useLocal<string[]>(v.noticeKey, []);
   const messages: Notice[] = [
+    ...v.reminders.slice().reverse(),
     {
       id: "created",
       title: "遊戲世界已建立",
-      date: v.date,
+      date: v.opening,
       category: "系統",
       priority: "資訊",
       page: "公司資訊",
@@ -193,7 +177,7 @@ export function Layout({
         return (
           <div className="panel">
             <h3>本週行事曆</h3>
-            <Calendar date={v.date} />
+            <Calendar date={v.date} activities={v.activities} />
           </div>
         );
       case "財務總覽":
@@ -281,7 +265,7 @@ export function Layout({
               <Settings />
             </a>
           </div>
-          <GameDateBar v={v} actions={actions} />
+          {dateBar}
         </div>
         <div
           className="content"

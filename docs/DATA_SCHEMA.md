@@ -18,11 +18,16 @@
 所有實體含 id、createdOn；可變實體含 updatedOn。年齡由生日與遊戲日期計算，不獨立累加。歷史資料以快照保存當時名稱、陣容及數值。以下欄位為最小契約，未列出的衍生值由系統計算，不設第二份互相矛盾的真實來源。
 
 ## 2. 世界根狀態（V0.1）
+
+V0.1.4.1 保留 schemaVersion 1、dataRevision 4 與世界內容版本。gameDate 表示待處理日期，weekIndex 為已過星期六數。clock.start 是原始開局日，舊檔首次推進才由原日期初始化。target 是未完成目標，phase 為 opening（尚未開始）或 agenda（已完成開場），pending 指向緊急事件。agenda 含唯一 ID、日期、標題、四級分類、重要行程標記及已執行狀態。completed 只表示排程已派發或緊急決策已確認，不代替待辦完成。reminders 以人物 ID 及倒數天數去重。saveRevision 缺省為零。下列長期契約中的完整決策、排程與帳本尚未接入，現階段無第二套時間游標。
+
 ```ts
 interface WorldState {
   schemaVersion: number;
   gameDate: string;
   weekIndex: number;
+  clock?: Clock;
+  saveRevision?: number;
   playerCompanyId: string;
   companies: Record<string, Company>;
   people: Record<string, Person>;
@@ -97,7 +102,10 @@ Fandom：groupId、name、color、membershipCount、merchIds；FanAction：cohor
 SocialAccount：platform、ownerRef、createdOn、followers、status；團體 IG 優先，個人帳號須符合團體粉絲門檻且經玩家或 NPC 核准。Post：accountId、publishedOn、templateId、text、likes、commentsCount、shares、eventId、visibility。Comment：postId、cohortId（可空）、authorAlias、stance、emotion、text、likes、createdOn。NewsItem：headline、body、publishedOn、subjectRefs、eventId、publicClaimIds、reach、sentiment、correctionOfId。論壇、新聞、IG、官方粉絲俱樂部以平台欄位區分；不直接輸出私密真相。熱門貼文及歷史分段儲存。
 
 ## 9. 事件、私密資訊及通知（V0.1 / V0.5）
-EventTemplate：type、conditions、baseWeight、cooldownDays、eligibleRoles、severity、choices、effectRuleIds、visibilityRules。GameEvent：templateId、occurredOn、subjectRefs、causeEventId、status、privateTruth、publicClaims、evidenceIds、decisionId、resolvedOn、scheduledEffects。真相在事件生成時確定，重新讀檔不改寫已生成真相；尚未生成事件可重新隨機。
+
+嚴重度由系統判定。第一級緊急決策強制中斷，第二級待辦決策可附期限、逾期後果與失效條件，授權部門可在權限內處理。第三級重要通知不中斷，第四級一般資訊只在相關頁面呈現。通知已讀與待辦完成獨立管理。一般通知可封存，重要紀錄、人物與作品永久保留。
+
+EventTemplate：type、conditions、baseWeight、cooldownDays、eligibleRoles、severity、choices、effectRuleIds、visibilityRules。GameEvent：templateId、occurredOn、subjectRefs、causeEventId、status、privateTruth、publicClaims、evidenceIds、decisionId、resolvedOn、scheduledEffects。真相在事件生成時確定，重新讀檔不改寫已生成真相；未生成事件沿用存檔亂數狀態。
 Evidence：eventId、sourceType、reliability、discoveredOn、knownByCompanyIds、claimId。PendingDecision：eventId、companyId、choices、deadline、simulationCursor；重大事件才阻塞時間，決策後從游標續行。Notification：severity、category、subjectRef、readOn、actionRef。
 成年角色性取向為隱藏欄位，生成權重 85/7/8 為虛構設定，與道德或能力無關。成年私人事件、戀愛曝光、虛假指控、健康、騷擾、灰色經營等各自具有真相與曝光條件；不生成疫情。灰色策略僅抽象成本、風險及後果。玩家可見投影不得包含未發現真相、私人取向或真實潛力；本機存檔不構成安全保密邊界。
 

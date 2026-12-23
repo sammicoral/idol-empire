@@ -1,3 +1,4 @@
+import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
@@ -47,7 +48,7 @@ import {
   type Draw,
 } from "./identity";
 import { catalogue, era, type Act } from "./music";
-export const version = "0.1.3.5";
+const contentVersion = "0.1.3.5";
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (date: string) => ({ createdOn: date, updatedOn: date });
 const annual = (year: number, int: Draw) =>
@@ -149,7 +150,7 @@ export function generate(setup: Setup, seed: number): World {
     plan = businessPlan(stream(17), 66 - s.artists / 5);
   const w: World = {
     schemaVersion: 1,
-    worldContentVersion: version,
+    worldContentVersion: contentVersion,
     dataRevision: 4,
     pastRoster: true,
     initialSongCount: r.songs,
@@ -158,6 +159,7 @@ export function generate(setup: Setup, seed: number): World {
     worldSeed: seed,
     rngState: seed,
     gameDate: r.start,
+    clock: initialClock(r.start),
     weekIndex: 0,
     playerCompanyId: "company-0",
     settings: { mode: setup.mode, difficulty: setup.difficulty },

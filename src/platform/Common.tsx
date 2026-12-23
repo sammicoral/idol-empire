@@ -10,10 +10,12 @@ export function Empty({ children }: { children: ReactNode }) {
   );
 }
 export function Modal({
+  locked,
   title,
   close,
   children,
 }: {
+  locked?: boolean;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -25,12 +27,18 @@ export function Modal({
     return () => dialog.close();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => (locked ? e.preventDefault() : close())}
+    >
       <div className="heading">
         <h2>{title}</h2>
-        <button aria-label="關閉" onClick={close}>
-          <X />
-        </button>
+        {!locked && (
+          <button aria-label="關閉" onClick={close}>
+            <X />
+          </button>
+        )}
       </div>
       {children}
     </dialog>

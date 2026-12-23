@@ -13,17 +13,7 @@ import { TitleIndex, era } from "./music";
 function verify(value: unknown, label: string): asserts value {
   if (!value) throw Error("世界資料異常：" + label);
 }
-function age(birth: string, on: string) {
-  return (
-    +on.slice(0, 4) - +birth.slice(0, 4) - Number(on.slice(5) < birth.slice(5))
-  );
-}
-function validDate(d: string) {
-  return (
-    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-    new Date(d).toISOString().slice(0, 10) === d
-  );
-}
+import { age, validDate, plusMonths } from "./calendar";
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 const priorGrades: Record<string, string> = {
@@ -33,8 +23,9 @@ const priorGrades: Record<string, string> = {
   TXT: "B",
 };
 export function validateContent(w: World) {
+  const opening = w.clock?.start ?? w.gameDate;
   verify(
-    w.gameDate === "2020-01-01" &&
+    ["2020-01-01", "2020-01-05"].includes(opening) &&
       ["0.1.3.1", "0.1.3.2", "0.1.3.3", "0.1.3.4", "0.1.3.5"].includes(
         w.worldContentVersion ?? "",
       ),
@@ -208,7 +199,7 @@ export function validateContent(w: World) {
         verify(
           person.stage === member.stage &&
             p.legalName === member.legal &&
-            age(p.birthDate, w.gameDate) === member.age &&
+            age(p.birthDate, opening) === member.age &&
             person.background === member.background &&
             person.gender === spec[3] &&
             profile.position === member.position &&
@@ -284,15 +275,13 @@ export function validateContent(w: World) {
         p.id + " 藝名或日期",
       );
       stages.add(stage);
-      const trained = new Date(p.trainingStartOn);
-      trained.setUTCMonth(trained.getUTCMonth() + 6);
-      verify(trained.toISOString().slice(0, 10) <= p.debutOn, p.id + " 訓練");
+      verify(plusMonths(p.trainingStartOn, 6) <= p.debutOn, p.id + " 訓練");
     }
     if (p.roles.includes("trainee"))
       verify(
         p.trainingStartOn &&
           p.trainingStartOn === c.startOn &&
-          age(p.birthDate, w.gameDate) < 20 &&
+          age(p.birthDate, opening) < 20 &&
           age(p.birthDate, p.trainingStartOn) >= 12,
         p.id + " 練習生",
       );
@@ -356,7 +345,7 @@ export function validateContent(w: World) {
     );
     verify(
       validDate(date) &&
-        date < w.gameDate &&
+        date < "2020-01-01" &&
         (!c?.endOn || date <= c.endOn) &&
         w.companies[album.companyId].foundedOn <= date &&
         album.companyId === (g?.companyId ?? c?.companyId) &&

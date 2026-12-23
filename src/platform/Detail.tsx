@@ -7,6 +7,7 @@ import { type Entry, type View } from "./view";
 import { CompanyRadar } from "./CompanyRadar";
 import { Avatar, Link, Hit, GradeBadge } from "./Directory";
 import { Fields, Empty, Money } from "./Common";
+import { tenure } from "../engine/calendar";
 import { months } from "./format";
 import { href } from "./routes";
 export function Detail({ v, item: e }: { v: View; item: Entry }) {
@@ -50,6 +51,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                 公司名稱: e.name,
                 ...e.facts,
                 成立日期: e.date,
+                成立年資: tenure(e.date, v.date),
                 旗下團體: groups.length + " 組",
                 "旗下 Solo 藝人": artists.length + " 人",
 
@@ -261,7 +263,13 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
           <Fields
             values={{
               ...(e.members
-                ? { 出道日期: e.date, 成員人數: e.members.length + " 人" }
+                ? {
+                    出道日期: e.date,
+                    ...(!e.archived
+                      ? { 出道年資: tenure(e.date, v.date) }
+                      : {}),
+                    成員人數: e.members.length + " 人",
+                  }
                 : {
                     本名: (
                       <>
@@ -292,11 +300,20 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                       ? {
                           入社日期: e.kind === "藝人" ? "未有資料" : e.joined,
                           現有合約起日: e.joined,
+                          ...(e.kind === "員工"
+                            ? { 工作年資: tenure(e.joined, v.date) }
+                            : {}),
+                          ...(e.remaining != null
+                            ? { 合約剩餘: e.remaining + " 天" }
+                            : {}),
                         }
                       : {}),
                     ...(e.kind === "藝人"
                       ? {
                           出道日期: e.date,
+                          ...(!e.archived
+                            ? { 出道年資: tenure(e.date, v.date) }
+                            : {}),
                           團體: e.group ? (
                             <Link id={e.group} v={v} />
                           ) : (

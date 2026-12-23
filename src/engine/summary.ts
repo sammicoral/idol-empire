@@ -30,7 +30,10 @@ export function summary(w: World) {
   };
 }
 import { scenarios, unit } from "../data/balance";
+import { age as ageAt } from "./calendar";
+import { checkClock } from "./time";
 export function validate(w: World) {
+  checkClock(w);
   if (
     w.schemaVersion !== 1 ||
     !w.companies[w.playerCompanyId]?.brandColor ||
@@ -58,10 +61,7 @@ export function validate(w: World) {
       throw Error();
     people.add(c.personId);
     if (p.debutOn) {
-      const age =
-        Number(p.debutOn.slice(0, 4)) -
-        Number(p.birthDate.slice(0, 4)) -
-        Number(p.debutOn.slice(5) < p.birthDate.slice(5));
+      const age = ageAt(p.birthDate, p.debutOn);
       if (
         age < 15 ||
         (age >= 20 &&

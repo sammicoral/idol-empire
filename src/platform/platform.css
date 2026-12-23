@@ -981,3 +981,54 @@
   margin: auto;
   color: var(--accent);
 }
+
+.datebar time small {
+  display: block;
+  color: var(--accent);
+}
+.timeActions {
+  display: flex;
+  gap: 4px;
+}
+.platform .datebar .timeActions button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.platform .datebar .timeActions button:first-child {
+  background: var(--accent);
+  color: var(--panel);
+  padding-inline: 12px;
+}
+.platform .datebar .timeActions button:last-child svg {
+  display: block;
+}
+.timeChoices {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.timeChoices label {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.timeChoices input {
+  font: inherit;
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+}
+.datebar progress {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  accent-color: var(--accent);
+}
+.platform .datebar dialog button {
+  min-height: 44px;
+}

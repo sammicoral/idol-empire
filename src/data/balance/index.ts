@@ -14,7 +14,7 @@ export const scenarios = [
 ] as const;
 export const unit = 100_000_000;
 export const rules = {
-  start: "2020-01-01",
+  start: "2020-01-05",
   historyStart: 2000,
   npcs: 35,
   groups: 80,

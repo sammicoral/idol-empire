@@ -79,8 +79,8 @@ test("格式、文字正規化、日期及公開欄位", () => {
     week("2020-01-01")
       .map((d) => d.weekday)
       .join(""),
-  ).toBe("三四五六日一二");
-  expect(week("2020-02-27")[2].date).toBe("2020-02-29");
+  ).toBe("日一二三四五六");
+  expect(week("2020-02-27")[6].date).toBe("2020-02-29");
   expect(months("2000-02-01", "2020-01-01")).toBe(239);
   const view = project(legacy(4));
   expect(
@@ -123,9 +123,7 @@ for (const [i, s] of scenarios.entries()) {
         .locator(".toolbar")
         .evaluate((el) => el.getBoundingClientRect().top),
     ).toBeLessThan(2);
-    await expect(
-      page.getByRole("button", { name: /推進下一週/ }),
-    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: /推進一週/ })).toBeEnabled();
     await expect(page.locator(".datebar")).toContainText("第 1 週");
     if (i === 0) {
       await page.locator(".dock").getByText("藝人").click();

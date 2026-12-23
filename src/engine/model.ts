@@ -120,6 +120,8 @@ export interface World {
   worldSeed: number;
   rngState: number;
   gameDate: string;
+  clock?: import("./time").Clock;
+  saveRevision?: number;
   weekIndex: number;
   playerCompanyId: Company["id"];
   settings: Pick<Setup, "mode" | "difficulty">;
