@@ -1,3 +1,11 @@
+import {
+  daily,
+  report,
+  postOperation,
+  financeDraft,
+} from "../src/engine/finance";
+import { href } from "../src/platform/routes";
+import { scenarios, unit } from "../src/data/balance";
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { generate } from "../src/engine/world";
@@ -22,6 +30,12 @@ test("五種開局及三種難度使用同一星期日", () => {
     const w = game(mode, (["easy", "normal", "hard"] as const)[mode % 3]);
     validate(w);
     expect(w.gameDate).toBe("2020-01-05");
+    const plan = report(w);
+    expect(plan.rows).toHaveLength(0);
+    expect(w.companies[w.playerCompanyId].cashKRW).toBe(
+      scenarios[mode].cash * unit,
+    );
+    expect(w.finance).toBeUndefined();
     expect(Object.keys(w.songs)).toHaveLength(3500);
   }
 });
@@ -86,13 +100,18 @@ test("拒絕已取消指令，舊長期目標只完成當日且保留未決事�
 function advanceUntil(w: World, end: string, steps?: string[]) {
   let current = w;
   while (current.gameDate < end) {
-    const draft = begin(
+    let draft = begin(
       current,
       destination(current, "week") <= end ? "week" : "day",
     );
-    expect(runner(draft, (v, key) => steps?.push(v.gameDate + key))(7)).toBe(
-      "done",
-    );
+    const hook = (v: World, key: string) => steps?.push(v.gameDate + key);
+    let result = runner(draft, hook)(7);
+    for (let i = 0; result === "blocked" && i < 7; i++) {
+      expect(draft.clock.pending).toMatch(/^payment:/);
+      draft = resolveDecision(draft, draft.clock.pending!);
+      result = runner(draft, hook)(7);
+    }
+    expect(result).toBe("done");
     current = draft;
   }
   return current;
@@ -108,6 +127,8 @@ test("星期日逐日推進七次等同推進至下週，跨年結算不重複",
     daily = next;
   }
   expect(daily.clock).toEqual(weekly.clock);
+  expect(daily.finance).toEqual(weekly.finance);
+  expect(daily.companies).toEqual(weekly.companies);
   expect(daily.gameDate).toBe(weekly.gameDate);
   expect(weekly.gameDate).toBe("2020-01-12");
   expect([daily.weekIndex, weekly.weekIndex]).toEqual([1, 1]);
@@ -317,4 +338,225 @@ test("緊急事件在 IndexedDB 重載後延續原目標", async ({ page }) => {
   await expect(bar).toContainText("2020.01.12", { timeout: 15000 });
   await page.reload();
   await expect(bar).toContainText("2020.01.12");
+});
+test("財務首週、首月、閏月、跨月及資源計費", () => {
+  const w = game(1, "hard"),
+    id = w.playerCompanyId;
+  const staff = Object.values(w.contracts).filter(
+    (c) => c.companyId === id && c.kind === "staff",
+  );
+  for (const s of staff) s.salaryKRW = 3100000;
+  w.companies[id].operations = {
+    facilities: [
+      { id: "office", kind: "微型辦公室", owned: false },
+      { id: "studio", kind: "錄音室", owned: true },
+    ],
+  };
+  const first = advanceUntil(w, "2020-01-12");
+  expect(report(first).current.expense).toBe(12 * 50000 * 7);
+  expect(report(first).rows).toHaveLength(1);
+  expect(w.companies[id].cashKRW).toBe(3e9);
+  const feb = advanceUntil(first, "2020-02-01");
+  const jan = report(feb);
+  expect(jan.history["2020-01"]).toEqual({
+    income: 0,
+    expense: 12 * 50000 * 21 + 2 * 2700000 + Math.round((1000000 * 27) / 31),
+  });
+  const sunday = advanceUntil(feb, "2020-02-02");
+  const rows = report(sunday).rows;
+  expect(
+    rows
+      .filter((x) => x.date === "2020-02-01")
+      .map((x) => x.amount)
+      .sort((a, b) => a - b),
+  ).toEqual([600000, 2000000, 12 * (6 * 50000 + Math.round(1550000 / 29))]);
+  expect(rows.some((x) => x.item === "錄音室租金")).toBe(false);
+  expect(rows.filter((x) => x.item === "微型辦公室租金")).toHaveLength(1);
+  const march = advanceUntil(sunday, "2020-03-01");
+  expect(report(march).history["2020-02"].expense).toBe(
+    2600000 + 6200000 + 1000000 + 12 * (6 * 50000 + 1550000),
+  );
+  validate(march);
+  for (const n of [28, 29, 30, 31]) {
+    const prefix = (
+      { 28: "2021-02", 29: "2020-02", 30: "2020-04", 31: "2020-12" } as Record<
+        number,
+        string
+      >
+    )[n];
+    expect(
+      Array.from({ length: n }, (_, i) =>
+        daily(1234567, prefix + "-" + String(i + 1).padStart(2, "0")),
+      ).reduce((x, y) => x + y),
+    ).toBe(1234567);
+  }
+  const base = report(w).monthly;
+  staff[0].trainer = true;
+  w.companies[id].operations.facilities!.push({
+    id: "dorm",
+    kind: "宿舍",
+    owned: true,
+  });
+  expect(report(w).monthly).toBe(base - 12 * 900000 + 450000);
+});
+test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () => {
+  const w = game(0),
+    id = w.playerCompanyId;
+  expect(report(w).monthly).toBe(285000);
+  expect(report(w).upcoming.map((x) => x.name)).toEqual(["水電與行政"]);
+  const co = Object.values(w.companies).find((x) => x.id !== id)!;
+  co.cashKRW = 1e10;
+  const old = { ...w, gameDate: "2020-01-26", weekIndex: 3 };
+  const next = advanceUntil(migrate(old), "2020-02-01");
+  expect(report(next).rows.map((x) => x.amount)).toEqual([
+    Math.round((285000 * 6) / 31),
+  ]);
+  const accounts = next.finance!.accounts;
+  expect(accounts[co.id].rows.every((x) => x.status === "已支付")).toBe(true);
+  expect(next.companies[co.id].cashKRW).toBe(
+    1e10 - accounts[co.id].rows.reduce((n, x) => n + x.amount, 0),
+  );
+  expect(
+    Object.values(accounts).some((a) =>
+      a.rows.some((x) => x.status === "待核資"),
+    ),
+  ).toBe(true);
+  expect(co.cashKRW).toBe(1e10);
+  validate(next);
+});
+function lowCash() {
+  const w = game(1),
+    id = w.playerCompanyId;
+  w.finance = financeDraft(w);
+  for (let i = 0; i < 2; i++)
+    postOperation(
+      w,
+      id,
+      "fixture",
+      {
+        category: "專案支出",
+        item: "測試",
+        amount: 2999999999,
+        refs: ["test"],
+      },
+      "測試",
+    );
+  return w;
+}
+test("支付危機不重複扣款，讀檔確認後只結算一次", () => {
+  const w = lowCash(),
+    draft = begin(w, "week");
+  expect(runner(draft)(7)).toBe("blocked");
+  expect(report(w).rows).toHaveLength(1);
+  const f = report(draft);
+  expect(f.outstanding).toBeGreaterThan(0);
+  expect(f.current.expense).toBe(2999999999);
+  const next = resolveDecision(
+    migrate(structuredClone(draft)),
+    draft.clock.pending!,
+  );
+  expect(runner(next)(7)).toBe("done");
+  expect(next.gameDate).toBe("2020-01-12");
+  expect(next.companies[next.playerCompanyId].cashKRW).toBe(1);
+  expect(report(next).rows).toEqual(f.rows);
+  const tampered = structuredClone(next);
+  tampered.companies[tampered.playerCompanyId].cashKRW = 2;
+  expect(() => validate(tampered)).toThrow("現金與交易不符");
+  validate(next);
+});
+test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
+  await loadMobile(page, lowCash());
+  await page.getByRole("button", { name: "推進至下週" }).click();
+  await expect(page.getByRole("dialog")).toContainText("支付危機", {
+    timeout: 15000,
+  });
+  await page.reload();
+  await page.getByText("確認處理並繼續").click();
+  await expect(page.locator(".datebar time")).toContainText("2020.01.12", {
+    timeout: 15000,
+  });
+  for (const [width, theme] of [
+    [320, "dark"],
+    [390, "light"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.evaluate(
+      (t) => localStorage.setItem("idol-empire.theme", t),
+      theme,
+    );
+    await page.reload();
+    await page.evaluate((hash) => (location.hash = hash), href("財務總覽"));
+    await expect(page.locator(".managed")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByRole("main")).toContainText("已到期未付款");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.getByText("查看交易紀錄", { exact: false }).click();
+    await page.getByLabel("分類", { exact: true }).selectOption("培育與管理");
+    await expect(page.locator(".bookLine")).toHaveCount(1);
+    await expect(page.locator(".bookLine")).toContainText("未付款");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+test("結算後寫入失敗，重新載入保留原有現金與待續目標", async ({ page }) => {
+  const w = game();
+  await loadMobile(page, w);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    let calls = 0;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      if (++calls === 2) {
+        this.transaction.abort();
+        throw Error("test");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "推進至下週" }).click();
+  await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
+    timeout: 15000,
+  });
+  await page.reload();
+  await expect(page.locator(".datebar time")).toContainText("2020.01.05");
+  await page.evaluate((hash) => (location.hash = hash), href("收入及支出"));
+  await expect(page.getByRole("main")).toContainText("目前沒有符合條件的紀錄");
+  await page.getByRole("button", { name: "繼續推進" }).click();
+  await expect(page.locator(".bookLine")).toHaveCount(1, { timeout: 15000 });
+});
+test("藝人週中改變活動強度按日計費，資金警告使用未取整續航", () => {
+  const w = game(2, "hard");
+  const managed = Object.values(w.contracts).filter(
+    (c) => c.companyId === w.playerCompanyId && c.kind === "artist",
+  );
+  expect(managed).toHaveLength(10);
+  for (const c of managed) c.intensity = "正常";
+  const draft = begin(w, "week");
+  const step = runner(draft);
+  step(3);
+  const changed = structuredClone(draft);
+  for (const c of managed) changed.contracts[c.id].intensity = "休息";
+  expect(runner(changed)(4)).toBe("done");
+  const rows = report(changed).rows;
+  expect(rows.find((x) => x.item === "藝人管理・正常")?.amount).toBe(
+    10 * (Math.round((2800000 * 7) / 31) - Math.round((2800000 * 4) / 31)),
+  );
+  expect(rows.find((x) => x.item === "藝人管理・休息")?.amount).toBe(
+    10 * (Math.round((1000000 * 11) / 31) - Math.round((1000000 * 7) / 31)),
+  );
+  const monthly = report(w).monthly;
+  for (const [months, status] of [
+    [12, "穩定"],
+    [6, "注意"],
+    [3, "資金緊張"],
+    [2, "財務危機"],
+  ] as const) {
+    w.companies[w.playerCompanyId].cashKRW = monthly * months;
+    expect(report(w).warning).toBe(status);
+  }
 });

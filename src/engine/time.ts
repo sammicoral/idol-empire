@@ -1,3 +1,4 @@
+import { financeDraft, settlement } from "./finance";
 import type { World } from "./model";
 import {
   daysBetween,
@@ -110,7 +111,7 @@ type Period = "day" | "week" | "month" | "quarter" | "year";
 export type Step = `${Period}:${"start" | "end"}` | "appointment";
 export type Hook = (w: World, step: Step, item?: Appointment) => void;
 
-// Only the timeline changes in this release. Historical tables remain shared.
+// Isolate all mutable accounting data without cloning the catalogue.
 export function begin(w: World, advance?: Advance) {
   const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
   if (advance !== undefined) {
@@ -118,7 +119,12 @@ export function begin(w: World, advance?: Advance) {
     clock.target = destination(w, advance);
   }
   if (!clock.target) throw Error("沒有待續進度");
-  const copy = { ...w, clock };
+  const copy = {
+    ...w,
+    clock,
+    companies: structuredClone(w.companies),
+    finance: financeDraft(w),
+  };
   checkClock(copy);
   // Legacy continuations may finish the current day, never replay its opening.
   if (hasLongTarget(copy)) clock.target = destination(copy, "day");
@@ -134,6 +140,7 @@ export function resolveDecision(w: World, id: string) {
 }
 export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
   const c = w.clock;
+  const settle = settlement(w);
   const due = new Map<string, Reminder[]>();
   const sent = new Set(c.reminders.map((r) => r.personId + ":" + r.days));
   for (const contract of Object.values(w.contracts)) {
@@ -179,6 +186,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
           hook?.(w, "month:start");
         }
         if (dow === 0) hook?.(w, "week:start");
+        settle("open");
         hook?.(w, "day:start");
         remind();
         c.phase = "agenda";
@@ -191,6 +199,14 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         }
         hook?.(w, "appointment", a);
         a.completed = true;
+      }
+      settle("close");
+      const warning = c.agenda.find(
+        (a) => a.id === "payment:" + d && !a.completed,
+      );
+      if (warning) {
+        c.pending = warning.id;
+        return "blocked";
       }
       hook?.(w, "day:end");
       if (dow === 6) {

@@ -1,3 +1,4 @@
+import { report } from "../engine/finance";
 import { companySize } from "../engine/companySize";
 import { hitIndex } from "../engine/hits";
 import { levels, scenarios, unit } from "../data/balance";
@@ -365,6 +366,7 @@ export function project(w: World) {
     difficulty: levels[w.settings.difficulty].name,
     initial: mode.cash * unit,
     cash: me.cashKRW,
+    finance: report(w),
     debt: me.debtKRW,
     state: me.status === "distressed" ? "瀕臨破產" : "營運中",
     search: all.filter(

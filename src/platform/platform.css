@@ -1032,3 +1032,45 @@
 .platform .datebar dialog button {
   min-height: 44px;
 }
+.books {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.books .panel,
+.outlook {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bookLine,
+.books details {
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.bookLine,
+.bookFilters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bookFilters {
+  margin-bottom: 14px;
+}
+.bookFilters select {
+  flex: 1 1 140px;
+  max-width: 100%;
+}
+.books summary {
+  cursor: pointer;
+  min-height: 44px;
+  line-height: 2.8;
+}
+.books small {
+  color: var(--muted);
+}
+.outlook {
+  margin-bottom: var(--gap);
+  font-size: 14px;
+}

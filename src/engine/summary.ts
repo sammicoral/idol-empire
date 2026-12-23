@@ -1,3 +1,4 @@
+import { validateFinance } from "./finance";
 import { activities } from "./careers";
 import { validateContent } from "./validateContent";
 import { core } from "../data/content/core";
@@ -34,6 +35,7 @@ import { age as ageAt } from "./calendar";
 import { checkClock } from "./time";
 export function validate(w: World) {
   checkClock(w);
+  validateFinance(w);
   if (
     w.schemaVersion !== 1 ||
     !w.companies[w.playerCompanyId]?.brandColor ||
@@ -43,7 +45,6 @@ export function validate(w: World) {
   const { company, artists, trainees, staff } = summary(w);
   const mode = scenarios[w.settings.mode];
   if (
-    company.cashKRW !== mode.cash * unit ||
     company.debtKRW !== mode.debt * unit ||
     artists !== mode.artists ||
     trainees !== mode.trainees ||

@@ -27,6 +27,7 @@ export type Company = Entity<"company"> & {
   };
   name: string;
   brandColor: string | null;
+  operations?: import("./finance").Resources;
   cashKRW: number | null;
   debtKRW: number | null;
   foundedOn: string;
@@ -53,6 +54,9 @@ export type Person = Entity<"person"> & {
   opinion?: { pressure: number; confidence: number; requests: string[] };
 };
 type Contract = Entity<"contract"> & {
+  salaryKRW?: number;
+  trainer?: boolean;
+  intensity?: "休息" | "低頻" | "正常" | "高強度";
   personId: Person["id"];
   companyId: Company["id"];
   groupId: Group["id"] | null;
@@ -104,6 +108,7 @@ export type Song = Entity<"song"> & {
 };
 type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
+  finance?: import("./finance").Finance;
   schemaVersion: 1;
   dataRevision?: 4;
   initialSongCount?: number;

@@ -1,3 +1,4 @@
+import { Outlook } from "./Finance";
 import { useVisitState } from "./visit";
 import { useState, type ReactNode } from "react";
 import {
@@ -306,6 +307,7 @@ export function Dashboard({
           {edit ? "完成配置" : "自訂儀表板"}
         </button>
       </div>
+      <Outlook v={v} />
       {edit && <Customize prefs={prefs} change={change} />}
       <div className="dashboard">
         {prefs.order

@@ -1,6 +1,6 @@
 新世界自 V0.1.3.1 起以 docs/WORLD_CONTENT.md 為準。下列 V0.1.2 資料僅供舊快照相容性對照。
 
-此目錄包含 V0.1.2 初始世界生成、型別、統計與驗證。引擎不得依賴 React、DOM 或瀏覽器儲存介面。平衡參數位於 src/data/balance。V0.1.4.1 的 calendar.ts 與 time.ts 提供曆法及逐日推進，財務與 NPC 模擬尚未接入。
+此目錄包含 V0.1.2 初始世界生成、型別、統計與驗證。引擎不得依賴 React、DOM 或瀏覽器儲存介面。平衡參數位於 src/data/balance。V0.1.4.1 的 calendar.ts 與 time.ts 提供曆法及逐日推進，V0.1.4.2 的 finance.ts 負責基本成本及過帳。NPC 策略尚未接入。
 
 ## V0.1.2 暫定資料
 
