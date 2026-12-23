@@ -236,7 +236,14 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
     await expect(main.locator(".entity")).toHaveCount(1);
     await link.click();
     await expect(main.locator("h2")).toHaveText(name);
-    if (route === "練習生") await expect(main).toContainText("12 個月");
+    if (route === "練習生") {
+      await expect(main).toContainText("12 個月");
+      await page.goBack();
+      await expect(main.getByLabel("搜尋名稱")).toHaveValue(name);
+      await expect(main.getByLabel("排序")).toHaveValue("日期由舊到新");
+      await expect(main.getByLabel("最低年齡")).toBeVisible();
+      await expect(main.getByLabel("最低年齡")).toHaveValue("10");
+    }
   }
   await main.locator(".results a").first().click();
   await expect(main).toContainText("國籍");
@@ -254,6 +261,16 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
   );
   await main.getByText("下一頁").click();
   await expect(main).toContainText("2 / 63");
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
+  await main
+    .locator(".identity a")
+    .first()
+    .evaluate((el) => (el as HTMLAnchorElement).click());
+  await expect(main).toContainText("作品名稱");
+  await page.goBack();
+  await expect(main).toContainText("2 / 63");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
   await main.locator(".identity a").first().click();
   await main.locator("dd a").click();
   await expect(main).toContainText("出道日期");

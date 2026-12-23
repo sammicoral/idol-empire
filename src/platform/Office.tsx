@@ -1,3 +1,4 @@
+import { useVisitState } from "./visit";
 import { useState, type ReactNode } from "react";
 import {
   Wallet,
@@ -40,7 +41,7 @@ export function NotificationCenter({
   short?: boolean;
 }) {
   const { messages, read, mark } = box;
-  const [filter, set] = useState("");
+  const [filter, set] = useVisitState("filter", "");
   const list = messages.filter((n) => !filter || n.category === filter);
   return (
     <>

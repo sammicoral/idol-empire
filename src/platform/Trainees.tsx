@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useVisitState, useDisclosure } from "./visit";
+
 import { skillLabels } from "../data/content/core";
 import type { Entry } from "./view";
 export const defaults = {
@@ -58,8 +59,9 @@ export function TraineeFilters({
   f: Filters;
   set: (f: Filters) => void;
 }) {
+  const disclosure = useDisclosure("filters");
   return (
-    <details className="traineeFilters">
+    <details {...disclosure} className="traineeFilters">
       <summary>篩選 · 性別、國籍、年齡及年資</summary>
       <div>
         {(["性別", "國籍"] as const).map((k) => (
@@ -103,7 +105,7 @@ export function TraineeFilters({
 }
 
 export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
-  const [open, set] = useState(false);
+  const [open, set] = useVisitState("skills:" + e.id, false);
   return (
     <>
       <span role={role}>

@@ -1,5 +1,6 @@
+import { useVisitState } from "./visit";
 import { Disc3 } from "lucide-react";
-import { useState } from "react";
+
 import { href } from "./routes";
 import type { View, Entry } from "./view";
 import { Empty } from "./Common";
@@ -28,14 +29,8 @@ export function catalogueFor(v: View, artist: Entry) {
   }
   return sections;
 }
-const formats: Record<string, string> = {
-  "Single Album": "單曲專輯",
-  "Mini Album": "迷你專輯",
-  "Full Album": "正規專輯",
-  Repackage: "改版專輯",
-};
 export function Releases({ v, artist }: { v: View; artist: Entry }) {
-  const [limit, set] = useState(12);
+  const [limit, set] = useVisitState("limit", 12);
   const catalog = catalogueFor(v, artist);
   if (!catalog.size) return <Empty>此存檔沒有可確認的發行物資料。</Empty>;
   return (
@@ -50,7 +45,7 @@ export function Releases({ v, artist }: { v: View; artist: Entry }) {
                 <span className="releaseTitle">
                   {a.name}
                   <small>
-                    {formats[a.tag] ?? a.tag} · {a.date.replaceAll("-", ".")}
+                    {a.tag} · {a.date.replaceAll("-", ".")}
                   </small>
                 </span>
               </a>

@@ -9,7 +9,7 @@ export const coreTargets: Record<string, [number, number]> = {
   "A.C.E.S": [35, 60],
   "LOVE GENERATION": [65, 100],
   "E:XIS": [45, 75],
-  "Red Velvet": [20, 40],
+  "Red Velvet": [30, 40],
   BIGBANG: [65, 100],
   "WILD CARD": [25, 50],
   OFFTRACK: [25, 45],
@@ -17,7 +17,7 @@ export const coreTargets: Record<string, [number, number]> = {
   "GIRLS’ CLUB": [40, 75],
   "6PM": [25, 45],
   TWICE: [35, 60],
-  "Stray Kids": [10, 20],
+  "Stray Kids": [15, 20],
   BTS: [55, 90],
   TXT: [5, 12],
   "LE SSERAFIM": [5, 12],
@@ -92,6 +92,7 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
       start,
       end,
       top,
+      shortDebut: g?.name === "Stray Kids",
       range,
       years,
       weight,
@@ -107,6 +108,13 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
     cap[y] -= n;
     r.slots[y] += n;
     r.n += n;
+  }
+  // Reserve the short debut catalogue before the general S-tier minimum.
+  for (const r of rows) {
+    if (!r.shortDebut) continue;
+    const ep = Math.min(7, r.target - 10);
+    take(r, r.start, ep);
+    take(r, r.end, r.target - ep);
   }
   // Place complete album reservations first, favouring slack within each window.
   function place(r: Row, amount: number, full = false) {
@@ -143,6 +151,7 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
         Number(y.top) - Number(x.top),
     );
   for (const r of priority) {
+    if (r.shortDebut) continue;
     if (r.top) {
       place(r, 10, true);
       place(r, 10, true);
@@ -201,6 +210,11 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
     r.slots.forEach((n, y) => {
       if (!n) return;
       const sizes: number[] = [];
+      // A follow-up single leaves 8–11 tracks for the first Album.
+      if (r.shortDebut && y === r.end) {
+        sizes.push(2);
+        n -= 2;
+      }
       while (n) {
         const size = n >= 20 ? 10 : n > 15 ? n - 8 : n;
         sizes.push(size);
@@ -226,7 +240,11 @@ export function releasePlan(w: World, acts: Act[], int: Draw) {
         });
       });
     });
-    if (r.top && (albums < 2 || r.n < 30)) throw Error("頂流作品不足 " + a.id);
+    if (r.shortDebut) {
+      if (albums < 1 || r.n !== r.target)
+        throw Error("Stray Kids 作品配置錯誤");
+    } else if (r.top && (albums < 2 || r.n < 30))
+      throw Error("頂流作品不足 " + a.id);
   }
   return plan.sort((x, y) => x.date.localeCompare(y.date));
 }

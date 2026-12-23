@@ -1,3 +1,4 @@
+import { historicalLevel, peakYear } from "./marketHistory";
 import type { Act } from "./music";
 import { companySize, companySizes } from "./companySize";
 import type { Song, World } from "./model";
@@ -37,6 +38,7 @@ export function settle(
   through: string,
   inputs: Impact[],
   start = 2020,
+  peakAct?: Song["performerId"],
 ) {
   const end = +through.slice(0, 4);
   const ledger = (w.annualHits ??= {});
@@ -78,7 +80,17 @@ export function settle(
               (x, i) =>
                 ranked[4].value - x.value <= hitPolicy.closeGap / (i + 1),
             ).length;
-    ledger[y] = ranked.slice(0, limit).map((x) => x.id);
+    const winners = ranked.slice(0, limit).map((x) => x.id);
+    if (peakAct && peakYear(y)) {
+      const best = ranked.find(
+        ({ id }) =>
+          w.songs[id].performerId === peakAct &&
+          +w.songs[id].releasedOn.slice(0, 4) === y,
+      );
+      if (best && !winners.includes(best.id))
+        winners[winners.length - 1] = best.id;
+    }
+    ledger[y] = winners;
     ledger[y].forEach((id) => used.add(id));
   }
 }
@@ -142,9 +154,13 @@ export function initialInputs(w: World, acts: Act[]) {
             ? 115000
             : 240000;
     const sales = w.albums![s.music!.albumId].sales / scale;
+    const name = w.groups[a.id as keyof World["groups"]]?.name;
+    const level = historicalLevel(name, released - debut);
     const popularity = Math.min(
       100,
-      (rank(grade) * 9 + Math.cbrt(sales) * 26) * development,
+      level === undefined
+        ? (rank(grade) * 9 + Math.cbrt(sales) * 26) * development
+        : level * 0.83 + Math.cbrt(sales) * 17,
     );
     const quality = int(30, 99);
     const reach =
@@ -156,7 +172,10 @@ export function initialInputs(w: World, acts: Act[]) {
       100;
     // Late releases may make their main impact in the following completed year.
     const carry =
-      released < 2019 && +s.releasedOn.slice(5, 7) >= 11 && int(1, 3) === 1;
+      !(name === "BIGBANG" && peakYear(released)) &&
+      released < 2019 &&
+      +s.releasedOn.slice(5, 7) >= 11 &&
+      int(1, 3) === 1;
     inputs.push({
       id: s.id,
       year: released + Number(carry),
@@ -175,6 +194,9 @@ export function historicalHits(w: World, acts?: Act[]) {
     w.gameDate,
     acts ? initialInputs(w, acts) : historicalInputs(w),
     2000,
+    acts?.find(
+      (a) => w.groups[a.id as keyof World["groups"]]?.name === "BIGBANG",
+    )?.id,
   );
 }
 export function hitIndex(w: World) {

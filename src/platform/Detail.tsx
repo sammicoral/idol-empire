@@ -1,7 +1,8 @@
+import { useVisitState } from "./visit";
 import { CEOForm } from "./CEO";
 import { Releases } from "./Releases";
 import { NameEditor } from "./NameEditor";
-import { useState } from "react";
+
 import { type Entry, type View } from "./view";
 import { CompanyRadar } from "./CompanyRadar";
 import { Avatar, Link, Hit, GradeBadge } from "./Directory";
@@ -9,7 +10,10 @@ import { Fields, Empty, Money } from "./Common";
 import { months } from "./format";
 import { href } from "./routes";
 export function Detail({ v, item: e }: { v: View; item: Entry }) {
-  const [tab, select] = useState(e.kind === "公司" ? "基本資料" : "總覽");
+  const [tab, select] = useVisitState(
+    "tab",
+    e.kind === "公司" ? "基本資料" : "總覽",
+  );
   const owned = e.id === v.owner;
   const related = (list: string) =>
     v.lists[list].filter((x) => x.company === e.id);
@@ -152,7 +156,6 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                 <Hit year={e.hitYear} />
               </>
             ),
-            ...(e.hitYear ? { 年度熱門歌曲: e.hitYear + " 年" } : {}),
             ...Object.fromEntries(
               Object.entries(e.credits ?? {}).map(([key, ids]) => [
                 key,

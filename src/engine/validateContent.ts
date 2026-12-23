@@ -26,10 +26,16 @@ function validDate(d: string) {
 }
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+const priorGrades: Record<string, string> = {
+  BIGBANG: "S",
+  "Red Velvet": "A",
+  "Stray Kids": "A",
+  TXT: "B",
+};
 export function validateContent(w: World) {
   verify(
     w.gameDate === "2020-01-01" &&
-      ["0.1.3.1", "0.1.3.2", "0.1.3.3", "0.1.3.4"].includes(
+      ["0.1.3.1", "0.1.3.2", "0.1.3.3", "0.1.3.4", "0.1.3.5"].includes(
         w.worldContentVersion ?? "",
       ),
     "版本或開局日",
@@ -149,7 +155,10 @@ export function validateContent(w: World) {
         g.companyId === "company-" + spec[0] &&
           g.debutOn === spec[2] &&
           b.gender === spec[3] &&
-          b.grade === spec[4] &&
+          b.grade ===
+            (w.worldContentVersion === "0.1.3.5"
+              ? spec[4]
+              : (priorGrades[g.name] ?? spec[4])) &&
           b.fandom === spec[5] &&
           activity(b.activity) === activity(spec[6]) &&
           same(b.concepts, spec[7]) &&
@@ -241,7 +250,7 @@ export function validateContent(w: World) {
   }
   verify(
     coreCount === 93 &&
-      portraits === 43 &&
+      portraits === (w.worldContentVersion === "0.1.3.5" ? 56 : 43) &&
       Object.keys(w.memberships).length === grouped.size,
     "核心陣容",
   );

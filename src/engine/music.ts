@@ -1,11 +1,8 @@
+import { titleDeck } from "./titleDeck";
 import type { Album, Award, World, Song, Company } from "./model";
+import { historicalLevel } from "./marketHistory";
 import { rank, type Grade } from "../data/content/core";
-import {
-  albumTitles,
-  genres,
-  songTitles,
-  themes,
-} from "../data/content/titles";
+import { genres, themes } from "../data/content/titles";
 import { releasePlan, families, assignCredits } from "./discography";
 import { key, type Draw } from "./identity";
 export type Act = {
@@ -74,8 +71,7 @@ export function style(concept: string) {
         : 0;
 }
 export function catalogue(w: World, acts: Act[], int: Draw) {
-  const titles = new TitleIndex(),
-    collections = new TitleIndex();
+  const nextTitle = titleDeck(w.worldSeed);
   const albums: NonNullable<World["albums"]> = {};
   const awards: Award[] = [];
   const calendar = new Map<number, Album[]>();
@@ -114,26 +110,24 @@ export function catalogue(w: World, acts: Act[], int: Draw) {
             ? "Hip-hop"
             : "Electronic"
           : family[int(0, 3) === 0 ? 1 + ((conceptIndex + generation) % 3) : 0];
-    const start =
-      int(0, 23) +
-      24 *
-        ((conceptIndex * 5 +
-          int(0, 4) +
-          generation +
-          mood +
-          genres.indexOf(genre)) %
-          30) +
-      (market === "日本" ? 24 : 0);
-    const title = collections.choose(albumTitles, date, start);
-    if (!title) throw Error("專輯命名素材不足");
+    const { title } = nextTitle(conceptIndex, date, a.id, true);
     const tracks: Song["id"][] = [],
       id = `album-${i}` as const;
 
-    const popularity = Math.max(
-      0,
-      rank(a.peak ?? a.grade) -
-        Number(year === +a.date.slice(0, 4) && rank(a.peak ?? a.grade) >= 5),
+    const level = historicalLevel(
+      group?.name,
+      year - Number(a.date.slice(0, 4)),
     );
+    const popularity =
+      level !== undefined
+        ? level / 12
+        : Math.max(
+            0,
+            rank(a.peak ?? a.grade) -
+              Number(
+                year === +a.date.slice(0, 4) && rank(a.peak ?? a.grade) >= 5,
+              ),
+          );
     const sales = Math.round(
       ([0, 80000, 43000, 115000, 240000][generation] *
         ((popularity + 1) / 7) ** 3 *
@@ -160,17 +154,7 @@ export function catalogue(w: World, acts: Act[], int: Draw) {
               (market === "全球" ? 2 : 0) +
               conceptIndex) %
             6;
-      let selected = theme,
-        track: string | null = null;
-      for (let j = 0; j < themes.length && !track; j++) {
-        selected = (theme + j) % themes.length;
-        track = titles.choose(
-          songTitles[selected],
-          date,
-          int(0, songTitles[selected].length - 1),
-        );
-      }
-      if (!track) throw Error("歌曲命名素材不足");
+      const { title: track, selected } = nextTitle(theme, date, a.id);
       const sid = `song-${count++}` as const;
       tracks.push(sid);
       const trackGenre =

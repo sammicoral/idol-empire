@@ -122,7 +122,8 @@ export function validate(w: World) {
           const p = w.people[id];
           if (!p || p.birthDate > s.releasedOn) throw Error("創作關聯異常");
           if (
-            w.worldContentVersion === "0.1.3.4" &&
+            (w.worldContentVersion === "0.1.3.4" ||
+              w.worldContentVersion === "0.1.3.5") &&
             !p.roles.includes("staff") &&
             (p.profile?.creation == null ||
               !p.debutOn ||

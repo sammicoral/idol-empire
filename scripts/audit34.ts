@@ -167,7 +167,11 @@ for (let seed = 0; seed < 100; seed++) {
       [];
     if (act.grade.startsWith("S")) {
       stars++;
-      assert(music.length >= 30 && full >= 2);
+      assert(
+        group?.name === "Stray Kids"
+          ? music.length >= 15 && music.length <= 20 && full >= 1
+          : music.length >= 30 && full >= 2,
+      );
       if (!seed) top.push([act.name, act.grade, music.length, full]);
     }
     if (group && !group.naming && !seed) {
