@@ -133,14 +133,18 @@ function initialResources(w: World, c: Company, a: Assessment) {
     ),
   );
   const history = profile?.history.length ?? 0;
-  const multiplier =
-    1 +
+  const resources =
     years * L.yearBonus +
     history * L.historyBonus +
     (profile?.listed ? L.listedBonus : 0) +
     a.talent.artists * L.artistBonus +
     a.talent.trainees * L.traineeBonus;
-  const base = int(lo, hi) * multiplier;
+  // Shift the draw toward the upper end without moving either endpoint.
+  // One draw here keeps the liquidity exception and trait streams unchanged.
+  const u = int(0, 0xffffffff) / 2 ** 32;
+  const bias = resources / (L.biasScale + resources);
+  const position = u + bias * u * (1 - u);
+  const base = lo + Math.floor(position * (hi - lo + 1));
   const liquid =
     int(1, 100) <= L.thinChance
       ? Math.min(

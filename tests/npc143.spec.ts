@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { random } from "../src/engine/random";
+import { companySizes } from "../src/engine/companySize";
 import { generate } from "../src/engine/world";
 import { migrate } from "../src/engine/migration";
 import { begin, runner } from "../src/engine/time";
@@ -34,15 +36,8 @@ test("NPC 核資、四大傾向、難度獨立與資訊邊界", () => {
     (ranges[size] ??= []).push(c.cashKRW! / 1e8);
     expect(states[c.id].current.finance.monthly).toBeGreaterThan(0);
   }
-  for (const [size, values] of Object.entries(ranges)) {
+  for (const values of Object.values(ranges))
     expect(new Set(values).size).toBeGreaterThan(1);
-    console.log(
-      size,
-      Math.min(...values),
-      Math.max(...values),
-      values.length === 4 ? values : [],
-    );
-  }
   const v = project(w);
   const publicData = JSON.stringify([v, ...v.byId.values()]);
   expect(publicData).not.toMatch(
@@ -127,4 +122,95 @@ test("NPC 跨月季年分日檢視，資金耗盡不補款或改動公司地位"
   expect(
     Object.values(draft.npc!).filter((s) => s.last.year === "2021"),
   ).toHaveLength(5);
+});
+
+test("十個固定世界的正常核資、低流動性及舊檔重現", () => {
+  const bands = [
+    [4, 30],
+    [22, 120],
+    [100, 450],
+    [1200, 2000],
+  ];
+  const stats = bands.map(() => ({
+    normal: [] as number[],
+    thin: [] as number[],
+  }));
+  const orders = new Set<string>();
+  const seeds = [42, 101, 202, 303, 404, 505, 606, 707, 808, 909];
+  for (const [index, seed] of seeds.entries()) {
+    const mode = index % 5;
+    const w = generate(
+      { mode, difficulty: "normal", ceo: "金", name: "晨星", color: "#C15C8C" },
+      seed,
+    );
+    expect(w.companies[w.playerCompanyId].cashKRW).toBe(
+      [8, 30, 10, 150, 1500][mode] * 1e8,
+    );
+    const legacy = { ...w, companies: structuredClone(w.companies) };
+    delete legacy.npc;
+    const leaders: number[] = [];
+    expect(Object.keys(w.npc!)).toHaveLength(35);
+    for (const c of Object.values(w.companies)) {
+      if (c.id === w.playerCompanyId) continue;
+      legacy.companies[c.id].cashKRW = null;
+      const tier = companySizes.indexOf(c.profile!.size);
+      const [lo, hi] = bands[tier];
+      const cash = c.cashKRW! / 1e8;
+      expect(Number.isInteger(cash) && cash >= 1 && cash <= hi).toBe(true);
+      // Replay the original two draws to classify exceptions independently of cash.
+      const n = Number(c.id.slice(8));
+      const rng = random(
+        Math.imul(seed ^ Math.imul(n, 0x85ebca6b), 0x9e3779b1),
+      );
+      rng.int(0, 1);
+      const thin = rng.int(1, 100) <= 8;
+      if (thin) {
+        const cost = w.npc![c.id].current.finance.monthly;
+        const expected = (base: number) =>
+          Math.max(
+            1,
+            Math.round(Math.min((base * 15) / 100, (cost * 10) / 1e8)),
+          );
+        expect(cash).toBeGreaterThanOrEqual(expected(lo));
+        expect(cash).toBeLessThanOrEqual(expected(hi));
+        stats[tier].thin.push(cash);
+      } else {
+        expect(cash).toBeGreaterThanOrEqual(lo);
+        stats[tier].normal.push(cash);
+      }
+      if (tier === 3) leaders[n - 1] = cash;
+    }
+    console.log(seed, mode, leaders.join(" "));
+    orders.add([0, 1, 2, 3].sort((a, b) => leaders[b] - leaders[a]).join());
+    const restored = migrate(legacy);
+    expect(restored.companies).toEqual(w.companies);
+    expect(restored.npc).toEqual(w.npc);
+  }
+  expect(orders.size).toBeGreaterThan(1);
+  console.log("orders", orders.size);
+  for (const [i, { normal, thin }] of stats.entries()) {
+    const hits = normal.filter((x) => x === bands[i][1]).length;
+    expect(hits).toBeLessThan(normal.length * 0.15);
+    expect(new Set(normal).size).toBeGreaterThan(5);
+    console.log(
+      companySizes[i],
+      normal.length,
+      Math.min(...normal),
+      Math.max(...normal),
+      "max hits",
+      hits,
+      "thin",
+      thin,
+    );
+  }
+  expect(stats.flatMap((x) => x.thin).length).toBeGreaterThan(0);
+});
+test("已核資舊檔保留零元及超出新區間的金額", () => {
+  const w = game();
+  delete w.npc;
+  w.companies["company-1"].cashKRW = 0;
+  w.companies["company-2"].cashKRW = 2236e8;
+  const upgraded = migrate(w);
+  expect(upgraded.companies).toEqual(w.companies);
+  expect(migrate(upgraded)).toBe(upgraded);
 });
