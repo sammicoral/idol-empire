@@ -1,3 +1,5 @@
+import { switchSave } from "../src/ui/switchSave";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { generate } from "../src/engine/world";
@@ -18,13 +20,11 @@ const world = () =>
     42,
   );
 async function upload(page: Page, data: unknown) {
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "world.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(data)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "world.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
 }
 async function index(page: Page) {
   return page.evaluate(
@@ -61,7 +61,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   }
   await upload(page, w);
   await page.locator("article").waitFor();
-  await page.locator("summary").click();
+  await page.getByText("歷史備份").click();
   await expect(page.locator(".shelf")).toContainText("尚無備份");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -84,11 +84,15 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await other.reload();
   await other.locator(".datebar").waitFor();
   await route(page, "存檔管理");
-  await button(page, "手動存檔").click();
+  await button(page, "確認儲存").click();
   await expect(page.locator(".shelf")).toContainText("存檔成功");
   expect((await index(page))[0].backups).toEqual(s.backups);
-  page.once("dialog", (d) => d.accept("分支"));
-  await button(page, "另存新檔").click();
+  await page.getByRole("radio", { name: /建立新存檔/ }).check();
+  await page.getByLabel("新存檔名稱").fill("分支");
+  await button(page, "確認儲存").click();
+  await expect(page.locator(".shelf")).toContainText("已建立並切換至新存檔");
+  await expect(page.getByRole("radio", { name: /分支/ })).toBeChecked();
+  await route(page, "公司總覽");
   await page.locator(".backhome").waitFor();
   await button(page, "推進一日").click();
   await expect(page.locator(".datebar")).toContainText("2020.02.03", {
@@ -99,7 +103,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   const original = page
     .locator("article")
     .filter({ has: page.getByRole("heading", { name: "月光", exact: true }) });
-  await original.locator("summary").click();
+  await original.getByText("歷史備份").click();
   page.once("dialog", (d) => d.accept());
   await original.getByText("恢復完整月結算").click();
   await expect(original.locator("strong")).toContainText("2020-02-01");
@@ -112,6 +116,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await button(other, "推進一日").click();
   await expect(other.getByRole("alert")).toContainText("其他分頁");
   const download = page.waitForEvent("download");
+  await original.getByText("更多操作").click();
   await original.getByText("匯出存檔").click();
   const file = await (await download).path();
   const data = JSON.parse(readFileSync(file, "utf8"));
@@ -198,7 +203,7 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
   await Promise.all(
     [page, second].map(async (p) => {
       if (p === second) await button(p, "載入遊戲").click();
-      await p.locator("article").first().locator("summary").click();
+      await p.locator("article").first().getByText("更多操作").click();
     }),
   );
   await Promise.all(
@@ -207,12 +212,13 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
   await expect.poll(async () => (await index(page)).length).toBe(20);
   await expect(page.locator(".shelf")).toContainText("已達存檔上限");
   await route(other, "存檔管理");
-  await button(other, "手動存檔").click();
+  await expect(other.getByRole("radio", { name: /建立新存檔/ })).toBeDisabled();
+  await button(other, "確認儲存").click();
   await expect(other.locator(".shelf")).toContainText("存檔成功");
   await page.reload();
   await button(page, "載入遊戲").click();
   const card = page.locator("article").first();
-  await card.locator("summary").click();
+  await card.getByText("更多操作").click();
   page.once("dialog", (d) => d.accept("自訂名稱"));
   await card.getByText("重新命名").click();
   await expect(card).toContainText("自訂名稱");
@@ -230,4 +236,144 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
   await upload(page, w);
   await expect(page.locator("article")).toHaveCount(20);
   expect((await index(page)).some((x) => x.id === s.id)).toBe(false);
+});
+
+test("未儲存變更可取消、捨棄或先成功儲存再讀取", async () => {
+  const calls: string[] = [];
+  const save = async () => {
+    calls.push("保存");
+  };
+  const open = async () => {
+    calls.push("讀取");
+  };
+  await switchSave("cancel", save, open);
+  expect(calls).toEqual([]);
+  await switchSave("discard", save, open);
+  expect(calls).toEqual(["讀取"]);
+  await switchSave("save", save, open);
+  expect(calls).toEqual(["讀取", "保存", "讀取"]);
+  await expect(
+    switchSave(
+      "save",
+      async () => {
+        throw Error("失敗");
+      },
+      open,
+    ),
+  ).rejects.toThrow("失敗");
+  expect(calls).toHaveLength(3);
+});
+
+test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("./");
+  await upload(page, world());
+  await button(page, "載入遊戲").click();
+  const date = page.locator(".datebar time");
+  const advance = async () => {
+    await button(page, "推進一日").click();
+    await expect(date).toContainText("2020.01.06");
+  };
+  const manager = async () => {
+    await route(page, "存檔管理");
+    await expect(page.getByRole("radio", { name: /儲存至目前/ })).toBeChecked();
+    await button(page, "讀取遊戲").click();
+  };
+  const card = (name: string) =>
+    page
+      .locator(".shelf article")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await advance();
+  await manager();
+  await button(page, "儲存遊戲").click();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      if (args[1] === "saves") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("full", "QuotaExceededError");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await button(page, "儲存並返回主選單").click();
+  await expect(page.locator(".shelf")).toContainText("空間不足");
+  await expect(date).toContainText("2020.01.06");
+  await button(page, "讀取遊戲").click();
+  const old = card("月光");
+  await old.getByText("更多操作").click();
+  await expect(old.getByRole("button", { name: "刪除存檔" })).toBeDisabled();
+  await expect(old).toContainText("目前遊玩中");
+  const w = generate(
+    {
+      name: "新星",
+      ceo: "王明",
+      mode: 0,
+      difficulty: "easy",
+      color: "#3268BE",
+    },
+    55,
+  );
+  await upload(page, {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.1.5",
+    schemaVersion: 1,
+    world: w,
+    name: "乙檔",
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(w)).digest("hex"),
+  });
+  const second = card("乙檔");
+  await expect(second).toContainText("新星");
+  await expect(old).toContainText("目前遊玩中");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await second.getByText("讀取存檔").click();
+  await expect(page.locator(".brand span")).toHaveText("新星");
+  await expect(page.locator(".page")).toHaveAttribute("style", /#3268BE/);
+  await expect(date).toContainText("2020.01.05");
+  await advance();
+  const rows = await index(page);
+  expect(rows.find((s) => s.name === "月光")?.current.revision).toBe(2);
+  expect(rows.find((s) => s.name === "乙檔")?.current.date).toBe("2020-01-06");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
+  await page.reload();
+  await expect(page.locator(".managed")).toHaveAttribute("data-theme", "dark");
+  await manager();
+  for (const row of [old, second]) {
+    await row.getByText("歷史備份").click();
+    page.once("dialog", (d) => d.accept());
+    await row.getByText("恢復上一次有效存檔").click();
+    if (row === old) {
+      await expect(old.locator("strong")).toContainText("2020-01-05");
+      await expect(second).toContainText("目前遊玩中");
+      await expect(date).toContainText("2020.01.06");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(390);
+    }
+  }
+  await expect(page.locator(".backhome")).toBeVisible();
+  await expect(date).toContainText("2020.01.05");
+  await expect(page.locator(".brand span")).toHaveText("新星");
+  await manager();
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (key !== "saves") {
+        IDBObjectStore.prototype.get = get;
+        throw Error("read failed");
+      }
+      return get.call(this, key);
+    };
+  });
+  await old.getByText("讀取存檔").click();
+  await expect(page.locator(".shelf")).toContainText("操作失敗");
+  await expect(second).toContainText("目前遊玩中");
+  await second.getByText("讀取存檔").click();
+  await expect(page.locator(".backhome")).toBeVisible();
+  await expect(date).toContainText("2020.01.05");
 });

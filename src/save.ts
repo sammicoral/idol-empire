@@ -8,7 +8,8 @@ import { fillCEO } from "./engine/ceo";
 import { levels, scenarios } from "./data/balance";
 export const limit = 20;
 export const fullMessage = "已達存檔上限，請先匯出及刪除不需要的存檔。";
-export const version = "0.1.5";
+export const version = "0.1.5.1";
+const fileVersion = 1;
 export const kinds = {
   previous: "上一次有效存檔",
   week: "完整週結算",
@@ -366,7 +367,8 @@ export function commit(
       }
     }
     entry.current = ref;
-    entry.saved = entry.played = ref.time;
+    entry.saved = ref.time;
+    if (!restoring) entry.played = ref.time;
     discard(store, entry, old);
     return w;
   });
@@ -384,7 +386,7 @@ export async function exportSave(id: string) {
   const { entry, world } = await load(id, false);
   const data = {
     format,
-    version: 1,
+    version: fileVersion,
     gameVersion: version,
     schemaVersion: world.schemaVersion,
     name: entry.name,
@@ -420,9 +422,9 @@ export async function importSave(file: File) {
     return create(raw, undefined, false);
   if (
     raw?.format !== format ||
-    raw.version !== 1 ||
+    raw.version !== fileVersion ||
     raw.schemaVersion !== 1 ||
-    raw.gameVersion !== version ||
+    !["0.1.5", version].includes(raw.gameVersion) ||
     !Number.isFinite(Date.parse(raw.exportedAt))
   )
     throw Error("存檔格式錯誤或版本不支援。");

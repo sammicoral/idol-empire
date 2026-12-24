@@ -92,6 +92,7 @@ export function Layout({
   toggle,
   dateBar,
   management,
+  sessionKey,
   decide,
 }: {
   v: View;
@@ -100,6 +101,7 @@ export function Layout({
   toggle: () => void;
   dateBar: React.ReactNode;
   management: React.ReactNode;
+  sessionKey: string;
   decide: Decide;
 }) {
   const { prefs, change, failed } = usePrefs();
@@ -133,7 +135,10 @@ export function Layout({
   useLayoutEffect(() => {
     open(false);
     const id = history.state?.visit ?? crypto.randomUUID();
-    history.replaceState({ ...history.state, visit: id }, "");
+    history.replaceState(
+      { ...history.state, world: sessionKey, visit: id },
+      "",
+    );
     const cache = visits.current;
     cache.delete(id);
     cache.set(id, visit);
