@@ -331,7 +331,7 @@ export function Library({
                               <p>
                                 {b.date} · {saveCash(b.cash)}
                               </p>
-                              <small>
+                              <small style={{ display: "block" }}>
                                 {stamp(b.time)}{" "}
                                 {active &&
                                   !dirty &&
@@ -339,8 +339,8 @@ export function Library({
                                   b.key === s.current.key &&
                                   " · 目前進度"}
                               </small>
-                              <button onClick={() => choose(s, k)}>
-                                讀取{kinds[k]}
+                              <button aria-label={"讀取" + kinds[k]} onClick={() => choose(s, k)}>
+                                讀取
                               </button>
                             </>
                           )}

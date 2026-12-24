@@ -104,7 +104,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
     .locator("article")
     .filter({ has: page.getByRole("heading", { name: "月光", exact: true }) });
   await original.getByText("自動存檔", { exact: true }).click();
-  await original.getByText("讀取完整月結算").click();
+  await original.getByRole("button", { name: "讀取完整月結算" }).click();
   await button(page, "直接讀取").click();
   await expect(page.locator(".datebar")).toContainText("2020.02.01");
   await page.locator(".backhome").click();
@@ -455,7 +455,7 @@ test("三月手動快照、繼續、切換前另存與重新確認", async ({ pa
     await page
       .locator("article")
       .filter({ hasText: "目前遊玩中" })
-      .getByText("讀取" + kind)
+      .getByRole("button", { name: "讀取" + kind })
       .click();
     await expect(page.locator(".backhome")).toBeVisible();
   }
