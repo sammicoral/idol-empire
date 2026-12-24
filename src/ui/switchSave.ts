@@ -9,3 +9,10 @@ export async function switchSave(
   if (choice === "save") await persist();
   await open();
 }
+export const saveCash = (n: number) =>
+  "約₩" +
+  (n / 1e8).toLocaleString("zh-TW", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }) +
+  "億";

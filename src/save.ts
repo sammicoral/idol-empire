@@ -8,10 +8,10 @@ import { fillCEO } from "./engine/ceo";
 import { levels, scenarios } from "./data/balance";
 export const limit = 20;
 export const fullMessage = "已達存檔上限，請先匯出及刪除不需要的存檔。";
-export const version = "0.1.5.1";
+export const version = "0.1.5.2";
 const fileVersion = 1;
 export const kinds = {
-  previous: "上一次有效存檔",
+  current: "最近自動存檔",
   week: "完整週結算",
   month: "完整月結算",
 };
@@ -32,7 +32,20 @@ function snapshot(w: World) {
     time: Date.now(),
   };
 }
-type Snapshot = ReturnType<typeof snapshot>;
+type Snapshot = ReturnType<typeof snapshot> & { storedRevision?: number };
+export type Source = Kind | "manual";
+export function reference(s: Save, k: Source) {
+  return k === "manual" || k === "current" ? s[k] : s.backups[k];
+}
+// A logical revision can advance without rewriting an immutable world.
+function repoint(ref: Snapshot, revision: number): Snapshot {
+  return {
+    ...ref,
+    storedRevision: ref.storedRevision ?? ref.revision,
+    revision,
+    time: Date.now(),
+  };
+}
 export interface Save {
   legacySeed?: number;
   id: string;
@@ -41,7 +54,9 @@ export interface Save {
   played: number;
   saved: number;
   current: Snapshot;
-  backups: Partial<Record<Kind, Snapshot>>;
+  manual: Snapshot;
+  legacy?: Snapshot;
+  backups: Partial<Record<"week" | "month", Snapshot>>;
   settings: World["settings"];
 }
 const stale = "存檔已刪除或已由其他分頁更新，請重新載入。";
@@ -124,6 +139,7 @@ function add(
     id: crypto.randomUUID(),
     name: nameOf(name),
     current,
+    manual: current,
     created: current.time,
     saved: current.time,
     played: play ? current.time : 0,
@@ -165,6 +181,22 @@ function transaction<T>(
       async function run() {
         const index = await get<Save[] | undefined>(store, "saves");
         const list = index ?? [];
+        let migrated = false;
+        for (const s of list) {
+          if (s.manual) {
+            if (!s.current) {
+              s.current = s.manual;
+              migrated = true;
+            }
+            continue;
+          }
+          // Old "current" is the only reliable baseline. Never infer an older manual date.
+          s.manual = s.current;
+          const old = s.backups as Save["backups"] & { previous?: Snapshot };
+          if (old.previous) s.legacy = old.previous;
+          delete old.previous;
+          migrated = true;
+        }
         if (!index) {
           const raw = await get(store, "initial");
           if (raw !== undefined) {
@@ -189,7 +221,8 @@ function transaction<T>(
           }
         }
         value = await work(store, list);
-        if (write || (!index && list.length)) store.put(list, "saves");
+        if (write || migrated || (!index && list.length))
+          store.put(list, "saves");
       }
       run().catch((e) => {
         failure = e;
@@ -216,19 +249,55 @@ function find(list: Save[], id: string, revision?: number) {
 }
 async function read(store: IDBObjectStore, ref: Snapshot) {
   const w = checked(await get(store, ref.key));
-  if ((w.saveRevision ?? 0) !== ref.revision || w.gameDate !== ref.date)
+  if (
+    (w.saveRevision ?? 0) !== (ref.storedRevision ?? ref.revision) ||
+    w.gameDate !== ref.date
+  )
     throw Error(stale);
-  return w;
+  return ref.storedRevision === undefined
+    ? w
+    : { ...w, saveRevision: ref.revision };
 }
-export async function load(id: string, play = true) {
+export async function load(
+  id: string,
+  selection?: { source: Source; revision: number; preserve?: boolean },
+) {
   const result = await transaction(async (store, list) => {
-    const entry = find(list, id);
-    const world = await read(store, entry.current);
-    if (play) entry.played = Date.now();
+    const entry = find(list, id, selection?.revision);
+    const ref = reference(entry, selection?.source ?? "current");
+    if (!ref) throw Error(stale);
+    // A shared boundary may predate a manual confirmation or timeline switch.
+    let world = await read(
+      store,
+      ref.key === entry.current.key ? entry.current : ref,
+    );
+    if (ref.key !== entry.current.key) {
+      if (selection?.preserve) {
+        const original = await read(store, entry.current);
+        add(
+          store,
+          list,
+          { ...original, saveRevision: 0 },
+          entry.name + " · 切換前進度",
+          false,
+        );
+      }
+      const old = keys(entry);
+      for (const k of ["week", "month"] as const) {
+        const b = entry.backups[k];
+        if (b && (b.date > ref.date || b.revision > ref.revision))
+          delete entry.backups[k];
+      }
+      entry.current = repoint(ref, entry.current.revision + 1);
+      world = { ...world, saveRevision: entry.current.revision };
+      validate(world);
+      discard(store, entry, old);
+    }
+    entry.played = Date.now();
     return { world, entry };
-  }, play);
+  });
   const { legacySeed } = result.entry;
-  if (play && legacySeed !== undefined) {
+  if (legacySeed !== undefined) {
     try {
       const key = "idol.notice." + id;
       if (localStorage.getItem(key) === null)
@@ -263,17 +332,38 @@ export function create(
 }
 function keys(s: Save) {
   return new Set<string>(
-    [s.current, ...Object.values(s.backups)].map((r) => r.key),
+    [
+      s.manual,
+      s.current,
+      ...(s.legacy ? [s.legacy] : []),
+      ...Object.values(s.backups),
+    ].map((r) => r.key),
   );
 }
 function discard(store: IDBObjectStore, s: Save, old: Set<string>) {
   const keep = keys(s);
+  if (keep.size > 4)
+    throw Error("請先至讀取遊戲匯出並清除舊版備份，再繼續保存。");
   for (const k of old) if (!keep.has(k)) store.delete(k);
   store.delete(["migration", s.id]);
 }
+export function checkpoint(s: Save, manual: boolean) {
+  return transaction(async (store, list) => {
+    const entry = find(list, s.id, s.current.revision);
+    const old = keys(entry);
+    const world = await read(store, entry.current);
+    entry.played = Date.now();
+    if (!manual) return world;
+    entry.current = repoint(entry.current, entry.current.revision + 1);
+    entry.manual = entry.current;
+    entry.saved = entry.manual.time;
+    discard(store, entry, old);
+    return { ...world, saveRevision: entry.current.revision };
+  });
+}
 export function manage(
   s: Save,
-  action: "delete" | "rename" | "manual" | "copy",
+  action: "delete" | "rename" | "clearLegacy" | "copy",
   name?: string,
 ) {
   return transaction(async (store, list) => {
@@ -284,17 +374,19 @@ export function manage(
       store.delete(["migration", entry.id]);
       list.splice(list.indexOf(entry), 1);
     } else if (action === "rename") entry.name = nameOf(name!);
-    else {
-      const w = await read(store, entry.current);
-      if (action === "copy")
-        add(
-          store,
-          list,
-          { ...w, saveRevision: 0 },
-          name ?? entry.name + " 副本",
-          false,
-        );
-      else entry.saved = entry.played = Date.now();
+    else if (action === "clearLegacy") {
+      const old = keys(entry);
+      delete entry.legacy;
+      discard(store, entry, old);
+    } else {
+      const w = await read(store, entry.manual);
+      add(
+        store,
+        list,
+        { ...w, saveRevision: 0 },
+        name ?? entry.name + " 副本",
+        false,
+      );
     }
   }).then(() => {
     if (action === "delete")
@@ -310,26 +402,15 @@ type Edit =
 export function commit(
   id: string,
   base: World,
-  change: World | Edit | Kind,
+  change: World | Edit,
   boundaries: Partial<Record<"week" | "month", World>> = {},
+  manual = false,
 ) {
   return transaction(async (store, list) => {
     const entry = find(list, id, base.saveRevision ?? 0);
     const old = keys(entry);
-    const restoring = typeof change === "string";
     let next: World;
-    if (restoring) {
-      const ref = entry.backups[change];
-      if (!ref) throw Error(stale);
-      if (ref.key === entry.current.key) return base;
-      next = await read(store, ref);
-      for (const k of ["week", "month"] as const) {
-        const b = entry.backups[k];
-        // A month boundary and the following Sunday can share one commit.
-        if (b && (b.revision > ref.revision || b.date > ref.date))
-          delete entry.backups[k];
-      }
-    } else if ("worldSeed" in change) next = change;
+    if ("worldSeed" in change) next = change;
     else if ("color" in change) {
       if (!colors.includes(change.color)) throw Error();
       if (change.color === base.companies[base.playerCompanyId].brandColor)
@@ -350,8 +431,6 @@ export function commit(
     if (next.worldSeed !== base.worldSeed) throw Error(stale);
     const w = { ...next, saveRevision: entry.current.revision + 1 };
     validate(w);
-    if (restoring || !base.clock?.target || base.clock.pending)
-      entry.backups.previous = entry.current;
     const ref = snapshot(w);
     store.put(w, ref.key);
     for (const k of ["week", "month"] as const) {
@@ -367,8 +446,11 @@ export function commit(
       }
     }
     entry.current = ref;
-    entry.saved = ref.time;
-    if (!restoring) entry.played = ref.time;
+    if (manual) {
+      entry.manual = ref;
+      entry.saved = ref.time;
+    }
+    entry.played = ref.time;
     discard(store, entry, old);
     return w;
   });
@@ -382,8 +464,16 @@ async function checksum(world: World) {
     b.toString(16).padStart(2, "0"),
   ).join("");
 }
-export async function exportSave(id: string) {
-  const { entry, world } = await load(id, false);
+export async function exportSave(
+  s: Save,
+  source: "manual" | "legacy" = "manual",
+) {
+  const { entry, world } = await transaction(async (store, list) => {
+    const entry = find(list, s.id, s.current.revision);
+    const ref = entry[source];
+    if (!ref) throw Error(stale);
+    return { entry, world: await read(store, ref) };
+  }, false);
   const data = {
     format,
     version: fileVersion,
@@ -397,7 +487,7 @@ export async function exportSave(id: string) {
   const link = document.createElement("a");
   link.download =
     entry.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 60) +
-    "-" +
+    (source === "legacy" ? "-舊版備份-" : "-手動存檔-") +
     world.gameDate +
     ".json";
   link.href = URL.createObjectURL(
@@ -424,7 +514,7 @@ export async function importSave(file: File) {
     raw?.format !== format ||
     raw.version !== fileVersion ||
     raw.schemaVersion !== 1 ||
-    !["0.1.5", version].includes(raw.gameVersion) ||
+    !["0.1.5", "0.1.5.1", version].includes(raw.gameVersion) ||
     !Number.isFinite(Date.parse(raw.exportedAt))
   )
     throw Error("存檔格式錯誤或版本不支援。");

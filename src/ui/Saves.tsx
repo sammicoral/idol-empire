@@ -1,9 +1,13 @@
 import { Modal } from "../platform/Common";
-import { switchSave, type LoadChoice } from "./switchSave";
+import { saveCash, switchSave, type LoadChoice } from "./switchSave";
 import { useEffect, useRef, useState } from "react";
 import { levels, scenarios } from "../data/balance";
 import type { World } from "../engine/model";
 import {
+  listSaves,
+  checkpoint,
+  reference,
+  type Source,
   commit,
   create,
   exportSave,
@@ -17,6 +21,7 @@ import {
   type Save,
   type Kind,
 } from "../save";
+type Target = { slot: Save; source: Source };
 const stamp = (n: number) => new Date(n).toLocaleString("zh-TW");
 const warning =
   "存檔依賴此瀏覽器的可用空間。清除網站資料可能遺失進度，請定期匯出重要存檔。";
@@ -51,7 +56,8 @@ export function Library({
     [name, rename] = useState(""),
     [info, say] = useState(session?.notice ?? ""),
     [working, setWorking] = useState(false),
-    [target, ask] = useState<string>();
+    [target, ask] = useState<Target>();
+  const [rollback, confirmLoad] = useState<Target>();
   const input = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(!session);
   const busy = working || !!session?.busy || !ready;
@@ -83,24 +89,58 @@ export function Library({
       session?.lock(false);
     }
   }
-  async function persist() {
+  async function persist(manual = true) {
     if (!entry || !session || stale)
       throw Error("存檔已變更，請讀取最新進度。");
-    if (dirty)
-      session.publish(
-        await commit(session.id, session.confirmed, session.world),
-      );
-    else await manage(entry, "manual");
+    const w = dirty
+      ? await commit(session.id, session.confirmed, session.world, {}, manual)
+      : await checkpoint(entry, manual);
+    if (manual || dirty) session.publish(w);
   }
-  function open(id: string, choice: LoadChoice) {
+  async function selectWorld({ slot, source }: Target, preserve = false) {
+    const { world } = await load(slot.id, {
+      source,
+      revision: slot.current.revision,
+      preserve,
+    });
+    enter(world, slot.id);
+  }
+  function open(t: Target, choice: LoadChoice) {
     ask(undefined);
     if (choice === "cancel") return;
-    void act(() =>
-      switchSave(choice, persist, async () => {
-        const { world } = await load(id);
-        enter(world, id);
-      }),
+    void act(
+      () =>
+        switchSave(
+          choice,
+          () => persist(false),
+          async () => {
+            if (choice === "save" && t.slot.id === session?.id) {
+              const updated = (await listSaves()).find(
+                (s) => s.id === t.slot.id,
+              );
+              if (
+                !updated ||
+                updated.current.revision !== t.slot.current.revision + 1
+              )
+                throw Error("請重新載入存檔。");
+              t = { ...t, slot: updated };
+            }
+            if (reference(t.slot, t.source)?.key !== t.slot.current.key)
+              confirmLoad(t);
+            else await selectWorld(t);
+          },
+        ),
+      "",
     );
+  }
+  function choose(slot: Save, source: Source) {
+    const t = { slot, source };
+    if (dirty) ask(t);
+    else open(t, "discard");
+  }
+  function proceed(t: Target, preserve: boolean) {
+    confirmLoad(undefined);
+    void act(() => selectWorld(t, preserve));
   }
   return (
     <section className="shelf">
@@ -166,7 +206,7 @@ export function Library({
               />
               <span>
                 儲存至目前存檔 · {entry?.name}
-                <small>更新目前遊戲進度</small>
+                <small>更新手動存檔，保留目前遊戲進度。</small>
               </span>
             </label>
             <label>
@@ -178,7 +218,7 @@ export function Library({
                 onChange={() => select(true)}
               />
               <span>
-                建立新存檔<small>保留原存檔，建立獨立遊戲進度</small>
+                建立新存檔<small>保留原存檔，建立獨立遊戲進度。</small>
               </span>
             </label>
             {copy && (
@@ -203,13 +243,35 @@ export function Library({
                     session.id,
                   );
                   session.fork(result.world, result.entry.id);
-                }, "存檔成功")
+                }, "手動存檔成功")
               }
             >
               確認儲存
             </button>
           </fieldset>
         </>
+      )}
+      {rollback && (
+        <Modal title="切換遊玩進度" close={() => confirmLoad(undefined)}>
+          <p>
+            讀取「{rollback.slot.name}」的
+            {rollback.source === "manual" ? "手動存檔" : kinds[rollback.source]}
+            （{reference(rollback.slot, rollback.source)?.date}
+            ）將取代最近自動存檔（{rollback.slot.current.date}
+            ），並移除之後的週、月結算。手動存檔不變。
+          </p>
+          <button
+            disabled={full || busy}
+            onClick={() => proceed(rollback, true)}
+          >
+            先另存新檔再讀取
+          </button>
+          {full && <p>{fullMessage}</p>}
+          <button disabled={busy} onClick={() => proceed(rollback, false)}>
+            直接讀取
+          </button>
+          <button onClick={() => confirmLoad(undefined)}>取消</button>
+        </Modal>
       )}
       {target && (
         <Modal title="目前進度尚未儲存" close={() => ask(undefined)}>
@@ -227,7 +289,7 @@ export function Library({
             <p>尚無存檔，可匯入 JSON 或返回主選單開始新遊戲。</p>
           )}
           {rows.map((s, i) => {
-            const c = s.current,
+            const c = s.manual,
               active = s.id === session?.id;
             return (
               <article key={s.id} style={{ borderInlineStartColor: c.color }}>
@@ -245,74 +307,74 @@ export function Library({
                   {c.company} {c.ceo && " · CEO " + c.ceo}
                 </p>
                 <strong>
-                  {c.date} · ₩{c.cash.toLocaleString("zh-TW")}
+                  手動存檔 · {c.date} · {saveCash(c.cash)}
                 </strong>
-                <p>最後存檔　{stamp(s.saved)}</p>
+                <p>最後手動存檔　{stamp(s.saved)}</p>
                 <fieldset disabled={busy}>
                   <button
                     className="playSave"
-                    onClick={() => (dirty ? ask(s.id) : open(s.id, "discard"))}
+                    onClick={() => choose(s, "manual")}
                   >
-                    {session ? "讀取存檔" : "載入遊戲"}
+                    讀取存檔
                   </button>
                   <details>
-                    <summary>歷史備份</summary>{" "}
+                    <summary>自動存檔</summary>
                     {(Object.keys(kinds) as Kind[]).map((k) => {
-                      const b = s.backups[k];
+                      const b = reference(s, k);
                       return (
                         <div key={k}>
                           <h4>{kinds[k]}</h4>
                           {!b ? (
-                            "尚無備份"
+                            "尚無紀錄"
                           ) : (
                             <>
                               <p>
-                                {b.company} · {b.date} · ₩
-                                {b.cash.toLocaleString("zh-TW")}
+                                {b.date} · {saveCash(b.cash)}
                               </p>
                               <small>
-                                {stamp(b.time)} · V{b.version} · 修訂{" "}
-                                {b.revision}
+                                {stamp(b.time)}{" "}
+                                {active &&
+                                  !dirty &&
+                                  !stale &&
+                                  b.key === s.current.key &&
+                                  " · 目前進度"}
                               </small>
-                              <button
-                                disabled={b.key === c.key}
-                                onClick={() => {
-                                  if (
-                                    confirm(
-                                      "「" +
-                                        s.name +
-                                        "」將回到 " +
-                                        b.date +
-                                        " 的進度，並替換上一次備份。確定恢復？",
-                                    )
-                                  )
-                                    act(async () => {
-                                      const { world } = await load(s.id, false);
-                                      if (
-                                        (world.saveRevision ?? 0) !== c.revision
-                                      )
-                                        throw Error("存檔已更新，請重新載入。");
-                                      const restored = await commit(
-                                        s.id,
-                                        world,
-                                        k,
-                                      );
-                                      if (active) enter(restored, s.id);
-                                    });
-                                }}
-                              >
-                                {b.key === c.key
-                                  ? "目前進度"
-                                  : "恢復" + kinds[k]}
+                              <button onClick={() => choose(s, k)}>
+                                讀取{kinds[k]}
                               </button>
                             </>
                           )}
                         </div>
                       );
                     })}
-                  </details>{" "}
+                  </details>
+                  {s.legacy && (
+                    <details>
+                      <summary>舊版備份待處理</summary>
+                      <p>
+                        {s.legacy.date} · {saveCash(s.legacy.cash)}
+                        。請先匯出並確認檔案可用，再清除過渡副本。
+                      </p>
+                      <button
+                        onClick={() => act(() => exportSave(s, "legacy"))}
+                      >
+                        匯出舊版備份
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (
+                            confirm("確定已另行保存？清除後無法復原舊版備份。")
+                          )
+                            void act(() => manage(s, "clearLegacy"));
+                        }}
+                      >
+                        清除舊版備份
+                      </button>
+                    </details>
+                  )}
                   <details>
                     <summary>更多操作</summary>
+                    <p>複製與匯出使用手動存檔。</p>
                     <button
                       onClick={() => {
                         const n = prompt("重新命名存檔", s.name);
@@ -327,7 +389,7 @@ export function Library({
                     >
                       複製存檔
                     </button>
-                    <button onClick={() => act(() => exportSave(s.id))}>
+                    <button onClick={() => act(() => exportSave(s))}>
                       匯出存檔
                     </button>
                     {active && (
@@ -364,12 +426,12 @@ export function Library({
             disabled={busy || stale}
             onClick={() =>
               act(async () => {
-                await persist();
+                await persist(false);
                 location.hash = "#/";
               })
             }
           >
-            儲存並返回主選單
+            返回主選單
           </button>
         </div>
       )}

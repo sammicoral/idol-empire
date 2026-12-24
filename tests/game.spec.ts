@@ -164,6 +164,6 @@ test("另建新存檔後讀取新公司", async ({ page }) => {
   const saves = page.getByRole("article");
   await expect(saves).toHaveCount(2);
   await expect(saves.locator("h3")).toHaveText(["二代", "初代"]);
-  await saves.last().getByRole("button", { name: "載入遊戲" }).click();
+  await saves.last().getByRole("button", { name: "讀取存檔" }).click();
   await expect(page.locator(".brand span")).toHaveText("初代");
 });

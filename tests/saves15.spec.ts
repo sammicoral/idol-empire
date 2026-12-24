@@ -1,4 +1,4 @@
-import { switchSave } from "../src/ui/switchSave";
+import { saveCash, switchSave } from "../src/ui/switchSave";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
@@ -61,12 +61,12 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   }
   await upload(page, w);
   await page.locator("article").waitFor();
-  await page.getByText("歷史備份").click();
-  await expect(page.locator(".shelf")).toContainText("尚無備份");
+  await page.getByText("自動存檔", { exact: true }).click();
+  await expect(page.locator(".shelf")).toContainText("尚無紀錄");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
-  await button(page, "載入遊戲").click();
+  await button(page, "讀取存檔").click();
   const other = await context.newPage();
   await other.goto("./");
   await button(other, "繼續遊戲").click();
@@ -76,7 +76,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
     timeout: 15000,
   });
   const [s] = await index(page);
-  expect(s.backups.previous?.date).toBe("2020-01-26");
+  expect(s.manual.date).toBe("2020-01-26");
   expect(s.backups.month?.date).toBe("2020-02-01");
   expect(s.backups.week?.key).toBe(s.current.key);
   await button(other, "推進一日").click();
@@ -103,13 +103,16 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   const original = page
     .locator("article")
     .filter({ has: page.getByRole("heading", { name: "月光", exact: true }) });
-  await original.getByText("歷史備份").click();
-  page.once("dialog", (d) => d.accept());
-  await original.getByText("恢復完整月結算").click();
-  await expect(original.locator("strong")).toContainText("2020-02-01");
+  await original.getByText("自動存檔", { exact: true }).click();
+  await original.getByText("讀取完整月結算").click();
+  await button(page, "直接讀取").click();
+  await expect(page.locator(".datebar")).toContainText("2020.02.01");
+  await page.locator(".backhome").click();
+  await button(page, "載入遊戲").click();
+  await expect(original.locator("strong")).toContainText("2020-02-02");
   const restored = (await index(page)).find((x) => x.id === s.id)!;
   expect(restored.backups.week).toBeUndefined();
-  expect(restored.backups.previous?.key).toBe(s.current.key);
+  expect(restored.manual.key).toBe(s.current.key);
   expect((await index(page)).find((x) => x.name === "分支")?.current.date).toBe(
     "2020-02-03",
   );
@@ -120,8 +123,8 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await original.getByText("匯出存檔").click();
   const file = await (await download).path();
   const data = JSON.parse(readFileSync(file, "utf8"));
-  expect(data.world.gameDate).toBe("2020-02-01");
-  expect(data.world.office.reports).toHaveLength(3);
+  expect(data.world.gameDate).toBe("2020-02-02");
+  expect(data.world.office.reports).toHaveLength(4);
   expect(data.world.clock.target).toBeUndefined();
   expect(
     data.world.finance.accounts[data.world.playerCompanyId].rows,
@@ -184,6 +187,7 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
                 id: "fixture" + i,
                 name: "索引" + i,
                 current: { ...s.current, key: "empty" + i },
+                manual: { ...s.manual, key: "empty" + i },
               })),
             ],
             "saves",
@@ -268,7 +272,7 @@ test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("./");
   await upload(page, world());
-  await button(page, "載入遊戲").click();
+  await button(page, "讀取存檔").click();
   const date = page.locator(".datebar time");
   const advance = async () => {
     await button(page, "推進一日").click();
@@ -296,7 +300,7 @@ test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
       return put.apply(this, args);
     };
   });
-  await button(page, "儲存並返回主選單").click();
+  await button(page, "返回主選單").click();
   await expect(page.locator(".shelf")).toContainText("空間不足");
   await expect(date).toContainText("2020.01.06");
   await button(page, "讀取遊戲").click();
@@ -343,19 +347,14 @@ test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
   await page.reload();
   await expect(page.locator(".managed")).toHaveAttribute("data-theme", "dark");
   await manager();
-  for (const row of [old, second]) {
-    await row.getByText("歷史備份").click();
-    page.once("dialog", (d) => d.accept());
-    await row.getByText("恢復上一次有效存檔").click();
-    if (row === old) {
-      await expect(old.locator("strong")).toContainText("2020-01-05");
-      await expect(second).toContainText("目前遊玩中");
-      await expect(date).toContainText("2020.01.06");
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBe(390);
-    }
-  }
+  await old.getByText("自動存檔", { exact: true }).click();
+  await expect(old.locator("strong")).toContainText("2020-01-05");
+  await expect(old).toContainText("2020-01-06");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await second.getByText("讀取存檔").click();
+  await button(page, "直接讀取").click();
   await expect(page.locator(".backhome")).toBeVisible();
   await expect(date).toContainText("2020.01.05");
   await expect(page.locator(".brand span")).toHaveText("新星");
@@ -371,9 +370,213 @@ test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
     };
   });
   await old.getByText("讀取存檔").click();
+  await button(page, "直接讀取").click();
   await expect(page.locator(".shelf")).toContainText("操作失敗");
   await expect(second).toContainText("目前遊玩中");
   await second.getByText("讀取存檔").click();
   await expect(page.locator(".backhome")).toBeVisible();
   await expect(date).toContainText("2020.01.05");
+});
+
+test("存檔韓元顯示", () => {
+  expect(
+    [799466774, 3000000000, 14077000000, 150000000000].map(saveCash),
+  ).toEqual(["約₩7.99億", "約₩30.00億", "約₩140.77億", "約₩1,500.00億"]);
+});
+test("三月手動快照、繼續、切換前另存與重新確認", async ({ page }) => {
+  await page.goto("./");
+  let w = world();
+  for (let i = 0; i < 7; i++) {
+    const d = begin(w, "week");
+    runner(d)(7);
+    w = d;
+  }
+  await upload(page, w);
+  await button(page, "讀取存檔").click();
+  const date = page.locator(".datebar time");
+  const week = async (day: string) => {
+    await button(page, "推進至下週").click();
+    await expect(date).toContainText("2020.03." + day);
+  };
+  await week("01");
+  const manual = async () => {
+    await route(page, "存檔管理");
+    await button(page, "確認儲存").click();
+    await expect(page.locator(".shelf")).toContainText("手動存檔成功");
+  };
+  await manual();
+  const [initial] = await index(page);
+  expect(initial.manual.date).toBe("2020-03-01");
+  for (const day of ["08", "15", "22", "29"]) await week(day);
+  await button(page, "返回主選單").click();
+  await expect(button(page, "繼續遊戲")).toBeVisible();
+  await page.reload();
+  const [end] = await index(page);
+  expect(end.manual).toEqual(initial.manual);
+  expect(end.current.date).toBe("2020-03-29");
+  expect(end.backups.week?.key).toBe(end.current.key);
+  expect(end.backups.month?.date).toBe("2020-03-01");
+  await button(page, "繼續遊戲").click();
+  await expect(date).toContainText("2020.03.29");
+  await route(page, "存檔管理");
+  await button(page, "讀取遊戲").click();
+  await button(page, "讀取存檔").click();
+  await button(page, "取消").click();
+  expect((await index(page))[0].current).toEqual(end.current);
+  await button(page, "讀取存檔").click();
+  await button(page, "先另存新檔再讀取").click();
+  await expect(date).toContainText("2020.03.01");
+  const rows = await index(page);
+  expect(rows).toHaveLength(2);
+  const now = rows.find((x) => x.id === initial.id)!;
+  const copy = rows.find((x) => x.id !== initial.id)!;
+  expect(copy.manual.date).toBe("2020-03-29");
+  expect(now.manual).toEqual(initial.manual);
+  expect(now.backups.week).toBeUndefined();
+  await page.locator(".backhome").click();
+  await button(page, "繼續遊戲").click();
+  await expect(date).toContainText("2020.03.01");
+  await week("08");
+  expect((await index(page)).find((x) => x.id === initial.id)?.manual).toEqual(
+    initial.manual,
+  );
+  await manual();
+  const updated = (await index(page)).find((x) => x.id === initial.id)!;
+  expect(updated.manual).toEqual(updated.current);
+  expect(updated.manual.date).toBe("2020-03-08");
+  for (const kind of ["完整週結算", "最近自動存檔"]) {
+    await route(page, "存檔管理");
+    await button(page, "讀取遊戲").click();
+    await page
+      .locator("article")
+      .filter({ hasText: "目前遊玩中" })
+      .getByText("自動存檔", { exact: true })
+      .click();
+    await page
+      .locator("article")
+      .filter({ hasText: "目前遊玩中" })
+      .getByText("讀取" + kind)
+      .click();
+    await expect(page.locator(".backhome")).toBeVisible();
+  }
+  await week("15");
+  const after = await index(page);
+  expect(after.find((x) => x.id === initial.id)?.manual).toEqual(
+    updated.manual,
+  );
+  expect(after.find((x) => x.id === copy.id)).toEqual(copy);
+});
+test("舊索引遷移保留可匯出的上一份世界且可重入", async ({ page }) => {
+  await page.goto("./");
+  await upload(page, world());
+  await button(page, "讀取存檔").click();
+  await button(page, "推進至下週").click();
+  await expect(page.locator(".datebar")).toContainText("2020.01.12");
+  await page.locator(".backhome").click();
+  await expect(button(page, "繼續遊戲")).toBeVisible();
+  const [s] = await index(page);
+  await page.evaluate(
+    (s) =>
+      new Promise<void>((ok, no) => {
+        const r = indexedDB.open("idol-empire");
+        r.onsuccess = () => {
+          const tx = r.result.transaction("games", "readwrite");
+          const { manual, ...old } = s;
+          tx.objectStore("games").put(
+            [
+              {
+                ...old,
+                saved: s.current.time,
+                backups: { ...s.backups, previous: manual },
+              },
+            ],
+            "saves",
+          );
+          tx.oncomplete = () => ok();
+          tx.onabort = () => no();
+          r.result.close();
+        };
+      }),
+    s,
+  );
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await button(page, "載入遊戲").click();
+    await page.getByText("舊版備份待處理").click();
+    const [m] = await index(page);
+    expect(m.manual).toEqual(s.current);
+    expect(m.legacy).toEqual(s.manual);
+    expect(m.backups).toEqual(s.backups);
+  }
+  const download = page.waitForEvent("download");
+  await button(page, "匯出舊版備份").click();
+  const data = JSON.parse(readFileSync(await (await download).path(), "utf8"));
+  expect(data.world.gameDate).toBe("2020-01-05");
+  await upload(page, { ...data, gameVersion: "0.1.5.1" });
+  await expect(page.locator("article")).toHaveCount(2);
+  page.once("dialog", (d) => d.accept());
+  await button(page, "清除舊版備份").click();
+  await expect(page.getByText("舊版備份待處理")).toHaveCount(0);
+  expect((await index(page)).find((x) => x.id === s.id)?.manual).toEqual(
+    s.current,
+  );
+});
+
+test("四個實體快照上限及時間線切換交易回滾", async ({ page }) => {
+  await page.goto("./");
+  let w = world();
+  for (let i = 0; i < 3; i++) {
+    const d = begin(w, "week");
+    runner(d)(7);
+    w = d;
+  }
+  await upload(page, w);
+  await button(page, "讀取存檔").click();
+  for (const day of ["02", "03", "04"]) {
+    await button(page, day === "02" ? "推進至下週" : "推進一日").click();
+    await expect(page.locator(".datebar")).toContainText("2020.02." + day);
+  }
+  const [s] = await index(page);
+  const keys = () =>
+    page.evaluate(
+      () =>
+        new Promise<IDBValidKey[]>((ok, no) => {
+          const r = indexedDB.open("idol-empire");
+          r.onsuccess = () => {
+            const req = r.result
+              .transaction("games")
+              .objectStore("games")
+              .getAllKeys();
+            req.onsuccess = () => ok(req.result);
+            req.onerror = () => no();
+            r.result.close();
+          };
+        }),
+    );
+  const expected = [
+    "saves",
+    s.manual.key,
+    s.current.key,
+    s.backups.week!.key,
+    s.backups.month!.key,
+  ].sort();
+  expect(await keys()).toEqual(expected);
+  await route(page, "存檔管理");
+  await button(page, "讀取遊戲").click();
+  await button(page, "讀取存檔").click();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      if (args[1] === "saves") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("full", "QuotaExceededError");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await button(page, "先另存新檔再讀取").click();
+  await expect(page.locator(".shelf")).toContainText("空間不足");
+  expect(await index(page)).toEqual([s]);
+  expect(await keys()).toEqual(expected);
+  await expect(page.locator(".datebar")).toContainText("2020.02.04");
 });
