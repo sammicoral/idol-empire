@@ -140,7 +140,7 @@ Customization：只允許玩家公司、旗下藝人及團體基本資料（名�
 ## 12. 存檔、索引及遷移（V0.1）
 games.saves 為存檔摘要陣列，每筆 Save 包含 id、name、created、saved、played（毫秒時間，未遊玩為 0）、settings、current 及 backups。快照記錄世界鍵、遊戲日期、公司、CEO、代表色、韓元現金、版本、修訂及實際時間。previous、week、month 可缺，指向相同邊界時不重存世界。世界本身維持 schemaVersion 1，含 worldSeed、rngState、clock、saveRevision 與完整歷史，沒有巢狀備份。
 
-匯出格式為 idol-empire/save，包含 version 1、gameVersion、schemaVersion、name、exportedAt、world 及世界內容的 SHA-256 checksum（檢查損毀，不提供防竄改保證）。舊版純世界 JSON 仍可遷移。新副本從修訂 0 開始且保留內部實體 ID。
+匯出格式為 idol-empire/save，包含 version 1、gameVersion、schemaVersion、name、exportedAt、world 及世界內容的 SHA-256 checksum（檢查損毀，不提供防竄改保證）。舊版純世界 JSON 仍可遷移。新副本從修訂 0 開始且保留內部實體 ID。 gameVersion 記錄發布版本，與檔案格式 version 分離。V0.1.5.1 接受 V0.1.5 與 V0.1.5.1 的格式 1 檔案，保留既有完整性及版本檢查。
 裝置主題及介面偏好獨立保存。讀檔沿用世界與 NPC 亂數狀態，不重寫已提交歷史或已確定事件。
 索引：公司→有效合約、人物→成員紀錄、團體→作品、日期→排程/帳本/事件、作品→榜單、人物→關係、存檔→revision。索引可重建，不是第二份真實來源。匯入先驗證版本、大小、型別、數值、引用及日期，再建立新槽；未知新版本拒絕，舊版逐級遷移並保留原檔。Safari 可能清除本機資料，鼓勵定期匯出。
 

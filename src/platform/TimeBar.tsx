@@ -15,10 +15,14 @@ type Progress = { date: string; target: string; stage: string };
 export function TimeBar({
   world,
   saveId,
+  busy,
+  lock,
   update,
 }: {
   world: World;
   saveId: string;
+  busy: boolean;
+  lock: (value: boolean) => boolean;
   update: (w: World) => void;
 }) {
   const [error, fail] = useState("");
@@ -46,6 +50,7 @@ export function TimeBar({
       fail("無法開始推進，請確認目前的存檔進度。");
       return;
     }
+    if (!lock(true)) return;
     active.current = true;
     stop.current = cancel;
 
@@ -96,6 +101,7 @@ export function TimeBar({
         show(undefined);
       }
       active.current = false;
+      lock(false);
     }
   }
   const total = progress ? daysBetween(world.gameDate, progress.target) : 0;
@@ -109,18 +115,21 @@ export function TimeBar({
       <div className="timeActions">
         {c?.target ? (
           !pending && (
-            <button disabled={!!progress} onClick={() => run(undefined, true)}>
+            <button
+              disabled={busy || !!progress}
+              onClick={() => run(undefined, true)}
+            >
               停止
             </button>
           )
         ) : (
-          <button disabled={!!progress} onClick={() => run("day")}>
+          <button disabled={busy || !!progress} onClick={() => run("day")}>
             推進一日
           </button>
         )}
         <button
           className="advancePrimary"
-          disabled={!!progress || !!pending}
+          disabled={busy || !!progress || !!pending}
           onClick={() => run(c?.target ? undefined : "week")}
         >
           <ChevronsRight size={16} />

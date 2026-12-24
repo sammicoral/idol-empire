@@ -21,7 +21,7 @@ import { rose, palette } from "./colors";
 import { ColorContext } from "./Swatches";
 import { CEOContext } from "../platform/CEO";
 import { NameWriter } from "../platform/NameEditor";
-import { Library, InGame } from "./Saves";
+import { Library } from "./Saves";
 import {
   listSaves,
   load,
@@ -41,7 +41,31 @@ import { project } from "../platform/view";
 export function Home() {
   const { theme, choose, temporary } = useTheme();
   const dark = theme === "dark";
-  const [saved, save] = useState<World>();
+  const [saved, setWorld] = useState<World>();
+  // Simulation drafts stay outside the displayed world until the transaction commits.
+  const confirmed = useRef<World | undefined>(undefined);
+  const gate = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const generation = useRef("");
+  const [notice, notify] = useState("");
+  function lock(value: boolean) {
+    if (value && gate.current) return false;
+    gate.current = value;
+    setBusy(value);
+    return true;
+  }
+  function save(w: World) {
+    confirmed.current = w;
+    setWorld(w);
+  }
+  function switchWorld(w: World, key: string, copy = false) {
+    const destination = copy ? "存檔管理" : "公司總覽";
+    history.replaceState(null, "", href(destination));
+    notify(copy ? "已建立並切換至新存檔" : "");
+    activate(w, key);
+    navigate(destination);
+    window.scrollTo(0, 0);
+  }
   const [id, identify] = useState("");
   const [rows, setRows] = useState<Save[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -61,6 +85,14 @@ export function Home() {
       )
         history.replaceState({ inside: true }, "");
       last = location.hash;
+      if (current() !== "存檔管理") notify("");
+      if (
+        current() &&
+        history.state?.world &&
+        history.state.world !== generation.current
+      ) {
+        history.replaceState(null, "", href("公司總覽"));
+      }
       navigate(current());
       if (!current()) refresh().catch((e) => warn(message(e)));
       show("home");
@@ -72,7 +104,8 @@ export function Home() {
   }, []);
   const [preview, setPreview] = useState<string>();
   const [status, setStatus] = useState("讀取存檔中…");
-  function activate(w: World, key: string) {
+  function activate(w: World, key: string, sessionKey?: string) {
+    generation.current = sessionKey ?? crypto.randomUUID();
     identify(key);
     save(w);
     setPreview(undefined);
@@ -103,7 +136,12 @@ export function Home() {
       for (const row of choices) {
         try {
           const { world } = await load(row.id);
-          if (start) activate(world, row.id);
+          if (start)
+            activate(
+              world,
+              row.id,
+              active === row.id ? history.state?.world : undefined,
+            );
           else enter(world, row.id);
           return;
         } catch (e) {
@@ -152,11 +190,14 @@ export function Home() {
   }
   const activeId = id;
   async function change(update: Parameters<typeof commit>[2]) {
+    if (!lock(true)) throw Error("存檔處理中");
     try {
       save(await commit(activeId, saved!, update));
     } catch (e) {
       alert(message(e));
       throw e;
+    } finally {
+      lock(false);
     }
   }
 
@@ -177,6 +218,7 @@ export function Home() {
           )
             return;
           event.preventDefault();
+          if (gate.current) return;
           try {
             const entry = (await listSaves()).find((s) => s.id === id);
             if (
@@ -199,10 +241,35 @@ export function Home() {
           <CEOContext.Provider value={(ceo) => change({ ceo })}>
             <ColorContext.Provider value={(color) => change({ color })}>
               <Layout
-                key={id}
-                management={<InGame id={id} world={saved!} enter={enter} />}
+                key={generation.current}
+                sessionKey={generation.current}
+                management={
+                  <Library
+                    rows={rows}
+                    refresh={refresh}
+                    enter={switchWorld}
+                    session={{
+                      world: saved!,
+                      confirmed: confirmed.current!,
+                      publish: save,
+                      id,
+                      busy,
+                      lock,
+                      notice,
+                      fork: (w, key) => switchWorld(w, key, true),
+                    }}
+                  />
+                }
                 decide={(id, value) => change(answer(saved!, id, value))}
-                dateBar={<TimeBar saveId={id} world={saved!} update={save} />}
+                dateBar={
+                  <TimeBar
+                    saveId={id}
+                    world={saved!}
+                    update={save}
+                    busy={busy}
+                    lock={lock}
+                  />
+                }
                 route={route}
                 v={view}
                 dark={dark}
