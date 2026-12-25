@@ -1473,7 +1473,7 @@
   height: 60%;
 }
 .trialPhoto.personPhoto {
-  --side: 92px;
+  --side: 80px;
 }
 .screenPhoto.personPhoto {
   --side: 68px;

@@ -37,6 +37,7 @@ type Entry = {
   log: Record<string, string>;
   retry?: string;
   mistake?: boolean;
+  slip?: number;
   personal?: boolean;
   pass?: boolean;
   decided?: string;
@@ -332,13 +333,17 @@ function act(w: World, e: Audition, id: string, k: string) {
     ) {
       a.retry = k;
       a.mistake = true;
+      a.slip = i;
       a.log[k] =
         opening + skills[i] + " · 重大失誤，0 分，無法推估。可重新表演一次";
       return;
     }
     let loss = retry ? int(0, 20) : int([0, 0, 3, 5][n], [0, 2, 5, 10][n]);
     if (free && loss > 0 && int(1, 100) <= 20) loss--;
-    if (loss > 0) a.mistake = true;
+    if (loss > 0) {
+      a.mistake = true;
+      a.slip = i;
+    }
     const score = Math.max(0, list[i] - loss);
     const range = observed(
       list[i],
@@ -380,7 +385,22 @@ function act(w: World, e: Audition, id: string, k: string) {
       nerves[n],
       style + "，" + attitude,
       performance(4, list[4], 0, n, int(0, 999)),
-      n >= 2 ? "停頓後重新調整呼吸" : "很快恢復節奏",
+      a.retry
+        ? "停下來後主動詢問，能不能從頭再試一次。"
+        : n === 3
+          ? "出錯後望向評審席，接下來幾秒明顯沒了把握。"
+          : style === "外向"
+            ? "結束時主動提到剛才的失誤，笑著說下次會注意。"
+            : style === "謹慎" && n >= 2
+              ? "結束後還在小聲確認剛才出錯的地方。"
+              : ([
+                  "換了個地方吸氣，下一句就接回原來的拍子。",
+                  "縮小步幅重新站穩，下一個重拍就跟上了。",
+                  "把下一句的重音挪了一下，順勢找回原本的 Flow。",
+                  null,
+                  null,
+                  "示範卡住後，從上一個樂句重新接了下去。",
+                ][a.slip ?? -1] ?? "短暫遲疑了一下，隨即繼續表演。"),
     ][o];
     return;
   }
@@ -998,6 +1018,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     interest: weights,
     prepared: _prepared,
     lowest: _lowest,
+    slip: _slip,
     publicCurve: _curve,
     ...safe
   } = a;

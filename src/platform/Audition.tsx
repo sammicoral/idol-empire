@@ -156,7 +156,10 @@ function Trial({ e, busy, send }: Props) {
               ))}
           </div>
           {tab === "觀察" && (
-            <small>請先提問或表演。個人魅力需表演，失誤反應需發生失誤。</small>
+            <small>
+              請先提問或表演。個人魅力需表演，
+              {!a.mistake && "尚無失誤可供觀察。"}
+            </small>
           )}
           <div className="channels">
             {actions[tab].map((k) => (
@@ -170,7 +173,7 @@ function Trial({ e, busy, send }: Props) {
                   return run({ type: "act", action: k });
                 }}
               >
-                {k}
+                {k === "選擇公司的原因" ? "選擇本公司的原因" : k}
                 {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
               </button>
             ))}

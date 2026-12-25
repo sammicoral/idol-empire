@@ -751,6 +751,7 @@ export function validateRecruitment(w: World) {
         !a ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
+        (a.slip !== undefined && ![0, 1, 2, 5].includes(a.slip)) ||
         (a.lowest !== undefined &&
           (!a.lowest ||
             typeof a.lowest !== "object" ||

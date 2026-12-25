@@ -291,7 +291,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByText("開始試鏡", { exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("h2")).toBeFocused();
-  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "92px");
+  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "80px");
+  await expect(dialog.getByText("選擇本公司的原因")).toBeVisible();
   await expect(dialog.getByText("要求表演")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(dialog.getByText("個人資料", { exact: true })).toBeFocused();
@@ -457,6 +458,14 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
         run({ type: "act", action: "潛力評估" });
         expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
         run({ type: "act", action: "歌唱表演" });
+        run({ type: "act", action: "實力評估" });
+        const assessed = state().entries[id];
+        expect(assessed.estimates[0][0]).toBeLessThanOrEqual(
+          assessed.lowest![0],
+        );
+        expect(assessed.estimates[0][1]).toBeGreaterThanOrEqual(
+          w.recruitment!.candidates[id].skills[0],
+        );
         const saved = state();
         w = migrate(JSON.parse(JSON.stringify(w)));
         expect(state()).toEqual(saved);
@@ -482,7 +491,7 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
   for (const a of legacyEntries) delete a.publicCurve;
   const target = ids.slice(0, -2).find((id) => {
     const roll = draw(w, key + id + "回覆")(1, 10000);
-    return roll > 5000 && roll < 9500;
+    return roll > 10 && publicAcceptance(roll / 100 - 0.1) > roll / 100;
   })!;
   expect(target).toBeTruthy();
   const old = state().entries[target];
@@ -580,6 +589,16 @@ test("人才洞察只計不同親自決定者，初篩永不揭露", () => {
   expect(insight(w)).toBe(false);
   entries.extra.personal = true;
   expect(insight(w)).toBe(true);
+  const planned = command(command(w, e.id, { type: "dismiss" }), e.id, {
+    type: "plan",
+    personal: [t.id],
+    accompany: false,
+  });
+  const started = command(planned, e.id, { type: "start", id: t.id });
+  const performed = command(started, e.id, { type: "act", action: "舞蹈表演" });
+  const range =
+    performed.recruitment!.events[0].process!.entries[t.id].estimates[1];
+  expect(range[1] - range[0]).toBe(10);
   expect(reportView(e, t, true).record?.insight).toBeUndefined();
   example.personal = true;
   example.pass = false;
@@ -742,6 +761,7 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   const width = (i: number) =>
     entry().estimates[i][1] - entry().estimates[i][0];
   const initial = width(3);
+  expect(initial).toBe(15);
   act("個人魅力");
   const charm = width(4);
   act("興趣");
@@ -765,7 +785,7 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
     w.recruitment!.candidates[id],
     false,
   ).record!;
-  expect(entry().estimates).toEqual(before.estimates);
+  expect(view.estimates).toEqual(before.estimates);
   expect(view.log).toEqual(before.log);
   expect(view).not.toHaveProperty("prepared");
 });
@@ -814,6 +834,15 @@ test("三種試鏡日程平均分配，部門逐日判定、到期才公布", ()
       done += day.ids.length;
     }
     expect(process().popup).toBe("試鏡結果");
+    for (const a of Object.values(process().entries)) {
+      expect(a.grades).toHaveLength(Object.keys(a.estimates).length);
+      expect(a.log.個性評估).toBeTruthy();
+      expect(
+        Object.keys(a.log).some(
+          (k) => k.includes("代辦") || k === "主管綜合評語",
+        ),
+      ).toBe(true);
+    }
     validate(state);
   }
 });
@@ -863,4 +892,34 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
     expect(recommend(focus, { ...weak, 1: [65, 75] }, base, 30, 50).pass).toBe(
       focus === "Dance",
     );
+});
+
+test("舊版已交辦的決定與原公布日不因更新而重算", () => {
+  const w = begin(launch(game(), opts), "week");
+  runner(w)(7);
+  const e = w.recruitment!.events[0],
+    key = e.id;
+  const planned = command(command(w, key, { type: "dismiss" }), key, {
+    type: "plan",
+    personal: [],
+    accompany: false,
+  });
+  const p = planned.recruitment!.events[0].process!;
+  delete p.days;
+  planned.clock!.agenda = planned.clock!.agenda.filter(
+    (a) => !a.id.startsWith(key + ":trial:"),
+  );
+  for (const a of Object.values(p.entries)) {
+    a.pass = false;
+    a.personal = false;
+    a.decided = planned.gameDate;
+    a.log.部門試鏡 = "依個別實力區間評選";
+  }
+  const old = migrate(JSON.parse(JSON.stringify(planned)));
+  const week = begin(old, "week");
+  runner(week)(7);
+  const released = week.recruitment!.events[0].process!;
+  expect(released.entries).toEqual(p.entries);
+  expect(released.result).toBe(p.end);
+  validate(week);
 });
