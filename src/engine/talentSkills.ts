@@ -12,7 +12,7 @@ const bands = [
 
 export function talentBand(years: number, roll: number) {
   const delta = years - 15;
-  return [350 - 10 * delta, 700 - 5 * delta, 920, 990, 1000].findIndex(
+  return [400 - 10 * delta, 770 - 5 * delta, 950, 990, 1000].findIndex(
     (limit) => roll <= limit,
   );
 }

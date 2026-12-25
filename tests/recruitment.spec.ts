@@ -878,11 +878,11 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
     4: [0, 10],
   };
   expect(recommend("不限", weak, base, 30, 50).pass).toBe(false);
-  expect(recommend("不限", { ...weak, 3: [75, 85] }, base, 30, 50).pass).toBe(
+  expect(recommend("不限", { ...weak, 3: [80, 90] }, base, 30, 50).pass).toBe(
     true,
   );
   expect(
-    recommend("不限", { ...weak, 5: [70, 80] }, [...base, "低"], 30, 50).pass,
+    recommend("不限", { ...weak, 5: [75, 85] }, [...base, "低"], 30, 50).pass,
   ).toBe(true);
   expect(recommend("不限", { ...weak, 4: [60, 70] }, base, 90, 50).pass).toBe(
     true,
@@ -894,7 +894,7 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
     recommend("均衡", weak, ["極高", "極高", "低", "低", "低"], 30, 50).pass,
   ).toBe(true);
   for (const focus of ["Dance", "不限", "均衡"] as const)
-    expect(recommend(focus, { ...weak, 1: [65, 75] }, base, 30, 50).pass).toBe(
+    expect(recommend(focus, { ...weak, 1: [75, 85] }, base, 30, 50).pass).toBe(
       focus === "Dance",
     );
 });
@@ -940,7 +940,7 @@ test("新人才採五類抽樣，保留外貌、魅力和後續亂數", () => {
     const counts = [0, 0, 0, 0, 0];
     for (let i = 1; i <= 1000; i++) counts[talentBand(years, i)]++;
     const d = years - 15;
-    expect(counts).toEqual([350 - 10 * d, 350 + 5 * d, 220 + 5 * d, 70, 10]);
+    expect(counts).toEqual([400 - 10 * d, 370 + 5 * d, 180 + 5 * d, 40, 10]);
   }
   const old = random(42),
     next = random(42);
