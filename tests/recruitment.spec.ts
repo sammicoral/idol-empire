@@ -1,4 +1,4 @@
-import { gradeMidpoint } from "../src/engine/audition";
+import { actions, gradeMidpoint } from "../src/engine/audition";
 import { talentBand, talentSkills } from "../src/engine/talentSkills";
 import { appearance, sampleSkills } from "../src/engine/initialSkills";
 import { random } from "../src/engine/random";
@@ -297,7 +297,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("h2")).toBeFocused();
   await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "80px");
-  await expect(dialog.getByText("選擇本公司的原因")).toBeVisible();
+  await expect(dialog.locator("progress")).toHaveCount(0);
+  await expect(dialog.getByText("徵詢意見")).toHaveCount(0);
   await expect(dialog.getByText("要求表演")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(dialog.getByText("個人資料", { exact: true })).toBeFocused();
@@ -305,16 +306,38 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
     "outline-style",
     "solid",
   );
-  await dialog.getByText("自身優勢", { exact: true }).click();
+  const open = async (name: string) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    return page.getByRole("dialog", { name, exact: true });
+  };
+  const questions = await open("提問");
+  await expect(questions.getByText("選擇本公司的原因")).toBeVisible();
+  await questions.getByText("取消").click();
+  const observation = await open("觀察");
+  await expect(
+    observation.getByText("個人魅力", { exact: true }),
+  ).toBeDisabled();
+  await observation.getByLabel("關閉").click();
+  const show = await open("要求表演");
+  await show.getByText("歌唱表演", { exact: true }).click();
+  await expect(dialog.locator(".latest")).toContainText("歌唱表演");
+  await open("提問");
+  await questions.getByText("自身優勢", { exact: true }).click();
   const latest = dialog.locator(".latest");
   await expect(latest).toContainText("最拿手");
   const answer = await latest.innerText();
   await page.reload();
   await expect(latest).toHaveText(answer, { useInnerText: true });
-  await dialog.getByText("興趣", { exact: true }).click();
+  await open("提問");
+  await expect(questions.getByText("自身優勢 ✓")).toBeDisabled();
+  await questions.getByText("興趣", { exact: true }).click();
+  await expect(latest).toContainText("喜歡做什麼");
   await expect(latest).not.toContainText("最拿手");
   await dialog.getByText(/查看完整紀錄/).click();
   await expect(dialog.locator("details[open]")).toContainText("最拿手");
+  await expect(dialog.locator("details[open] .exchange").first()).toContainText(
+    "喜歡做什麼",
+  );
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 568 });
     const body = dialog.locator(".trialBody");
@@ -341,13 +364,37 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.evaluate((h) => (location.hash = h), href("財務總覽"));
   await expect(page).toHaveURL(/audition/);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("試鏡第1／5日");
-  const n = Number((await dialog.innerText()).match(/今日第1／(\d+)位/)![1]);
-  await dialog.getByText("通過試鏡", { exact: true }).click();
+  await expect(dialog).toContainText("試鏡第 1 / 5 日");
+  const n = Number(
+    (await dialog.innerText()).match(/今日第 1 \/ (\d+) 位/)![1],
+  );
+  const pass = page.getByRole("button", { name: "通過試鏡", exact: true });
+  await pass.click();
+  const confirm = page.getByRole("dialog", { name: "確定通過試鏡？" });
+  await confirm.getByText("繼續試鏡").click();
+  await expect(latest).toContainText("喜歡做什麼");
+  await pass.click();
+  await confirm.getByText("確定通過", { exact: true }).click();
   for (let i = 2; i <= n; i++) {
-    await expect(dialog).toContainText("今日第" + i + "／" + n + "位");
+    await expect(page.getByRole("dialog", { name: "正式試鏡" })).toContainText(
+      "今日第 " + i + " / " + n + " 位",
+    );
+    expect(
+      await dialog.locator(".trialBody").evaluate((el) => el.scrollTop),
+    ).toBe(0);
     await dialog.getByText("未通過試鏡", { exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "確定未通過試鏡？" })
+      .getByText("確定不通過")
+      .click();
   }
+  await expect(
+    page.locator(".applicant summary small").filter({ hasText: /^通過試鏡/ }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator(".applicant summary small").filter({ hasText: /^未通過試鏡/ }),
+  ).toHaveCount(n - 1);
+  await expect(page.getByText(/發出簽約邀約/)).toHaveCount(0);
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
   await page.getByRole("button", { name: "推進至下週" }).click();
@@ -833,6 +880,11 @@ test("三種試鏡日程平均分配，部門逐日判定、到期才公布", ()
           (t) => t.record?.pass === undefined,
         ),
       ).toBe(true);
+      expect(
+        project(state).recruitment.events[0].candidates!.filter(
+          (t) => t.record?.awaitingResult,
+        ),
+      ).toHaveLength(done);
       const d = begin(state, "day");
       runner(d)(1);
       state = d;
@@ -878,11 +930,11 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
     4: [0, 10],
   };
   expect(recommend("不限", weak, base, 30, 50).pass).toBe(false);
-  expect(recommend("不限", { ...weak, 3: [75, 85] }, base, 30, 50).pass).toBe(
+  expect(recommend("不限", { ...weak, 3: [80, 90] }, base, 30, 50).pass).toBe(
     true,
   );
   expect(
-    recommend("不限", { ...weak, 5: [70, 80] }, [...base, "低"], 30, 50).pass,
+    recommend("不限", { ...weak, 5: [75, 85] }, [...base, "低"], 30, 50).pass,
   ).toBe(true);
   expect(recommend("不限", { ...weak, 4: [60, 70] }, base, 90, 50).pass).toBe(
     true,
@@ -894,7 +946,7 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
     recommend("均衡", weak, ["極高", "極高", "低", "低", "低"], 30, 50).pass,
   ).toBe(true);
   for (const focus of ["Dance", "不限", "均衡"] as const)
-    expect(recommend(focus, { ...weak, 1: [65, 75] }, base, 30, 50).pass).toBe(
+    expect(recommend(focus, { ...weak, 1: [75, 85] }, base, 30, 50).pass).toBe(
       focus === "Dance",
     );
 });
@@ -940,7 +992,7 @@ test("新人才採五類抽樣，保留外貌、魅力和後續亂數", () => {
     const counts = [0, 0, 0, 0, 0];
     for (let i = 1; i <= 1000; i++) counts[talentBand(years, i)]++;
     const d = years - 15;
-    expect(counts).toEqual([350 - 10 * d, 350 + 5 * d, 220 + 5 * d, 70, 10]);
+    expect(counts).toEqual([400 - 10 * d, 370 + 5 * d, 180 + 5 * d, 40, 10]);
   }
   const old = random(42),
     next = random(42);
@@ -980,4 +1032,75 @@ test("舊人才不重抽，跨月只為新增人才生成新能力", () => {
   expect(added).toEqual(advance().pool.slice(-24));
   expect(added.some((t) => Math.max(...t.skills.slice(0, 4)) >= 60)).toBe(true);
   expect(added.every((t) => !("band" in t))).toBe(true);
+});
+
+test("舊版進行中試鏡保留紀錄，無創作或未徵詢主管不阻擋直接決定", async ({
+  page,
+}) => {
+  const base = game();
+  base.recruitment!.supervisor = 80;
+  const w = begin(
+    launch(base, { ...opts, focus: "不限", region: "國內", gender: "不限" }),
+    "week",
+  );
+  runner(w)(7);
+  const e = w.recruitment!.events[0],
+    ids = e.candidateIds!,
+    pool = w.recruitment!.candidates;
+  const no = ids.find((id) => pool[id].creation === null)!,
+    yes = ids.find((id) => pool[id].creation !== null)!;
+  e.candidateIds = [no, yes, ...ids.filter((id) => id !== no && id !== yes)];
+  const plan = command(command(w, e.id, { type: "dismiss" }), e.id, {
+    type: "plan",
+    personal: [no, yes],
+    accompany: true,
+  });
+  let world = command(plan, e.id, { type: "start", id: no });
+  for (const action of [...actions.提問, ...actions.表演, ...actions.觀察]) {
+    const rec = reportView(
+      world.recruitment!.events[0],
+      pool[no],
+      false,
+    ).record!;
+    if (rec.available.includes(action))
+      world = command(world, e.id, { type: "act", action });
+  }
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("./");
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2.4",
+    schemaVersion: 1,
+    name: "試鏡中",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "world.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  const trial = page.getByRole("dialog", { name: "正式試鏡" });
+  const perform = page.getByRole("dialog", { name: "要求表演" });
+  await expect(trial.locator(".assessment")).toContainText(/創作\s*無/);
+  await trial.getByText("要求表演").click();
+  await expect(perform.getByText("展示創作作品")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await trial.getByText("通過試鏡", { exact: true }).click();
+  await expect(trial).toContainText("今日第 2 / 2 位");
+  await expect(trial.locator(".assessment")).toContainText(/創作\s*未知/);
+  await trial.getByText("要求表演").click();
+  await perform.getByText("展示創作作品").click();
+  await expect(trial.locator(".latest")).toContainText("創作");
+  await trial.getByText("徵詢意見").click();
+  await page
+    .getByRole("dialog", { name: "徵詢意見" })
+    .getByText("潛力評估")
+    .click();
+  await expect(trial.locator(".latest")).toContainText("潛力");
 });

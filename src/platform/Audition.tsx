@@ -1,6 +1,6 @@
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
@@ -73,14 +73,19 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
           <div className="assessment">
             {skills.map((s, i) => (
               <div key={s}>
-                {s}　{a.estimates[i]?.join("–") ?? <span>未知</span>}
+                {s}　
+                {i === 5 && a.hasCreation === false
+                  ? "無"
+                  : (a.estimates[i]?.join("–") ?? <span>未知</span>)}
                 {a.grades[i] && <small>潛力 · {a.grades[i]}</small>}
               </div>
             ))}
           </div>
           {a.insight && <p>人才洞察 · {a.insight}</p>}
           {!active &&
-            Object.keys(a.log).map((k) => <Interaction key={k} t={t} k={k} />)}
+            Object.keys(a.log)
+              .reverse()
+              .map((k) => <Interaction key={k} t={t} k={k} />)}
           {a.offer && (
             <small>
               {a.offer.sent} 邀約 · {a.offer.due} {a.offer.reply ?? "預定回覆"}
@@ -95,107 +100,159 @@ function Trial({ e, busy, send }: Props) {
   const list = e.candidates!,
     t = list.find((t) => t.id === e.active)!,
     a = t.record!;
-  const [tab, set] = useState<keyof typeof actions>("提問");
+  const [tab, set] = useState<keyof typeof actions>();
   const run = (c: Command) => send(e.id, c);
-  const [view, review] = useState("");
-  const keys = Object.keys(a.log);
-  const current = view || keys.at(-1);
-  const progress = e.completed + 1;
+  const [decision, confirmDecision] = useState<boolean>();
+  const submitting = useRef(false);
+  async function submit(pass: boolean) {
+    if (busy || submitting.current) return;
+    submitting.current = true;
+    try {
+      await run({ type: "decide", id: t.id, pass });
+    } finally {
+      submitting.current = false;
+    }
+  }
+  function decide(pass: boolean) {
+    const unfinished = a.available.some(
+      (k) => !a.log[k] && !actions.徵詢意見.includes(k),
+    );
+    if (unfinished) confirmDecision(pass);
+    else void submit(pass);
+  }
+  const keys = Object.keys(a.log).reverse();
+  const current = keys[0];
   return (
-    <Modal focusTitle locked close={() => {}} title="正式試鏡">
-      <section className="recruit trial">
-        <div className="trialBody">
-          {e.daily && (
-            <b>
-              試鏡第{e.daily.index}／{e.daily.count}日 · 今日第
-              {e.daily.position}／{e.daily.total}位
-            </b>
-          )}
-          <div className="trialProgress">
-            整體進度
-            {String(progress).padStart(2, "0")}／{list.length}
-            <progress
-              aria-label="試鏡進度"
-              max={list.length}
-              value={progress}
-            />
-          </div>
-          <Bio t={t} trial />
-          <Details t={t} e={e} />
-          <div className="latest" aria-live="polite">
-            {current ? (
-              <Interaction t={t} k={current} />
-            ) : (
-              <small>選擇下方操作開始互動</small>
+    <>
+      <Modal focusTitle locked close={() => {}} title="正式試鏡">
+        <section className="recruit trial">
+          <div className="trialBody">
+            {e.daily && (
+              <b className="trialProgress">
+                試鏡第 {e.daily.index} / {e.daily.count} 日 · 今日第{" "}
+                {e.daily.position} / {e.daily.total} 位
+              </b>
+            )}
+            <Bio t={t} trial />
+            <Details t={t} e={e} />
+            <div className="latest" aria-live="polite">
+              {current ? (
+                <Interaction t={t} k={current} />
+              ) : (
+                <small>選擇下方操作開始互動</small>
+              )}
+            </div>
+            {keys.length > 0 && (
+              <details>
+                <summary>查看完整紀錄（{keys.length}）</summary>
+                {keys.map((k) => (
+                  <Interaction key={k} t={t} k={k} />
+                ))}
+              </details>
             )}
           </div>
-          {keys.length > 0 && (
-            <details>
-              <summary>查看完整紀錄（{keys.length}）</summary>
-              {keys.map((k) => (
-                <Interaction key={k} t={t} k={k} />
-              ))}
-            </details>
-          )}
-          <div className="channels trialTabs">
-            {(Object.keys(actions) as (keyof typeof actions)[])
-              .filter(
-                (k) =>
-                  k !== "徵詢意見" ||
-                  a.available.some((x) => actions[k].includes(x)) ||
-                  actions[k].some((x) => a.log[x]),
-              )
-              .map((k) => (
+          <div className="decision">
+            <div className="channels trialTabs">
+              {(Object.keys(actions) as (keyof typeof actions)[])
+                .filter(
+                  (k) =>
+                    k !== "徵詢意見" ||
+                    a.available.some((x) => actions[k].includes(x)) ||
+                    actions[k].some((x) => a.log[x]),
+                )
+                .map((k) => (
+                  <button
+                    key={k}
+                    disabled={busy}
+                    aria-haspopup="dialog"
+                    onClick={() => set(k)}
+                  >
+                    {k === "表演" ? "要求表演" : k}
+                  </button>
+                ))}
+            </div>
+
+            <small>決定後不可重新試鏡</small>
+            <div className="channels">
+              {[true, false].map((pass) => (
                 <button
-                  key={k}
-                  className={tab === k ? "auditionCTA" : ""}
-                  onClick={() => set(k)}
+                  className={pass ? "auditionCTA" : ""}
+                  key={String(pass)}
+                  disabled={busy}
+                  onClick={() => decide(pass)}
                 >
-                  {k === "表演" ? "要求表演" : k}
+                  {pass ? "通過試鏡" : "未通過試鏡"}
                 </button>
               ))}
+            </div>
           </div>
-          {tab === "觀察" && (
-            <small>
-              請先提問或表演。個人魅力需表演，
-              {!a.mistake && "尚無失誤可供觀察。"}
-            </small>
-          )}
-          <div className="channels">
-            {actions[tab].map((k) => (
+        </section>
+      </Modal>
+      {decision !== undefined && (
+        <Modal
+          focusTitle
+          title={decision ? "確定通過試鏡？" : "確定未通過試鏡？"}
+          close={() => confirmDecision(undefined)}
+        >
+          <section className="recruit trialOptions">
+            <p>
+              你尚未完成所有試鏡互動，確定要讓{t.name}
+              {decision ? "通過" : "不通過"}試鏡嗎？
+            </p>
+            <small>決定後無法重新試鏡或更改結果。</small>
+            <div className="channels">
               <button
-                key={k}
-                className={a.log[k] && a.retry !== k ? "review" : ""}
-                disabled={busy || (!a.log[k] && !a.available.includes(k))}
-                onClick={() => {
-                  if (a.log[k] && a.retry !== k) return review(k);
-                  review("");
-                  return run({ type: "act", action: k });
-                }}
-              >
-                {k === "選擇公司的原因" ? "選擇本公司的原因" : k}
-                {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="decision">
-          <small>決定後不可重新試鏡</small>
-          <div className="channels">
-            {[true, false].map((pass) => (
-              <button
-                className={pass ? "auditionCTA" : ""}
-                key={String(pass)}
                 disabled={busy}
-                onClick={() => run({ type: "decide", pass })}
+                onClick={() => confirmDecision(undefined)}
               >
-                {pass ? "通過試鏡" : "未通過試鏡"}
+                繼續試鏡
               </button>
-            ))}
-          </div>
-        </div>
-      </section>
-    </Modal>
+              <button
+                className="auditionCTA"
+                disabled={busy}
+                onClick={() => submit(decision)}
+              >
+                {decision ? "確定通過" : "確定不通過"}
+              </button>
+            </div>
+          </section>
+        </Modal>
+      )}
+      {tab && (
+        <Modal
+          focusTitle
+          title={tab === "表演" ? "要求表演" : tab}
+          close={() => set(undefined)}
+        >
+          <section className="recruit trialOptions">
+            {tab === "觀察" && (
+              <small>
+                請先提問或表演。個人魅力需表演。
+                {!a.mistake && "尚無失誤可供觀察。"}
+              </small>
+            )}
+            <div className="channels">
+              {actions[tab]
+                .filter((k) => k !== "展示創作作品" || a.hasCreation)
+                .map((k) => (
+                  <button
+                    key={k}
+                    disabled={busy || !a.available.includes(k)}
+                    onClick={() => {
+                      set(undefined);
+                      void run({ type: "act", action: k });
+                    }}
+                  >
+                    {k === "選擇公司的原因" ? "選擇本公司的原因" : k}
+                    {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
+                  </button>
+                ))}
+            </div>
+            <button onClick={() => set(undefined)}>取消</button>
+          </section>
+        </Modal>
+      )}
+    </>
   );
 }
 export function Prompt({ v, ...control }: Control & { v: View }) {
@@ -276,7 +333,7 @@ export function Report({
                 ? a.pass === undefined
                   ? e.active === t.id
                     ? "試鏡中"
-                    : e.scheduled
+                    : a.awaitingResult
                       ? "等待統一公布"
                       : "尚未試鏡"
                   : a.pass

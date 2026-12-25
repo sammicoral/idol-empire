@@ -71,7 +71,7 @@ export type Command =
   | { type: "start"; id: string }
   | { type: "waive"; id: string }
   | { type: "act"; action: string }
-  | { type: "decide"; pass: boolean }
+  | { type: "decide"; id?: string; pass: boolean }
   | { type: "invite"; ids: string[]; allowance: number };
 
 // Isolate each operation from browsing, other actions and the pool stream.
@@ -512,25 +512,25 @@ export function recommend(
   const top = labels.filter((g) => g === "極高").length;
   const high = labels.filter((g) => g === "高").length;
   const exception =
-    Math.max(...core) >= 80
+    Math.max(...core) >= 85
       ? skills[core.indexOf(Math.max(...core))] + "的完成度突出"
-      : mid[5] >= 75
+      : mid[5] >= 80
         ? "創作實力突出"
         : looks >= 90 && mid[4] >= 65
           ? "外貌和舞台吸引力兼具"
           : top >= 2 || (top === 1 && high >= 2)
             ? "多項潛力評估很高"
-            : directed && specialty >= 70
+            : directed && specialty >= 80
               ? skills[target] + "符合本次專項需求"
               : "";
   const borderline =
-    score >= 55 &&
+    score >= 60 &&
     (directed
       ? specialty >= 60
       : balanced
         ? Math.min(...core) >= 45
         : peak >= 65 || future >= 75);
-  const pass = score >= 60 || !!exception || borderline;
+  const pass = score >= 65 || !!exception || borderline;
   const why =
     exception ||
     (directed && specialty >= 60
@@ -548,9 +548,9 @@ export function recommend(
   const advice =
     core[weak] < 40 ? "後續需要加強" + skills[weak] + "基礎。" : "";
   const verdict =
-    score >= 80
+    score >= 85
       ? "強烈推薦錄取"
-      : score >= 70
+      : score >= 75
         ? "推薦錄取"
         : pass
           ? "建議通過試鏡"
@@ -889,6 +889,7 @@ export function command(w: World, key: string, c: Command): World {
       act(next, e, p.active, c.action);
       evidence(next, e, p.active);
     } else if (c.type === "decide") {
+      if (c.id !== undefined && c.id !== p.active) fail();
       a.pass = c.pass;
       a.personal = true;
       a.decided = w.gameDate;
@@ -997,7 +998,8 @@ export function reveal(
 export function reportView(e: Audition, t: Talent, unlocked: boolean) {
   const p = e.process;
   let a = p?.entries[t.id];
-  if (a && p?.days && !p.result && a.personal === false) {
+  const awaitingResult = !!a && !p?.result && a.personal === false;
+  if (a && awaitingResult) {
     // Keep departmental judgements private until the common release date.
     a = {
       portrait: a.portrait,
@@ -1027,7 +1029,11 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
-      pass: p?.days && !p.result ? undefined : a.pass,
+      hasCreation:
+        p?.active === t.id || a.pass !== undefined
+          ? t.creation !== null
+          : undefined,
+      awaitingResult,
       overall: a.pass === undefined ? a.overall : undefined,
       sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
       available: p?.active === t.id ? options(a, p, t) : [],
