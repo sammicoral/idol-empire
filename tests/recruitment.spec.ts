@@ -607,3 +607,55 @@ test("公開選秀意願分界連續，保留拒絕及接受機會", () => {
   for (let x = 1; x <= 100; x++)
     expect(publicAcceptance(x)).toBeGreaterThan(publicAcceptance(x - 1));
 });
+
+test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
+  const initial = begin(launch(game(), opts), "week");
+  runner(initial)(7);
+  const event = initial.recruitment!.events[0];
+  const id = event.candidateIds![0];
+  let world = command(initial, event.id, { type: "dismiss" });
+  const run = (c: Parameters<typeof command>[2]) =>
+    (world = command(world, event.id, c));
+  run({ type: "plan", personal: [id], accompany: false });
+  run({ type: "start", id });
+  run({ type: "act", action: "興趣" });
+  run({ type: "decide", pass: true });
+  for (let i = 0; i < 5; i++) {
+    const draft = begin(world, "day");
+    runner(draft)(1);
+    world = draft;
+  }
+  run({ type: "dismiss" });
+  run({ type: "invite", ids: [id], allowance: 500000 });
+  const entries = world.recruitment!.events[0].process!.entries;
+  for (const entry of Object.values(entries)) {
+    delete entry.publicCurve;
+    if (entry.pass) entry.interest = [45, 50, 55];
+  }
+  entries[id].log.興趣 = "跟著影片學舞";
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2",
+    schemaVersion: 1,
+    name: "舊邀約",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.goto("./");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "legacy.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+  await page.evaluate((h) => (location.hash = h), href("人才招募/" + event.id));
+  const card = page.locator(".applicant").filter({ hasText: "等待回覆" });
+  await card.locator("summary").first().click();
+  await expect(card).toContainText("跟著影片學舞");
+  await expect(card).toContainText("仍在考慮");
+});
