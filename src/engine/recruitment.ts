@@ -339,16 +339,30 @@ export function launch(
   );
   return next;
 }
-function fit(t: Talent, f: Options["focus"]) {
-  const [v, d, r] = t.skills;
-  return {
-    不限: 0,
-    Vocal: v,
-    Dance: d,
-    Rap: r,
-    創作: t.creation ?? 0,
-    均衡: Math.min(v, d, r),
-  }[f];
+// Screening only sees present skills and the live observation.
+function fit(t: Talent, f: Options["focus"], roll: number) {
+  const core = t.skills.slice(0, 4);
+  const mean = core.reduce((a, b) => a + b) / 4;
+  const [, , , , looks, charm] = t.skills;
+  if (f === "不限" || f === "均衡") {
+    const feature =
+      f === "不限"
+        ? Math.max(...core, t.creation ?? 0)
+        : (mean + Math.min(...core)) / 2;
+    return (
+      0.35 * mean + 0.25 * feature + 0.2 * looks + 0.15 * charm + 0.05 * roll
+    );
+  }
+  const i = ["Vocal", "Dance", "Rap"].indexOf(f);
+  const other = core.filter((_, j) => i !== j);
+  const target = i < 0 ? (t.creation ?? 0) : core[i];
+  return (
+    0.5 * target +
+    (0.2 * other.reduce((a, b) => a + b)) / other.length +
+    0.15 * looks +
+    0.1 * charm +
+    0.05 * roll
+  );
 }
 // Replace containers on day transitions so earlier settlement snapshots stay immutable.
 export function recruitmentDay(w: World) {
@@ -364,8 +378,13 @@ export function recruitmentDay(w: World) {
     const candidates: Recruitment["candidates"] = { ...r.candidates };
     const chosen = available(r, w)
       .filter((t) => eligible(t, e, date))
-      .map((t) => ({ t, score: fit(t, e.focus) + rng.int(0, 100) }))
-      .sort((a, b) => b.score - a.score)
+      .map((t) => ({ t, score: fit(t, e.focus, rng.int(0, 100)) }))
+      .sort(
+        (a, b) =>
+          (e.focus === "創作"
+            ? Number(b.t.creation !== null) - Number(a.t.creation !== null)
+            : 0) || b.score - a.score,
+      )
       .slice(0, rng.int(rule.min, rule.max));
     if (chosen.length < rule.min) throw Error("選秀人才不足");
     const candidateIds: string[] = chosen.map(({ t }) => {
