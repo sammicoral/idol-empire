@@ -228,6 +228,45 @@ function available(r: Recruitment, w: World) {
     ),
   ];
 }
+const applicantRanges = {
+  小型: [25, 50],
+  中型: [60, 120],
+  大型: [150, 250],
+} as const;
+
+export function sampleApplicants(
+  w: World,
+  e: Audition,
+  eligiblePool: Talent[],
+) {
+  const [min, max] = applicantRanges[e.size];
+  const int = draw(w, e.id + "/" + e.region + "/有效報名");
+  const count = int(min, max);
+  const own = Object.values(w.contracts).filter(
+    (c) => c.companyId === e.companyId && c.status === "active",
+  );
+  const artists = own.filter(
+    (c) => c.kind === "artist" || c.kind === "solo",
+  ).length;
+  const staff = own.filter((c) => c.kind === "staff").length;
+  const appeal = Math.min(60, artists * 3) + Math.min(60, staff * 4);
+  // Exponential race: one independent key per eligible person, no replacement.
+  const ranked = eligiblePool.map((t) => {
+    const u = draw(w, e.id + t.id + "/主動報名")(0, 10000) / 10000;
+    const weight = 20 + appeal + 80 * (1 - (1 - u) ** 2.4);
+    return {
+      id: t.id,
+      key: -Math.log(int(1, 1000000000) / 1000000001) / weight,
+    };
+  });
+  return new Set(
+    ranked
+      .sort((a, b) => a.key - b.key)
+      .slice(0, count)
+      .map((x) => x.id),
+  );
+}
+
 export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
   if (
     !Object.hasOwn(sizes, o.size) ||
@@ -269,8 +308,7 @@ export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
           : (c.cashKRW ?? 0) < fee
             ? "可用資金不足"
             : w.recruitment &&
-                available(w.recruitment, w).filter((t) => eligible(t, o, due))
-                  .length < rule.min
+                !available(w.recruitment, w).some((t) => eligible(t, o, due))
               ? "目前符合條件的人才不足"
               : "";
   return { name, fee, due, remaining, seasonal, error };
@@ -376,9 +414,13 @@ export function recruitmentDay(w: World) {
     const rng = random(r.state),
       rule = sizes[e.size];
     const candidates: Recruitment["candidates"] = { ...r.candidates };
-    const chosen = available(r, w)
-      .filter((t) => eligible(t, e, date))
-      .map((t) => ({ t, score: fit(t, e.focus, rng.int(0, 100)) }))
+    const pool = available(r, w).filter((t) => eligible(t, e, date));
+    const applicants = sampleApplicants(w, e, pool);
+    // Preserve the screening noise and roster-size draw of existing seeds.
+    const chosen = pool
+      .map((t) => ({ t, noise: rng.int(0, 100) }))
+      .filter(({ t }) => applicants.has(t.id))
+      .map(({ t, noise }) => ({ t, score: fit(t, e.focus, noise) }))
       .sort(
         (a, b) =>
           (e.focus === "創作"
@@ -386,7 +428,7 @@ export function recruitmentDay(w: World) {
             : 0) || b.score - a.score,
       )
       .slice(0, rng.int(rule.min, rule.max));
-    if (chosen.length < rule.min) throw Error("選秀人才不足");
+    if (!chosen.length) throw Error("選秀人才不足");
     const candidateIds: string[] = chosen.map(({ t }) => {
       candidates[t.id] ??= {
         ...t,
@@ -638,7 +680,7 @@ export function validateRecruitment(w: World) {
     if (!e.candidateIds) continue;
     if (
       !Array.isArray(e.candidateIds) ||
-      e.candidateIds.length < rule.min ||
+      !e.candidateIds.length ||
       e.candidateIds.length > rule.max
     )
       fail();
