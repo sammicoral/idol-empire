@@ -1,3 +1,4 @@
+import { interview, performance } from "./interview";
 import { age, plusDays, plusMonths } from "./calendar";
 import type { World } from "./model";
 import { random } from "./random";
@@ -185,25 +186,29 @@ function act(w: World, e: Audition, id: string, k: string) {
     list = values(t);
   const retry = a.retry === k,
     int = draw(w, e.id + id + k + retry);
-  const strength = skills[best],
-    attitude = team ? "重視團隊默契" : "偏好獨立練習";
+  const attitude = team ? "重視團隊默契" : "偏好獨立練習";
   const recovery =
     t.support >= 3
       ? "會和家人討論，再拆成小目標練習"
       : "會先自己整理問題，再找老師討論";
-  const answers = [
-    team ? "我想和夥伴一起站上舞台" : "希望靠" + strength + "讓更多人認識我",
-    "想在" + w.companies[e.companyId].name + "磨練" + strength,
-    "我最有信心的是" + strength,
-    t.wealth < 2 ? "需要考量長期生活費，但願意努力" : "家人支持我長期練習",
-    best === 1 ? "跟著影片學舞" : "研究喜歡的舞台和" + strength,
-    recovery,
-    attitude,
-    team ? "想和團員一起出道" : "希望成為擅長" + strength + "的表演者",
-  ];
+  // A retry replaces the score and moves this record to the latest position.
+  if (retry) delete a.log[k];
   const q = actions.提問.indexOf(k);
   if (q >= 0) {
-    a.log[k] = answers[q];
+    const artists = Object.values(w.contracts).filter(
+      (c) =>
+        c.companyId === e.companyId &&
+        c.status === "active" &&
+        (c.kind === "artist" || c.kind === "solo"),
+    ).length;
+    a.log[k] = interview(
+      t,
+      { style, n, best, team },
+      age(t.birth, e.due),
+      w.companies[e.companyId].name,
+      artists,
+      draw(w, id + "/談吐")(0, 5),
+    )[q];
     return;
   }
   const j = actions.表演.indexOf(k);
@@ -231,17 +236,23 @@ function act(w: World, e: Audition, id: string, k: string) {
       " " +
       score +
       " 分 · 預估 " +
-      range.join("–");
+      range.join("–") +
+      " · " +
+      performance(i, score, loss);
     if (retry) delete a.retry;
     return;
   }
   const o = actions.觀察.indexOf(k);
   if (o >= 0) {
     a.log[k] = [
-      n >= 2 ? "動作有些僵硬" : "姿態自然",
+      n >= 2
+        ? "手指反覆捏著衣角，肩膀有些僵硬。"
+        : "站姿放鬆，說話時會自然地比手勢。",
       nerves[n],
       style + "，" + attitude,
-      list[4] >= 50 ? "容易吸引目光" : "仍在尋找鏡頭感",
+      list[4] >= 50
+        ? "一抬眼就讓人忍不住跟著看。"
+        : "視線還在找鏡頭，偶爾會低下頭。",
       n >= 2 ? "停頓後重新調整呼吸" : "很快恢復節奏",
     ][o];
     return;
