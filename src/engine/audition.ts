@@ -26,6 +26,7 @@ export const actions = {
 type Range = [number, number];
 type Entry = {
   portrait: string;
+  prepared?: number;
   publicCurve?: true;
   interest?: number[];
   overall: Range;
@@ -153,6 +154,7 @@ export function screen(w: World, r: Recruitment, e: Audition): Process {
         : estimate(list[i], manager, int(0, 10000) / 10000);
     entries[id] = {
       portrait: "portrait:" + id,
+      prepared: prepare(w, e, r.candidates[id]),
       overall,
       focus,
       estimates: focus ? { [i]: focus } : {},
@@ -177,6 +179,51 @@ function options(a: Entry, p: Process, t: Talent) {
       return !actions.觀察.includes(k) || asked || performed;
     });
 }
+// Separate seed so neither the audition order nor replay affects the choice.
+function prepare(w: World, e: Audition, t: Talent) {
+  const weights = t.skills.slice(0, 3).map((v) => (v + 5) ** 2);
+  let roll = draw(w, e.id + t.id + "/自選")(
+    1,
+    weights.reduce((a, b) => a + b),
+  );
+  return weights.findIndex((weight) => (roll -= weight) <= 0);
+}
+
+// Preserve the overlap without narrowing two observations to an exact score.
+export function combine(previous: Range | undefined, next: Range): Range {
+  if (!previous) return next;
+  const low = Math.max(previous[0], next[0]),
+    high = Math.min(previous[1], next[1]);
+  if (high - low >= 4) return [low, high];
+  const start = Math.max(0, Math.min(96, Math.floor((low + high) / 2) - 2));
+  return [start, start + 4];
+}
+
+function evidence(w: World, e: Audition, id: string) {
+  const a = e.process!.entries[id],
+    list = values(w.recruitment!.candidates[id]);
+  const performed = actions.表演.filter(
+    (k) => a.log[k] && k !== a.retry,
+  ).length;
+  function refine(i: number, count: number) {
+    const width = Math.max(6, 22 - 2 * count);
+    const offset = draw(w, e.id + id + "/觀察" + i)(25, 75) / 100;
+    const low = Math.max(
+      0,
+      Math.min(100 - width, Math.round(list[i] - width * offset)),
+    );
+    a.estimates[i] = combine(a.estimates[i], [low, low + width]);
+  }
+  if (performed) refine(3, performed);
+  if (a.log.個人魅力)
+    refine(
+      4,
+      performed +
+        actions.提問.filter((k) => a.log[k]).length +
+        Number(!!a.log.肢體語言),
+    );
+}
+
 function act(w: World, e: Audition, id: string, k: string) {
   const p = e.process!,
     a = p.entries[id],
@@ -213,24 +260,47 @@ function act(w: World, e: Audition, id: string, k: string) {
   }
   const j = actions.表演.indexOf(k);
   if (j >= 0) {
-    const i =
-      j === 4
-        ? 5
-        : j === 3
-          ? list.slice(0, 4).indexOf(Math.max(...list.slice(0, 4)))
-          : j;
-    if (n === 3 && !actions.表演.some((x) => a.log[x]) && int(1, 100) <= 2) {
+    const i = j === 4 ? 5 : j === 3 ? (a.prepared ?? prepare(w, e, t)) : j;
+    const free = j === 3;
+    const variant = draw(w, e.id + id + "/舞台")(0, 999) + (free ? 1 : 0);
+    const opening = free
+      ? "「" +
+        [
+          [
+            "我準備了一首歌，想從主歌開始唱。",
+            "我想清唱一段自己很喜歡的副歌。",
+          ],
+          [
+            "我準備了一段舞，請幫我放音樂。",
+            "我選了這支舞，想讓大家看看我的腳步。",
+          ],
+          [
+            "我想用一段 Rap 介紹自己。",
+            "我準備了一段 Rap，裡面有我很喜歡的快拍。",
+          ],
+        ][i][variant % 2] +
+        "」 "
+      : "";
+    if (
+      !retry &&
+      n === 3 &&
+      !actions.表演.some((x) => a.log[x]) &&
+      int(1, 100) <= (free ? 1 : 2)
+    ) {
       a.retry = k;
       a.mistake = true;
-      a.log[k] = "重大失誤，0 分，無法推估。可重新表演一次";
+      a.log[k] =
+        opening + skills[i] + " · 重大失誤，0 分，無法推估。可重新表演一次";
       return;
     }
-    const loss = retry ? int(0, 20) : int([0, 0, 3, 5][n], [0, 2, 5, 10][n]);
+    let loss = retry ? int(0, 20) : int([0, 0, 3, 5][n], [0, 2, 5, 10][n]);
+    if (free && loss > 0 && int(1, 100) <= 20) loss--;
     if (loss > 0) a.mistake = true;
     const score = Math.max(0, list[i] - loss);
     const range: Range = [score, Math.min(100, score + (retry ? 20 : 10))];
-    a.estimates[i] = range;
+    a.estimates[i] = combine(a.estimates[i], range);
     a.log[k] =
+      opening +
       (retry ? "首次重大失誤 0 分，重新表演 " : "") +
       skills[i] +
       " " +
@@ -238,7 +308,10 @@ function act(w: World, e: Audition, id: string, k: string) {
       " 分 · 預估 " +
       range.join("–") +
       " · " +
-      performance(i, score, loss);
+      performance(i, score, loss, n, variant) +
+      (j === 4 || actions.表演.some((x) => a.log[x] && x !== a.retry)
+        ? ""
+        : " " + performance(3, list[3], loss, n, variant + j));
     if (retry) delete a.retry;
     return;
   }
@@ -250,9 +323,7 @@ function act(w: World, e: Audition, id: string, k: string) {
         : "站姿放鬆，說話時會自然地比手勢。",
       nerves[n],
       style + "，" + attitude,
-      list[4] >= 50
-        ? "一抬眼就讓人忍不住跟著看。"
-        : "視線還在找鏡頭，偶爾會低下頭。",
+      performance(4, list[4], 0, n, int(0, 999)),
       n >= 2 ? "停頓後重新調整呼吸" : "很快恢復節奏",
     ][o];
     return;
@@ -562,8 +633,10 @@ export function command(w: World, key: string, c: Command): World {
   } else if (!p.end) fail();
   else if (p.active) {
     const a = p.entries[p.active];
-    if (c.type === "act") act(next, e, p.active, c.action);
-    else if (c.type === "decide") {
+    if (c.type === "act") {
+      act(next, e, p.active, c.action);
+      evidence(next, e, p.active);
+    } else if (c.type === "decide") {
       a.pass = c.pass;
       a.personal = true;
       a.decided = w.gameDate;
@@ -660,7 +733,12 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     raised: t.identity.raised,
   };
   if (!a) return { ...bio, record: undefined };
-  const { interest: weights, publicCurve: _curve, ...safe } = a;
+  const {
+    interest: weights,
+    prepared: _prepared,
+    publicCurve: _curve,
+    ...safe
+  } = a;
   return {
     ...bio,
     record: {

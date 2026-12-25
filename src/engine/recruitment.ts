@@ -695,6 +695,7 @@ export function validateRecruitment(w: World) {
         !a ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
+        (a.prepared !== undefined && ![0, 1, 2].includes(a.prepared)) ||
         (a.publicCurve !== undefined && a.publicCurve !== true) ||
         (o?.message !== undefined &&
           (!o.reply || typeof o.message !== "string")) ||
