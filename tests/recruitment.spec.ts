@@ -267,7 +267,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByText("確認完成")).toHaveCount(0);
   await task.click();
   const detail = page.locator(".applicant").first();
-  await detail.locator("summary").click();
+  await detail.locator("summary").first().click();
   await expect(detail).toContainText("外貌");
   await expect(detail).not.toContainText(/天賦|潛力|家庭/);
   const first = await detail.innerText();
@@ -275,7 +275,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
   await page.reload();
 
-  await detail.locator("summary").click();
+  await detail.locator("summary").first().click();
   expect(await detail.innerText()).toBe(first);
   await expect(page.locator(".managed")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -285,9 +285,36 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByText("開始試鏡", { exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("自身優勢", { exact: true }).click();
-  await expect(dialog).toContainText("我最有信心");
+  const latest = dialog.locator(".latest");
+  await expect(latest).toContainText("最拿手");
+  const answer = await latest.innerText();
   await page.reload();
-  await expect(dialog).toContainText("我最有信心");
+  await expect(latest).toHaveText(answer, { useInnerText: true });
+  await dialog.getByText("興趣", { exact: true }).click();
+  await expect(latest).not.toContainText("最拿手");
+  await dialog.getByText(/查看完整紀錄/).click();
+  await expect(dialog.locator("details[open]")).toContainText("最拿手");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 568 });
+    const body = dialog.locator(".trialBody");
+    const buttons = dialog.locator(".decision button");
+    await body.evaluate((el) => (el.scrollTop = 0));
+    const before = await buttons.first().boundingBox();
+    expect(
+      await body.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      }),
+    ).toBeGreaterThan(0);
+    expect(await buttons.first().boundingBox()).toEqual(before);
+    for (const button of await buttons.all()) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(
+      await body.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBeTruthy();
+  }
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("財務總覽"));
@@ -303,9 +330,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".recruit")).not.toContainText("預估綜合實力");
   await page.getByRole("checkbox").first().check();
-  await page.getByRole("button", { name: /發出邀約/ }).click();
+  await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
-  await expect(page.getByLabel("每月津貼")).toBeDisabled();
+  await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");
   await page.reload();
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await page.getByRole("button", { name: "繼續推進" }).click();
