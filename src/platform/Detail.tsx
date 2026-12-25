@@ -228,7 +228,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
           ];
   return (
     <>
-      <div className="identity">
+      <div className="identity profileIdentity">
         <Avatar item={e} />
         {e.kind} · {e.tag}
       </div>

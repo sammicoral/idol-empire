@@ -269,6 +269,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByText("確認完成")).toHaveCount(0);
   await task.click();
   const detail = page.locator(".applicant").first();
+  await expect(detail.locator(".screenPhoto")).toHaveCSS("width", "68px");
   await detail.locator("summary").first().click();
   await expect(detail).toContainText("外貌");
   await expect(detail).not.toContainText(/天賦|潛力|家庭/);
@@ -286,6 +287,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByText("親自試鏡全部候選人").click();
   await page.getByText("開始試鏡", { exact: true }).first().click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("h2")).toBeFocused();
+  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "92px");
+  await expect(dialog.getByText("要求表演")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByText("個人資料", { exact: true })).toBeFocused();
+  await expect(dialog.getByText("個人資料", { exact: true })).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
   await dialog.getByText("自身優勢", { exact: true }).click();
   const latest = dialog.locator(".latest");
   await expect(latest).toContainText("最拿手");
@@ -328,10 +338,22 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(dialog).toHaveAccessibleName("試鏡結果");
   expect(await dialog.locator("details[open]").count()).toBe(0);
-  await dialog.getByText("查看試鏡結果").click();
+  await expect(dialog.locator("h2")).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  await dialog.getByText("邀請簽約").click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".recruit")).not.toContainText("預估綜合實力");
-  await page.getByRole("checkbox").first().check();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(detail.locator(".cardPhoto")).toHaveCSS("width", "80px");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  const check = detail.getByRole("checkbox", { name: /簽約/ });
+  const waive = detail.getByRole("button", { name: "放棄錄取" });
+  expect((await waive.boundingBox())!.x).toBeGreaterThan(
+    (await check.boundingBox())!.x,
+  );
+  await check.check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");

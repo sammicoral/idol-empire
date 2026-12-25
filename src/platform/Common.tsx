@@ -11,11 +11,13 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 export function Modal({
   locked,
+  focusTitle,
   title,
   close,
   children,
 }: {
   locked?: boolean;
+  focusTitle?: boolean;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -23,7 +25,13 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
+    const heading = dialog.querySelector<HTMLElement>("[data-initial-heading]");
+    heading?.setAttribute("autofocus", "");
     dialog.showModal();
+    if (heading) {
+      heading.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
+    }
     return () => dialog.close();
   }, []);
   return (
@@ -33,7 +41,12 @@ export function Modal({
       onCancel={(e) => (locked ? e.preventDefault() : close())}
     >
       <div className="heading">
-        <h2>{title}</h2>
+        <h2
+          tabIndex={focusTitle ? -1 : undefined}
+          data-initial-heading={focusTitle}
+        >
+          {title}
+        </h2>
         {!locked && (
           <button className="modalClose" aria-label="關閉" onClick={close}>
             <X size={20} aria-hidden="true" />
