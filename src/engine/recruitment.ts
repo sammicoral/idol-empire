@@ -2,6 +2,8 @@ import {
   draw,
   reveal,
   trialDays,
+  daily,
+  distribute,
   screen,
   progress,
   reportView,
@@ -385,7 +387,12 @@ export function recruitmentDay(w: World) {
   }
   w.recruitment = r;
   for (const e of r.events) {
-    if (!e.process?.end || e.process.closed || e.process.end > date) continue;
+    if (
+      !e.process?.end ||
+      e.process.closed ||
+      (!e.process.days && e.process.end > date)
+    )
+      continue;
     const draft = structuredClone(e);
     w.recruitment = {
       ...w.recruitment!,
@@ -439,6 +446,14 @@ export function recruitmentView(w: World) {
           closed: e.legacy || !!e.process?.closed,
           popup: w.clock?.pending ? undefined : e.process?.popup,
           active: e.process?.active,
+          daily: daily(e.process, w.gameDate),
+          scheduled: !!e.process?.days,
+          remainingPersonal: e.process?.days?.some((d) =>
+            d.personal.some((id) => e.process!.entries[id].pass === undefined),
+          ),
+          completed: Object.values(e.process?.entries ?? {}).filter(
+            (a) => a.pass !== undefined,
+          ).length,
           manager: e.process?.manager !== undefined,
           end: e.process?.end,
           result: e.process?.result,
@@ -688,6 +703,28 @@ export function validateRecruitment(w: World) {
         (!p.end || p.result !== p.end || p.deadline !== plusDays(p.result, 6)))
     )
       fail();
+    if (p.days) {
+      const n = trialDays[e.size];
+      if (!p.end || !Array.isArray(p.days) || p.days.length !== n) fail();
+      const expected = distribute(e.candidateIds!, n, plusDays(p.end!, -n), []);
+      for (const [i, d] of p.days.entries()) {
+        if (
+          d.date !== expected[i].date ||
+          JSON.stringify(d.ids) !== JSON.stringify(expected[i].ids) ||
+          !Array.isArray(d.personal) ||
+          new Set(d.personal).size !== d.personal.length ||
+          d.personal.some((id) => !d.ids.includes(id)) ||
+          d.ids.some((id) =>
+            d.date < w.gameDate
+              ? p.entries[id].decided !== d.date
+              : p.entries[id].decided !== undefined &&
+                p.entries[id].decided !== d.date,
+          )
+        )
+          fail();
+      }
+      if (p.active && p.active !== daily(p, w.gameDate)?.next) fail();
+    }
     for (const id of e.candidateIds!) {
       const a = p.entries[id],
         o = a?.offer;

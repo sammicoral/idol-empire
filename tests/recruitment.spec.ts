@@ -1,5 +1,6 @@
 import {
   combine,
+  distribute,
   skills,
   draw,
   publicAcceptance,
@@ -332,7 +333,13 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.evaluate((h) => (location.hash = h), href("財務總覽"));
   await expect(page).toHaveURL(/audition/);
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("試鏡第1／5日");
+  const n = Number((await dialog.innerText()).match(/今日第1／(\d+)位/)![1]);
   await dialog.getByText("通過試鏡", { exact: true }).click();
+  for (let i = 2; i <= n; i++) {
+    await expect(dialog).toContainText("今日第" + i + "／" + n + "位");
+    await dialog.getByText("未通過試鏡", { exact: true }).click();
+  }
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
   await page.getByRole("button", { name: "推進至下週" }).click();
@@ -436,23 +443,29 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
     }
   }
   run({ type: "plan", personal: ids, accompany: true });
-  for (const id of ids) {
-    run({ type: "start", id });
-    if (id === ids[0]) {
-      expect(() => begin(w, "day")).toThrow();
-      expect(() => run({ type: "delegate" })).toThrow();
-      run({ type: "act", action: "潛力評估" });
-      expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
-      run({ type: "act", action: "歌唱表演" });
-      const saved = state();
-      w = migrate(JSON.parse(JSON.stringify(w)));
-      expect(state()).toEqual(saved);
-      expect(() => run({ type: "act", action: "潛力評估" })).toThrow();
+  for (const day of state().days!) {
+    if (day.date !== w.gameDate) days(1);
+    expect(w.gameDate).toBe(day.date);
+    run({ type: "start", id: day.ids[0] });
+    for (const id of day.ids) {
+      expect(state().active).toBe(id);
+      if (id === ids[0]) {
+        expect(() => begin(w, "day")).toThrow();
+        expect(() => run({ type: "delegate" })).toThrow();
+        run({ type: "act", action: "潛力評估" });
+        expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
+        run({ type: "act", action: "歌唱表演" });
+        const saved = state();
+        w = migrate(JSON.parse(JSON.stringify(w)));
+        expect(state()).toEqual(saved);
+        expect(() => run({ type: "act", action: "潛力評估" })).toThrow();
+      }
+      run({ type: "decide", pass: true });
+      expect(() => run({ type: "start", id })).toThrow();
     }
-    run({ type: "decide", pass: true });
-    expect(() => run({ type: "start", id })).toThrow();
+    expect(state().active).toBeUndefined();
   }
-  days(5);
+  days(1);
   expect(state().popup).toBe("試鏡結果");
   run({ type: "dismiss" });
   run({ type: "invite", ids: ids.slice(0, -2), allowance: 500000 });
@@ -586,7 +599,7 @@ test("舊版篩選中選秀只收一次費用，混合委派保留親自決定�
   const start = command(w, e.id, { type: "dismiss" });
   const mixed = command(start, e.id, {
     type: "plan",
-    personal: ids.slice(0, 2),
+    personal: [ids[0], ids.at(-1)!],
     accompany: false,
   });
   const active = command(mixed, e.id, { type: "start", id: ids[0] });
@@ -607,11 +620,20 @@ test("舊版篩選中選秀只收一次費用，混合委派保留親自決定�
     accompany: false,
   });
   let final = personal;
-  for (const id of ids)
-    final = command(command(final, e.id, { type: "start", id }), e.id, {
-      type: "decide",
-      pass: false,
-    });
+  for (const day of personal.recruitment!.events[0].process!.days!) {
+    if (final.gameDate !== day.date) {
+      const step = begin(final, "week");
+      runner(step)(7);
+      expect(step.gameDate).toBe(day.date);
+      expect(step.clock.target).toBeUndefined();
+      final = migrate(step);
+    }
+    final = command(final, e.id, { type: "start", id: day.ids[0] });
+    for (const id of day.ids) {
+      expect(final.recruitment!.events[0].process!.active).toBe(id);
+      final = command(final, e.id, { type: "decide", pass: false });
+    }
+  }
   const result = begin(final, "week");
   expect(runner(result)(7)).toBe("blocked");
   expect(result.recruitment!.events[0].process!.closed).toBe("2020-01-17");
@@ -737,4 +759,52 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   expect(view.estimates).toEqual(before.estimates);
   expect(view.log).toEqual(before.log);
   expect(view).not.toHaveProperty("prepared");
+});
+
+test("三種試鏡日程平均分配，部門逐日判定、到期才公布", () => {
+  const base = game();
+  for (const [size, count, expected] of [
+    ["小型", 8, [3, 3, 2]],
+    ["中型", 16, [4, 3, 3, 3, 3]],
+    ["大型", 39, [6, 6, 6, 6, 5, 5, 5]],
+  ] as const) {
+    expect(
+      distribute(
+        Array.from({ length: count }, (_, i) => String(i)),
+        expected.length,
+        base.gameDate,
+        [],
+      ).map((d) => d.ids.length),
+    ).toEqual(expected);
+    const w = begin(
+      launch(base, { ...opts, size, region: "國內", gender: "不限" }),
+      "week",
+    );
+    runner(w)(7);
+    const id = w.recruitment!.events[0].id;
+    let state = command(command(w, id, { type: "dismiss" }), id, {
+      type: "plan",
+      personal: [],
+      accompany: false,
+    });
+    const process = () => state.recruitment!.events[0].process!;
+    let done = 0;
+    for (const day of process().days!) {
+      expect(process().result).toBeUndefined();
+      expect(
+        Object.values(process().entries).filter((a) => a.decided),
+      ).toHaveLength(done);
+      expect(
+        project(state).recruitment.events[0].candidates!.every(
+          (t) => t.record?.pass === undefined,
+        ),
+      ).toBe(true);
+      const d = begin(state, "day");
+      runner(d)(1);
+      state = d;
+      done += day.ids.length;
+    }
+    expect(process().popup).toBe("試鏡結果");
+    validate(state);
+  }
 });

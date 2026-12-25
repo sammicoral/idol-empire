@@ -52,6 +52,7 @@ type Entry = {
 };
 export type Process = {
   entries: Record<string, Entry>;
+  days?: { date: string; ids: string[]; personal: string[] }[];
   popup?: "初步篩選報告" | "試鏡結果";
   active?: string;
   end?: string;
@@ -341,7 +342,64 @@ function act(w: World, e: Audition, id: string, k: string) {
     a.log[k] = "已補充個別能力區間";
   } else a.log[k] = style + "，" + attitude + "。" + recovery;
 }
-function delegate(w: World, e: Audition, keep: string[]) {
+export function distribute(
+  ids: string[],
+  count: number,
+  date: string,
+  personal: string[],
+) {
+  let offset = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const size =
+      Math.floor(ids.length / count) + Number(i < ids.length % count);
+    const group = ids.slice(offset, (offset += size));
+    return {
+      date: plusDays(date, i),
+      ids: group,
+      personal: group.filter((id) => personal.includes(id)),
+    };
+  });
+}
+export function daily(p: Process | undefined, date: string) {
+  const day = p?.days?.find((d) => d.date === date);
+  if (!p || !day) return;
+  const remaining = day.personal.filter(
+    (id) => p.entries[id].pass === undefined,
+  );
+  return {
+    index: p.days!.indexOf(day) + 1,
+    count: p.days!.length,
+    total: day.personal.length,
+    position: day.personal.length - remaining.length + 1,
+    next: remaining[0],
+  };
+}
+function updateDays(w: World, e: Audition) {
+  const p = e.process!;
+  for (const [i, d] of p.days!.entries()) {
+    if (d.date < w.gameDate) continue;
+    const suffix = "trial:" + i;
+    const label =
+      "試鏡第" +
+      (i + 1) +
+      "日 · " +
+      d.ids.length +
+      " 位" +
+      (d.personal.length
+        ? "（親自 " + d.personal.length + " 位）"
+        : "（部門）");
+    const item = w.clock!.agenda.find((a) => a.id === e.id + ":" + suffix);
+    if (!item) schedule(w, e, suffix, d.date, label, d.personal.length ? 2 : 4);
+    else if (!item.outcome) {
+      item.level = d.personal.length ? 2 : 4;
+      item.title = e.name + " · " + label;
+    }
+  }
+  const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
+  task.title = e.name + " · 試鏡進行中，" + p.end + " 公布結果";
+  if (daily(p, w.gameDate)?.next) delete w.clock!.target;
+}
+function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
   const p = e.process!;
   for (const [id, a] of Object.entries(p.entries)) {
     if (a.pass !== undefined || keep.includes(id)) continue;
@@ -357,7 +415,7 @@ function delegate(w: World, e: Audition, keep: string[]) {
       scores.slice(0, 5).reduce((a, b) => a + b) / 5 >= 45 ||
       scores[5] >= 65;
     a.personal = false;
-    a.decided = w.gameDate;
+    a.decided = date;
     a.log.部門試鏡 = "依個別實力區間評選";
   }
 }
@@ -511,7 +569,7 @@ function schedule(
   suffix: string,
   date: string,
   label: string,
-  level: 3 | 4,
+  level: 2 | 3 | 4,
 ) {
   w.clock!.agenda.push({
     companyId: e.companyId,
@@ -536,7 +594,21 @@ function finish(w: World, e: Audition) {
 export function progress(w: World, e: Audition) {
   const p = e.process!,
     today = w.gameDate;
-  if (!p.end || p.closed || p.end > today) return;
+  if (!p.end || p.closed) return;
+  if (p.days && !p.result) {
+    const day = p.days.find((d) => d.date === plusDays(today, -1));
+    if (day)
+      delegate(
+        w,
+        e,
+        e.candidateIds!.filter(
+          (id) => !day.ids.includes(id) || day.personal.includes(id),
+        ),
+        day.date,
+      );
+    if (daily(p, today)?.next) delete w.clock!.target;
+  }
+  if (p.end > today) return;
   if (
     !p.result &&
     today >= p.end &&
@@ -627,9 +699,14 @@ export function command(w: World, key: string, c: Command): World {
       e.name + " · 處理正式試鏡";
     p.end = plusDays(w.gameDate, trialDays[e.size]);
     p.accompany = c.accompany;
-    schedule(next, e, "start", w.gameDate, "正式試鏡", 4);
+    p.days = distribute(
+      e.candidateIds!,
+      trialDays[e.size],
+      w.gameDate,
+      c.personal,
+    );
+    updateDays(next, e);
     schedule(next, e, "result", p.end, "試鏡結果", 3);
-    delegate(next, e, c.personal);
   } else if (!p.end) fail();
   else if (p.active) {
     const a = p.entries[p.active];
@@ -641,13 +718,28 @@ export function command(w: World, key: string, c: Command): World {
       a.personal = true;
       a.decided = w.gameDate;
       delete p.active;
+      const day = daily(p, w.gameDate);
+      if (day?.next) p.active = day.next;
+      else if (day)
+        next.clock.agenda.find(
+          (a) => a.id === key + ":trial:" + (day.index - 1),
+        )!.outcome = "已完成";
     } else fail();
   } else if (c.type === "start") {
+    if (p.days && daily(p, w.gameDate)?.next !== c.id) fail();
     if (!e.candidateIds!.includes(c.id) || p.entries[c.id].pass !== undefined)
       fail();
     p.active = c.id;
-  } else if (c.type === "delegate" && !p.result) delegate(next, e, []);
-  else if (!p.result) fail();
+  } else if (c.type === "delegate" && !p.result) {
+    if (!p.days) delegate(next, e, []);
+    else {
+      for (const day of p.days)
+        day.personal = day.personal.filter(
+          (id) => p.entries[id].pass !== undefined,
+        );
+      updateDays(next, e);
+    }
+  } else if (!p.result) fail();
   else if (c.type === "waive" || c.type === "invite") {
     const ids = c.type === "waive" ? [c.id] : c.ids;
     if (
@@ -691,7 +783,11 @@ export function interrupted(w: World) {
       (e.process.popup ||
         (!e.process.result &&
           e.process.end &&
-          Object.values(e.process.entries).some((a) => a.pass === undefined))),
+          (e.process.days
+            ? !!daily(e.process, w.gameDate)?.next
+            : Object.values(e.process.entries).some(
+                (a) => a.pass === undefined,
+              )))),
   );
 }
 export function insight(w: World) {
@@ -724,8 +820,19 @@ export function reveal(
   );
 }
 export function reportView(e: Audition, t: Talent, unlocked: boolean) {
-  const p = e.process,
-    a = p?.entries[t.id];
+  const p = e.process;
+  let a = p?.entries[t.id];
+  if (a && p?.days && !p.result && a.personal === false) {
+    // Keep departmental judgements private until the common release date.
+    a = {
+      portrait: a.portrait,
+      overall: a.overall,
+      focus: a.focus,
+      estimates: {},
+      grades: [],
+      log: {},
+    };
+  }
   const will = ["非常低", "較低", "仍在考慮", "有意願", "非常有意願"];
   const bio = {
     portrait: a?.portrait ?? "portrait:" + t.id,
@@ -743,6 +850,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
+      pass: p?.days && !p.result ? undefined : a.pass,
       overall: a.pass === undefined ? a.overall : undefined,
       sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
       available: p?.active === t.id ? options(a, p, t) : [],
