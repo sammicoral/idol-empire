@@ -3,11 +3,11 @@ import { appearance, charm } from "./initialSkills";
 
 // Reference intervals for primary and supporting disciplines, not hard limits.
 const bands = [
-  [30, 45, 15, 40],
-  [45, 60, 25, 50],
-  [60, 75, 25, 60],
-  [75, 89, 35, 75],
-  [90, 99, 40, 85],
+  [25, 39, 10, 35],
+  [40, 59, 20, 45],
+  [60, 74, 20, 50],
+  [75, 89, 30, 65],
+  [90, 99, 35, 80],
 ] as const;
 
 export function talentBand(years: number, roll: number) {
@@ -32,10 +32,16 @@ export function talentSkills(int: Draw, years: number) {
   const first = int(0, 3);
   const second = (first + int(1, 3)) % 4;
   const style = int(1, 100);
-  const core = Array.from({ length: 4 }, (_, i) =>
-    i === first || (style <= 20 && i === second) || style <= 2
-      ? bell(int, lo, hi)
-      : bell(int, otherLo, otherHi),
-  );
+  const core = Array.from({ length: 4 }, (_, i) => {
+    if (style > 75 && style <= 95) {
+      const low = (lo + otherLo) / 2;
+      const high = (hi + otherHi) / 2;
+      // Halve the spread around the shared midpoint without extra draws.
+      const inset = (high - low) / 4;
+      return bell(int, low + inset, high - inset);
+    }
+    const strong = style > 95 || i === first || (style > 50 && i === second);
+    return strong ? bell(int, lo, hi) : bell(int, otherLo, otherHi);
+  });
   return [...core, look, charm(int)];
 }

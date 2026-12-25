@@ -2,7 +2,7 @@ import { actions, gradeMidpoint } from "../src/engine/audition";
 import { talentBand, talentSkills } from "../src/engine/talentSkills";
 import { appearance, sampleSkills } from "../src/engine/initialSkills";
 import { random } from "../src/engine/random";
-import { recruitmentDay } from "../src/engine/recruitment";
+import { recruitmentDay, sampleApplicants } from "../src/engine/recruitment";
 import {
   recommend,
   combine,
@@ -388,6 +388,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
       .getByText("確定不通過")
       .click();
   }
+  await expect(dialog).toHaveCount(0);
+  const more = page.getByRole("button", { name: /顯示更多/ });
+  if (await more.isVisible()) await more.click();
   await expect(
     page.locator(".applicant summary small").filter({ hasText: /^通過試鏡/ }),
   ).toHaveCount(1);
@@ -1077,13 +1080,11 @@ test("舊版進行中試鏡保留紀錄，無創作或未徵詢主管不阻擋�
     exportedAt: new Date().toISOString(),
     checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
   };
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "world.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(file)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "world.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
   await page.getByRole("button", { name: "讀取存檔" }).click();
   const trial = page.getByRole("dialog", { name: "正式試鏡" });
   const perform = page.getByRole("dialog", { name: "要求表演" });
@@ -1103,4 +1104,43 @@ test("舊版進行中試鏡保留紀錄，無創作或未徵詢主管不阻擋�
     .getByText("潛力評估")
     .click();
   await expect(trial.locator(".latest")).toContainText("潛力");
+});
+
+test("報名抽樣固定且不讀實力，名單不足時不補人", () => {
+  const base = game();
+  const domestic = base.recruitment!.pool.filter((t) => t.residence === "韓國");
+  for (const [size, min, max] of [
+    ["小型", 25, 50],
+    ["中型", 60, 120],
+    ["大型", 150, 250],
+  ] as const) {
+    const started = launch(base, {
+      ...opts,
+      region: "國內",
+      gender: "不限",
+      size,
+    });
+    const e = started.recruitment!.events[0];
+    const ids = sampleApplicants(started, e, domestic);
+    expect(ids.size).toBeGreaterThanOrEqual(Math.min(min, domestic.length));
+    expect(ids.size).toBeLessThanOrEqual(max);
+    expect(
+      sampleApplicants(
+        started,
+        e,
+        domestic.map((t) => ({ ...t, skills: t.skills.map(() => 0) })),
+      ),
+    ).toEqual(ids);
+  }
+  base.recruitment!.pool = domestic.slice(0, 2);
+  const w = begin(
+    launch(base, { ...opts, region: "國內", gender: "不限" }),
+    "week",
+  );
+  runner(w)(7);
+  const ids = w.recruitment!.events[0].candidateIds!;
+  expect(new Set(ids)).toEqual(new Set(domestic.slice(0, 2).map((t) => t.id)));
+  expect(
+    migrate(JSON.parse(JSON.stringify(w))).recruitment!.events[0].candidateIds,
+  ).toEqual(ids);
 });
