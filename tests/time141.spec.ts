@@ -350,7 +350,7 @@ test("緊急事件在 IndexedDB 重載後延續原目標", async ({ page }) => {
   await loadMobile(page, w);
   await page.getByRole("button", { name: "推進至下週" }).click();
   const dialog = page.getByRole("dialog", { name: "緊急決策" });
-  await expect(dialog).toContainText("2020-01-12", { timeout: 15000 });
+  await expect(dialog).toContainText("2020.01.12", { timeout: 15000 });
   await page.reload();
   await expect(dialog).toContainText("測試決策");
   await page.getByText("確認處理並繼續").click();

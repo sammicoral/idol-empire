@@ -1095,14 +1095,9 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.calModes,
-.noticeStrip {
+.calModes {
   border-radius: 10px;
   background: var(--tint);
-}
-.noticeStrip {
-  padding-inline: 12px;
-  margin-bottom: 12px;
 }
 .planner button[aria-pressed="true"]:not(.money) {
   background: var(--accent);
@@ -1587,7 +1582,8 @@
   gap: 8px;
   margin-top: 12px;
 }
-.auditionSort > * {
+.recruit .channels.auditionSort > * {
+  min-height: 44px;
   height: 44px;
   min-width: 0;
 }

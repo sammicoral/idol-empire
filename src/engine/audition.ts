@@ -894,7 +894,10 @@ export function command(w: World, key: string, c: Command): World {
       for (const [key, range] of Object.entries(a.estimates)) {
         const i = Number(key),
           old = before[i];
-        if (old && old[0] === range[0] && old[1] === range[1]) continue;
+        const requested =
+          c.action === "實力評估" || (c.action === "個人魅力" && i === 4);
+        if (!requested && old && old[0] === range[0] && old[1] === range[1])
+          continue;
         const direct = actions.表演.includes(c.action) && i !== 3 && i !== 4;
         if (!direct)
           a.log[c.action] += " · " + skills[i] + "預估 " + range.join("–");

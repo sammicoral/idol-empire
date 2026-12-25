@@ -154,23 +154,20 @@ export function TimeBar({
             {c?.target ? (
               !pending && (
                 <button
-                  disabled={waiting || busy || !!progress}
+                  disabled={busy || !!progress}
                   onClick={() => run(undefined, true)}
                 >
                   停止
                 </button>
               )
             ) : (
-              <button
-                disabled={waiting || busy || !!progress}
-                onClick={() => run("day")}
-              >
+              <button disabled={busy || !!progress} onClick={() => run("day")}>
                 推進一日
               </button>
             )}
             <button
               className="advancePrimary"
-              disabled={waiting || busy || !!progress || !!pending}
+              disabled={busy || !!progress}
               onClick={() => run(c?.target ? undefined : "week")}
             >
               <ChevronsRight size={16} />
@@ -211,7 +208,7 @@ export function TimeBar({
               : "請先確認選秀報告及試鏡安排。"}
           </p>
           {notice.target && (
-            <StopDates date={world.gameDate} target={notice.target} />
+            <StopDates datesOnly date={world.gameDate} target={notice.target} />
           )}
           <button
             onClick={() => {
