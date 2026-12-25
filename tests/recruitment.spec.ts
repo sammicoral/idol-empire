@@ -1,5 +1,6 @@
 import {
   combine,
+  observed,
   distribute,
   skills,
   draw,
@@ -558,7 +559,7 @@ test("非常緊張的首次重大失誤沒有估值，重試一次且同檔可�
   const retry = perform(mistake);
   expect(record(retry)).toEqual(record(perform(mistake)));
   const [lo, hi] = record(retry).estimates[0];
-  expect(hi).toBe(Math.min(lo + 20, 100));
+  expect(hi - lo).toBe(Math.max(15, t.skills[0] - record(retry).lowest![0]));
   expect(() => perform(retry)).toThrow();
 });
 
@@ -747,7 +748,14 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   const first = entry().estimates[prepared];
   act("自由表演");
   expect(entry().log.自由表演).toContain(skill);
-  expect(entry().estimates[prepared]).toEqual(combine(first, free));
+  expect(entry().estimates[prepared]).toEqual(
+    combine(
+      first,
+      free,
+      entry().lowest![prepared],
+      w.recruitment!.candidates[id].skills[prepared],
+    ),
+  );
   expect(width(3)).toBeLessThan(initial);
   const before = structuredClone(entry());
   w = command(w, e.id, { type: "decide", pass: true });
@@ -756,7 +764,7 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
     w.recruitment!.candidates[id],
     false,
   ).record!;
-  expect(view.estimates).toEqual(before.estimates);
+  expect(entry().estimates).toEqual(before.estimates);
   expect(view.log).toEqual(before.log);
   expect(view).not.toHaveProperty("prepared");
 });
@@ -807,4 +815,20 @@ test("三種試鏡日程平均分配，部門逐日判定、到期才公布", ()
     expect(process().popup).toBe("試鏡結果");
     validate(state);
   }
+});
+
+test("有效表演含真值與最低分，洞察縮窄，邊界平移", () => {
+  for (const width of [10, 15, 30, 35])
+    for (const value of [0, 4, 45, 98, 100])
+      for (const loss of [0, 3, 20]) {
+        const score = Math.max(0, value - loss);
+        for (const u of [0, 0.5, 1]) {
+          const [l, h] = observed(value, score, width, u);
+          expect(l >= 0 && l <= score && h >= value && h <= 100).toBe(true);
+          expect(h - l).toBe(Math.max(width, value - score));
+        }
+      }
+  expect(combine([35, 50], [40, 55], 42, 45)).toEqual([40, 50]);
+  expect(combine([40, 50], [44, 54], 42, 45)).toEqual([42, 50]);
+  expect(combine([30, 45], [45, 60], 45, 45)).toEqual([42, 48]);
 });

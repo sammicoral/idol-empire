@@ -27,6 +27,7 @@ type Range = [number, number];
 type Entry = {
   portrait: string;
   prepared?: number;
+  lowest?: Record<number, number>;
   publicCurve?: true;
   interest?: number[];
   overall: Range;
@@ -101,14 +102,17 @@ export function grade(value: number, x: number, roll: number, up: boolean) {
   const sign = i < d ? 1 : i + d >= grades.length ? -1 : up ? 1 : -1;
   return grades[i + sign * d];
 }
+function managerWidth(x?: number) {
+  return Math.round(
+    x === undefined ? 35 : interpolate(x, [30, 25, 20, 15, 10, 10]),
+  );
+}
 export function estimate(
   value: number,
   x: number | undefined,
   u: number,
 ): Range {
-  const width = Math.round(
-    x === undefined ? 35 : interpolate(x, [30, 25, 20, 15, 10, 10]),
-  );
+  const width = managerWidth(x);
   const low = Math.max(
     0,
     Math.min(100 - width, Math.round(value - width * (0.15 + 0.7 * u))),
@@ -190,16 +194,49 @@ function prepare(w: World, e: Audition, t: Talent) {
   return weights.findIndex((weight) => (roll -= weight) <= 0);
 }
 
-// Preserve the overlap without narrowing two observations to an exact score.
-export function combine(previous: Range | undefined, next: Range): Range {
-  if (!previous) return next;
-  const low = Math.max(previous[0], next[0]),
-    high = Math.min(previous[1], next[1]);
-  if (high - low >= 4) return [low, high];
-  const start = Math.max(0, Math.min(96, Math.floor((low + high) / 2) - 2));
-  return [start, start + 4];
+// The true value is the upper anchor: performances can only lose points.
+export function observed(
+  value: number,
+  score: number,
+  width: number,
+  u: number,
+): Range {
+  const span = Math.max(width, value - score);
+  const lo = Math.max(0, value - span),
+    hi = Math.min(score, 100 - span);
+  const start = lo + Math.round((hi - lo) * u);
+  return [start, start + span];
 }
-
+export function combine(
+  previous: Range | undefined,
+  next: Range,
+  minimum = 100,
+  actual = 0,
+): Range {
+  const low = Math.min(minimum, Math.max(previous?.[0] ?? 0, next[0]));
+  const high = Math.max(actual, Math.min(previous?.[1] ?? 100, next[1]));
+  if (high - low >= 6) return [low, high];
+  const start = Math.max(0, Math.min(94, Math.floor((low + high) / 2) - 3));
+  return [start, start + 6];
+}
+function playerWidth(w: World) {
+  return insight(w) ? 10 : 15;
+}
+function priorScores(a: Entry) {
+  if (a.lowest) return a.lowest;
+  const scores: Record<number, number> = {};
+  // Only unfinished legacy interviews lack structured performance scores.
+  for (const k of actions.表演) {
+    const match = a.log[k]?.match(
+      /(歌唱|舞蹈|Rap|表現力|創作) (\d+) 分 · 預估/,
+    );
+    if (match) {
+      const i = skills.indexOf(match[1]);
+      scores[i] = Math.min(scores[i] ?? 100, Number(match[2]));
+    }
+  }
+  return (a.lowest = scores);
+}
 function evidence(w: World, e: Audition, id: string) {
   const a = e.process!.entries[id],
     list = values(w.recruitment!.candidates[id]);
@@ -207,13 +244,18 @@ function evidence(w: World, e: Audition, id: string) {
     (k) => a.log[k] && k !== a.retry,
   ).length;
   function refine(i: number, count: number) {
-    const width = Math.max(6, 22 - 2 * count);
+    const width = Math.max(6, playerWidth(w) - 2 * (count - 1));
     const offset = draw(w, e.id + id + "/觀察" + i)(25, 75) / 100;
     const low = Math.max(
       0,
       Math.min(100 - width, Math.round(list[i] - width * offset)),
     );
-    a.estimates[i] = combine(a.estimates[i], [low, low + width]);
+    a.estimates[i] = combine(
+      a.estimates[i],
+      [low, low + width],
+      a.lowest?.[i],
+      list[i],
+    );
   }
   if (performed) refine(3, performed);
   if (a.log.個人魅力)
@@ -298,8 +340,21 @@ function act(w: World, e: Audition, id: string, k: string) {
     if (free && loss > 0 && int(1, 100) <= 20) loss--;
     if (loss > 0) a.mistake = true;
     const score = Math.max(0, list[i] - loss);
-    const range: Range = [score, Math.min(100, score + (retry ? 20 : 10))];
-    a.estimates[i] = combine(a.estimates[i], range);
+    const range = observed(
+      list[i],
+      score,
+      playerWidth(w),
+      int(0, 10000) / 10000,
+    );
+    const scores = priorScores(a);
+    const first = scores[i] === undefined && !a.log.實力評估;
+    scores[i] = Math.min(scores[i] ?? 100, score);
+    a.estimates[i] = combine(
+      first ? undefined : a.estimates[i],
+      range,
+      scores[i],
+      list[i],
+    );
     a.log[k] =
       opening +
       (retry ? "首次重大失誤 0 分，重新表演 " : "") +
@@ -337,7 +392,10 @@ function act(w: World, e: Audition, id: string, k: string) {
     a.log[k] = "已逐項記錄潛力等級";
   } else if (k === "實力評估") {
     list.forEach((v, i) => {
-      a.estimates[i] ??= estimate(v, x, int(0, 10000) / 10000);
+      const low = priorScores(a)[i] ?? v;
+      const width = managerWidth(x);
+      const review = observed(v, low, width, int(0, 10000) / 10000);
+      a.estimates[i] = combine(a.estimates[i], review, low, v);
     });
     a.log[k] = "已補充個別能力區間";
   } else a.log[k] = style + "，" + attitude + "。" + recovery;
@@ -843,6 +901,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
   const {
     interest: weights,
     prepared: _prepared,
+    lowest: _lowest,
     publicCurve: _curve,
     ...safe
   } = a;

@@ -751,6 +751,13 @@ export function validateRecruitment(w: World) {
         !a ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
+        (a.lowest !== undefined &&
+          (!a.lowest ||
+            typeof a.lowest !== "object" ||
+            Object.entries(a.lowest).some(
+              ([i, v]) =>
+                !/^[0-5]$/.test(i) || !Number.isInteger(v) || v < 0 || v > 100,
+            ))) ||
         (a.prepared !== undefined && ![0, 1, 2].includes(a.prepared)) ||
         (a.publicCurve !== undefined && a.publicCurve !== true) ||
         (o?.message !== undefined &&
