@@ -1305,3 +1305,144 @@
   color: var(--accent);
   width: 100%;
 }
+
+.platform dialog[open]:has(.trial) {
+  width: min(100vw, 680px);
+  max-width: 100vw;
+  height: min(100dvh, 900px);
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: max(10px, env(safe-area-inset-top)) 12px 0;
+}
+.platform dialog:has(.trial) .heading {
+  margin: 0;
+  flex: none;
+}
+.trial {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.trialBody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 4px;
+}
+.trialProgress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  margin-bottom: 8px;
+  font-weight: bold;
+}
+.trialProgress progress {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.assessment,
+.trial .channels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+}
+.assessment > div,
+.exchange,
+.totals > div {
+  padding: 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.assessment span,
+.trial .channels .review {
+  color: var(--muted);
+}
+.exchange {
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.exchange b,
+.totals b {
+  color: var(--accent);
+}
+.trial .trialTabs {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-block: 8px;
+  gap: 2px;
+}
+.trial .channels button {
+  min-height: 44px;
+  padding: 4px;
+  font-size: 14px;
+}
+.trial .channels button:disabled {
+  opacity: 0.48;
+}
+.decision {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 6px 0 max(10px, env(safe-area-inset-bottom));
+}
+.decision small {
+  text-align: center;
+  margin-bottom: 4px;
+}
+.recruit .applicant {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 12px 6px;
+  margin-block: 10px;
+  background: var(--panel);
+}
+.recruit .applicant summary small {
+  margin-top: 5px;
+  color: var(--accent);
+}
+.applicant label + button {
+  display: flex;
+  margin-left: auto;
+  color: var(--muted);
+}
+.totals,
+.stipend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+  gap: 6px;
+  min-width: 0;
+}
+.totals b {
+  font-size: 22px;
+}
+.stipend {
+  border: 0;
+  padding: 0;
+  margin: 14px 0;
+}
+.stipend legend {
+  padding-bottom: 6px;
+}
+.platform .stipend button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.platform .stipend button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--panel);
+}
+@media (max-width: 680px) {
+  .platform dialog:has(.trial) {
+    border-radius: 0;
+  }
+}

@@ -1,3 +1,4 @@
+import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
 import { useState } from "react";
 import { UserRound } from "lucide-react";
@@ -23,42 +24,53 @@ function Bio({ t }: { t: Applicant }) {
     </>
   );
 }
+function Interaction({ t, k }: { t: Applicant; k: string }) {
+  const question = questions[actions.提問.indexOf(k)];
+  return (
+    <div className="exchange">
+      <b>{question ?? k}</b>
+      <div>
+        {question && <strong>{t.name}　</strong>}
+        {t.record!.log[k]}
+      </div>
+    </div>
+  );
+}
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
+  const active = e.active === t.id;
   return (
     <>
-      <p>
-        出生日期　{t.birth}
+      {a?.overall && active && (
+        <div>
+          預估綜合實力 {a.overall.join("–")}
+          {a.focus && " · 預估" + e.focus + " " + a.focus.join("–")}
+        </div>
+      )}
+      <details>
+        <summary>個人資料</summary>出生日期　{t.birth}
         <br />
         出生地／成長地　{t.born}／{t.raised}
         <br />
         原居住地　{t.residence}
-      </p>
-      {a?.overall && (
-        <p>
-          預估綜合實力 {a.overall.join("–")}
-          {a.focus && " · 預估" + e.focus + " " + a.focus.join("–")}
-        </p>
-      )}
-      {a && (a.pass !== undefined || e.active === t.id) && (
+      </details>
+      {a && (active || a.pass !== undefined) && (
         <>
-          <h4>試鏡紀錄 · 外貌 {t.appearance}</h4>
-          {skills.map((s, i) => (
-            <p key={s}>
-              {s}　{a.estimates[i]?.join("–") ?? "未知"} · 潛力{" "}
-              {a.grades[i] ?? "未知"}
-            </p>
-          ))}
-          {Object.entries(a.log).map(([key, value]) => (
-            <p key={key}>
-              <b>{key}</b>　{value}
-            </p>
-          ))}
+          <div className="assessment">
+            {skills.map((s, i) => (
+              <div key={s}>
+                {s}　{a.estimates[i]?.join("–") ?? <span>未知</span>}
+                {a.grades[i] && <small>潛力 · {a.grades[i]}</small>}
+              </div>
+            ))}
+          </div>
           {a.insight && <p>人才洞察 · {a.insight}</p>}
+          {!active &&
+            Object.keys(a.log).map((k) => <Interaction key={k} t={t} k={k} />)}
           {a.offer && (
-            <p>
+            <small>
               {a.offer.sent} 邀約 · {a.offer.due} {a.offer.reply ?? "預定回覆"}
-            </p>
+            </small>
           )}
         </>
       )}
@@ -71,61 +83,92 @@ function Trial({ e, busy, send }: Props) {
     a = t.record!;
   const [tab, set] = useState<keyof typeof actions>("提問");
   const run = (c: Command) => send(e.id, c);
+  const [view, review] = useState("");
+  const keys = Object.keys(a.log);
+  const current = view || keys.at(-1);
+  const progress = list.filter((x) => x.record?.pass !== undefined).length + 1;
   return (
     <Modal locked close={() => {}} title="正式試鏡">
-      <section className="recruit">
-        <small>
-          {e.name} · 第{" "}
-          {list.filter((x) => x.record?.pass !== undefined).length + 1} /{" "}
-          {list.length} 位
-        </small>
-        <Bio t={t} />
-        <Details t={t} e={e} />
-        <div className="channels">
-          {(Object.keys(actions) as (keyof typeof actions)[])
-            .filter(
-              (k) =>
-                k !== "徵詢意見" ||
-                a.available.some((x) => actions[k].includes(x)) ||
-                actions[k].some((x) => a.log[x]),
-            )
-            .map((k) => (
+      <section className="recruit trial">
+        <div className="trialBody">
+          <div className="trialProgress">
+            {String(progress).padStart(2, "0")}／{list.length}
+            <progress
+              aria-label="試鏡進度"
+              max={list.length}
+              value={progress}
+            />
+          </div>
+          <Bio t={t} />
+          <Details t={t} e={e} />
+          <div className="latest" aria-live="polite">
+            {current ? (
+              <Interaction t={t} k={current} />
+            ) : (
+              <small>選擇下方操作開始互動</small>
+            )}
+          </div>
+          {keys.length > 0 && (
+            <details>
+              <summary>查看完整紀錄（{keys.length}）</summary>
+              {keys.map((k) => (
+                <Interaction key={k} t={t} k={k} />
+              ))}
+            </details>
+          )}
+          <div className="channels trialTabs">
+            {(Object.keys(actions) as (keyof typeof actions)[])
+              .filter(
+                (k) =>
+                  k !== "徵詢意見" ||
+                  a.available.some((x) => actions[k].includes(x)) ||
+                  actions[k].some((x) => a.log[x]),
+              )
+              .map((k) => (
+                <button
+                  key={k}
+                  className={tab === k ? "auditionCTA" : ""}
+                  onClick={() => set(k)}
+                >
+                  {k}
+                </button>
+              ))}
+          </div>
+          {tab === "觀察" && (
+            <small>請先提問或表演。個人魅力需表演，失誤反應需發生失誤。</small>
+          )}
+          <div className="channels">
+            {actions[tab].map((k) => (
               <button
                 key={k}
-                className={tab === k ? "auditionCTA" : ""}
-                onClick={() => set(k)}
+                className={a.log[k] && a.retry !== k ? "review" : ""}
+                disabled={busy || (!a.log[k] && !a.available.includes(k))}
+                onClick={() => {
+                  if (a.log[k] && a.retry !== k) return review(k);
+                  review("");
+                  return run({ type: "act", action: k });
+                }}
               >
                 {k}
+                {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
               </button>
             ))}
+          </div>
         </div>
-        {tab === "觀察" && (
-          <small>請先提問或表演。個人魅力需表演，失誤反應需發生失誤。</small>
-        )}
-        <div className="channels">
-          {actions[tab].map((k) => (
-            <button
-              key={k}
-              disabled={busy || !a.available.includes(k)}
-              onClick={() => run({ type: "act", action: k })}
-            >
-              {k}
-              {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
-            </button>
-          ))}
-        </div>
-        <small>決定後不可重新試鏡</small>
-        <div className="channels">
-          {[true, false].map((pass) => (
-            <button
-              className={pass ? "auditionCTA" : ""}
-              key={String(pass)}
-              disabled={busy}
-              onClick={() => run({ type: "decide", pass })}
-            >
-              {pass ? "通過試鏡" : "未通過試鏡"}
-            </button>
-          ))}
+        <div className="decision">
+          <small>決定後不可重新試鏡</small>
+          <div className="channels">
+            {[true, false].map((pass) => (
+              <button
+                className={pass ? "auditionCTA" : ""}
+                key={String(pass)}
+                disabled={busy}
+                onClick={() => run({ type: "decide", pass })}
+              >
+                {pass ? "通過試鏡" : "未通過試鏡"}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
     </Modal>
@@ -134,7 +177,7 @@ function Trial({ e, busy, send }: Props) {
 export function Prompt({ v, ...control }: Control & { v: View }) {
   const e = v.recruitment.events.find((x) => x.popup || x.active);
   if (!e) return null;
-  if (e.active) return <Trial e={e} {...control} />;
+  if (e.active) return <Trial key={e.active} e={e} {...control} />;
   async function dismiss(open: boolean) {
     await control.send(e!.id, { type: "dismiss" });
     if (open) location.hash = link(e!.id);
@@ -218,14 +261,28 @@ export function Report({
               {a?.willingness &&
                 " · 簽約意願 " + a.willingness[allowance / 500000]}
               {a?.waived
-                ? " · 已放棄"
+                ? e.deadline && a.waived > e.deadline
+                  ? " · 邀約期限屆滿"
+                  : " · 已放棄錄取"
                 : a?.offer
-                  ? " · " + (a.offer.reply ?? "待回覆")
-                  : ""}
+                  ? a.offer.reply === "接受"
+                    ? " · 已接受邀約／正式簽約"
+                    : a.offer.reply === "拒絕"
+                      ? " · 已拒絕邀約"
+                      : " · 等待回覆"
+                  : e.result && a?.pass
+                    ? " · 尚未邀約"
+                    : ""}
             </small>
           </summary>
           <Details t={t} e={e} />
         </details>
+        {a?.offer?.message && (
+          <div className="exchange">
+            {a.offer.message}
+            {a.offer.reason && <small>主要原因 · {a.offer.reason}</small>}
+          </div>
+        )}
         {(plan || waiting) && (
           <label>
             <input
@@ -247,7 +304,7 @@ export function Report({
           <button
             disabled={busy}
             onClick={() => {
-              if (confirm("確定放棄 " + t.name + "？"))
+              if (confirm("確定放棄錄取 " + t.name + "？此操作無法復原。"))
                 run({ type: "waive", id: t.id });
             }}
           >
@@ -297,33 +354,47 @@ export function Report({
         <p>初步篩選中 · {e.due} 交付報告</p>
       ) : e.result ? (
         <>
-          <h4>
-            通過試鏡 {passed.length} 人 · 未通過試鏡 {failed.length} 人
-          </h4>
+          <div className="totals">
+            {[
+              ["候選人", list.length],
+              ["通過", passed.length],
+              ["未通過", failed.length],
+            ].map(([k, n]) => (
+              <div key={k}>
+                <small>{k}</small>
+                <b>{n}</b>
+              </div>
+            ))}
+          </div>
           {passed.length > 0 && (
             <>
-              <p>
-                固定三年 · 公司宿舍 · 禁止戀愛 · 不保證出道 · 未成年需監護人同意
-              </p>
-              {invite && (
-                <p>邀約截至 {e.deadline}，翌日回覆。首次邀約後鎖定月津貼。</p>
+              <details>
+                <summary>合約條件 · 三年</summary>公司宿舍 · 禁止戀愛 ·
+                不保證出道 · 未成年需監護人同意
+              </details>
+              <small>
+                邀約截至 {e.deadline} · 翌日回覆
+                {invite && " · 首次邀約後鎖定津貼"}
+              </small>
+              {invite && e.allowance === undefined ? (
+                <fieldset className="stipend" disabled={busy}>
+                  <legend>每月津貼（韓元）</legend>
+                  {[0, 50, 100].map((n) => (
+                    <button
+                      key={n}
+                      aria-pressed={allowance === n * 10000}
+                      onClick={() => change(n * 10000)}
+                    >
+                      {n}萬
+                    </button>
+                  ))}
+                </fieldset>
+              ) : (
+                e.allowance !== undefined && (
+                  <p>每月津貼 · {allowance / 10000} 萬韓元（已鎖定）</p>
+                )
               )}
-              {(invite || e.allowance !== undefined) && (
-                <label>
-                  每月津貼
-                  <select
-                    disabled={busy || e.allowance !== undefined}
-                    value={allowance}
-                    onChange={(x) => change(+x.target.value)}
-                  >
-                    {[0, 50, 100].map((n) => (
-                      <option key={n} value={n * 10000}>
-                        {n} 萬韓元
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <h4>通過試鏡</h4>
               {rows(passed)}
               {invite && (
                 <button
@@ -333,18 +404,9 @@ export function Report({
                     run({ type: "invite", ids: chosen, allowance })
                   }
                 >
-                  發出邀約（{chosen.length}）
+                  發出簽約邀約（{chosen.length}人）
                 </button>
               )}
-              {(["接受", "拒絕"] as const).map((reply) => (
-                <p key={reply}>
-                  {reply}邀約 ·{" "}
-                  {passed
-                    .filter((t) => t.record?.offer?.reply === reply)
-                    .map((t) => t.name)
-                    .join("、") || "尚無"}
-                </p>
-              ))}
             </>
           )}
           <details>
