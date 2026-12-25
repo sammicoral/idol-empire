@@ -1,7 +1,7 @@
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
 import { useState } from "react";
-import { UserRound } from "lucide-react";
+import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
 import { Modal } from "./Common";
@@ -15,13 +15,22 @@ export type Control = {
 };
 type Props = Control & { e: Event };
 export const link = (id: string) => href("人才招募/" + id);
-function Bio({ t }: { t: Applicant }) {
+function Bio({ t, trial = false }: { t: Applicant; trial?: boolean }) {
   return (
-    <>
-      <UserRound size={24} aria-label="人物照片佔位" data-photo={t.portrait} />{" "}
-      <b>{t.name}</b> · {t.gender} · {t.age} 歲 · {t.nationality} · 外貌{" "}
-      {t.appearance}
-    </>
+    <span className="candidateBio">
+      <Portrait
+        id={t.portrait}
+        size={
+          trial ? "trial" : t.record?.pass === undefined ? "screen" : "card"
+        }
+      />
+      <span>
+        <b>{t.name}</b>
+        {t.gender} · {t.age} 歲 · {t.nationality}
+        <br />
+        外貌 {t.appearance}
+      </span>
+    </span>
   );
 }
 function Interaction({ t, k }: { t: Applicant; k: string }) {
@@ -30,7 +39,12 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
     <div className="exchange">
       <b>{question ?? k}</b>
       <div>
-        {question && <strong>{t.name}　</strong>}
+        {question && (
+          <strong className="speaker">
+            <Portrait id={t.portrait} size="small" />
+            {t.name}
+          </strong>
+        )}
         {t.record!.log[k]}
       </div>
     </div>
@@ -88,7 +102,7 @@ function Trial({ e, busy, send }: Props) {
   const current = view || keys.at(-1);
   const progress = list.filter((x) => x.record?.pass !== undefined).length + 1;
   return (
-    <Modal locked close={() => {}} title="正式試鏡">
+    <Modal focusTitle locked close={() => {}} title="正式試鏡">
       <section className="recruit trial">
         <div className="trialBody">
           <div className="trialProgress">
@@ -99,7 +113,7 @@ function Trial({ e, busy, send }: Props) {
               value={progress}
             />
           </div>
-          <Bio t={t} />
+          <Bio t={t} trial />
           <Details t={t} e={e} />
           <div className="latest" aria-live="polite">
             {current ? (
@@ -130,7 +144,7 @@ function Trial({ e, busy, send }: Props) {
                   className={tab === k ? "auditionCTA" : ""}
                   onClick={() => set(k)}
                 >
-                  {k}
+                  {k === "表演" ? "要求表演" : k}
                 </button>
               ))}
           </div>
@@ -183,7 +197,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     if (open) location.hash = link(e!.id);
   }
   return (
-    <Modal locked close={() => {}} title={e.popup!}>
+    <Modal focusTitle locked close={() => {}} title={e.popup!}>
       <section className="recruit">
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
@@ -194,7 +208,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
             disabled={control.busy}
             onClick={() => dismiss(true)}
           >
-            {e.result ? "查看試鏡結果" : "查看候選人報告"}
+            {e.result ? "邀請簽約" : "查看候選人報告"}
           </button>
           <button disabled={control.busy} onClick={() => dismiss(false)}>
             稍後處理
@@ -283,34 +297,36 @@ export function Report({
             {a.offer.reason && <small>主要原因 · {a.offer.reason}</small>}
           </div>
         )}
-        {(plan || waiting) && (
-          <label>
-            <input
-              type="checkbox"
+        <div className="candidateActions">
+          {(plan || waiting) && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={chosen.includes(t.id)}
+                onChange={(x) =>
+                  select(
+                    x.target.checked
+                      ? [...chosen, t.id]
+                      : chosen.filter((i) => i !== t.id),
+                  )
+                }
+              />
+              {plan ? "親自試鏡" : "簽約"} {t.name}
+            </label>
+          )}
+          {waiting && (
+            <button
               disabled={busy}
-              checked={chosen.includes(t.id)}
-              onChange={(x) =>
-                select(
-                  x.target.checked
-                    ? [...chosen, t.id]
-                    : chosen.filter((i) => i !== t.id),
-                )
-              }
-            />
-            {plan ? "親自試鏡" : "邀約"} {t.name}
-          </label>
-        )}
-        {waiting && (
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (confirm("確定放棄錄取 " + t.name + "？此操作無法復原。"))
-                run({ type: "waive", id: t.id });
-            }}
-          >
-            放棄錄取
-          </button>
-        )}
+              onClick={() => {
+                if (confirm("確定放棄錄取 " + t.name + "？此操作無法復原。"))
+                  run({ type: "waive", id: t.id });
+              }}
+            >
+              放棄錄取
+            </button>
+          )}
+        </div>
         {e.end && a?.pass === undefined && !e.closed && (
           <button
             disabled={busy}

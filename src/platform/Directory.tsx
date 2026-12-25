@@ -17,17 +17,31 @@ import { pages, href, upcoming } from "./routes";
 import { type Prefs, type Change } from "./preferences";
 import { Empty, SearchBar } from "./Common";
 const portraits: Record<string, string> = {};
+export function Portrait({
+  id,
+  size = "card",
+}: {
+  id?: string | null;
+  size?: "trial" | "screen" | "card" | "small";
+}) {
+  return (
+    <span className={"avatar personPhoto " + size + "Photo"} data-photo={id}>
+      {id && portraits[id] ? (
+        <img alt="" src={portraits[id]} />
+      ) : (
+        <UserRound aria-label="人物照片佔位" />
+      )}
+    </span>
+  );
+}
 export function Avatar({ item }: { item: Entry }) {
   if (item.kind === "公司") return null;
-  const Icon =
-    item.kind === "團體" ? Users : item.kind === "作品" ? Disc3 : UserRound;
+  if (item.kind !== "團體" && item.kind !== "作品")
+    return <Portrait id={item.portrait} />;
+  const Icon = item.kind === "團體" ? Users : Disc3;
   return (
     <span className="avatar">
-      {item.portrait && portraits[item.portrait] ? (
-        <img alt="" src={portraits[item.portrait]} />
-      ) : (
-        <Icon />
-      )}
+      <Icon />
     </span>
   );
 }

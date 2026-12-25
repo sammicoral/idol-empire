@@ -1,4 +1,6 @@
 import {
+  combine,
+  skills,
   draw,
   publicAcceptance,
   insight,
@@ -267,6 +269,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByText("確認完成")).toHaveCount(0);
   await task.click();
   const detail = page.locator(".applicant").first();
+  await expect(detail.locator(".screenPhoto")).toHaveCSS("width", "68px");
   await detail.locator("summary").first().click();
   await expect(detail).toContainText("外貌");
   await expect(detail).not.toContainText(/天賦|潛力|家庭/);
@@ -284,6 +287,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByText("親自試鏡全部候選人").click();
   await page.getByText("開始試鏡", { exact: true }).first().click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("h2")).toBeFocused();
+  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "92px");
+  await expect(dialog.getByText("要求表演")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByText("個人資料", { exact: true })).toBeFocused();
+  await expect(dialog.getByText("個人資料", { exact: true })).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
   await dialog.getByText("自身優勢", { exact: true }).click();
   const latest = dialog.locator(".latest");
   await expect(latest).toContainText("最拿手");
@@ -326,10 +338,22 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(dialog).toHaveAccessibleName("試鏡結果");
   expect(await dialog.locator("details[open]").count()).toBe(0);
-  await dialog.getByText("查看試鏡結果").click();
+  await expect(dialog.locator("h2")).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  await dialog.getByText("邀請簽約").click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".recruit")).not.toContainText("預估綜合實力");
-  await page.getByRole("checkbox").first().check();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(detail.locator(".cardPhoto")).toHaveCSS("width", "80px");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  const check = detail.getByRole("checkbox", { name: /簽約/ });
+  const waive = detail.getByRole("button", { name: "放棄錄取" });
+  expect((await waive.boundingBox())!.x).toBeGreaterThan(
+    (await check.boundingBox())!.x,
+  );
+  await check.check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");
@@ -644,13 +668,11 @@ test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
     checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
   };
   await page.goto("./");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "legacy.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(file)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "legacy.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
   await page.getByRole("button", { name: "讀取存檔" }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate((h) => (location.hash = h), href("人才招募/" + event.id));
@@ -658,4 +680,61 @@ test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
   await card.locator("summary").first().click();
   await expect(card).toContainText("跟著影片學舞");
   await expect(card).toContainText("仍在考慮");
+});
+
+test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽", () => {
+  expect(combine([42, 52], [40, 50])).toEqual([42, 50]);
+  const start = begin(launch(game(), { ...opts, focus: "不限" }), "week");
+  runner(start)(7);
+  const e = start.recruitment!.events[0],
+    id = e.candidateIds![0];
+  const plan = command(command(start, e.id, { type: "dismiss" }), e.id, {
+    type: "plan",
+    personal: [id],
+    accompany: false,
+  });
+  const original = command(plan, e.id, { type: "start", id });
+  let w = original;
+  const entry = () => w.recruitment!.events[0].process!.entries[id];
+  const act = (action: string) => {
+    w = command(w, e.id, { type: "act", action });
+  };
+  const prepared = entry().prepared!;
+  expect([0, 1, 2]).toContain(prepared);
+  const skill = skills[prepared];
+  act("自由表演");
+  expect(entry().log.自由表演).toContain(skill);
+  const free = entry().estimates[prepared];
+  expect(entry().estimates[3]).toBeDefined();
+  expect(entry().estimates[4]).toBeUndefined();
+  const saved = structuredClone(entry());
+  w = migrate(JSON.parse(JSON.stringify(w)));
+  expect(entry()).toEqual(saved);
+  expect(() => act("自由表演")).toThrow();
+  w = structuredClone(original);
+  delete entry().prepared;
+  w = migrate(w);
+  act(skill + "表演");
+  const width = (i: number) =>
+    entry().estimates[i][1] - entry().estimates[i][0];
+  const initial = width(3);
+  act("個人魅力");
+  const charm = width(4);
+  act("興趣");
+  expect(width(4)).toBeLessThan(charm);
+  const first = entry().estimates[prepared];
+  act("自由表演");
+  expect(entry().log.自由表演).toContain(skill);
+  expect(entry().estimates[prepared]).toEqual(combine(first, free));
+  expect(width(3)).toBeLessThan(initial);
+  const before = structuredClone(entry());
+  w = command(w, e.id, { type: "decide", pass: true });
+  const view = reportView(
+    w.recruitment!.events[0],
+    w.recruitment!.candidates[id],
+    false,
+  ).record!;
+  expect(view.estimates).toEqual(before.estimates);
+  expect(view.log).toEqual(before.log);
+  expect(view).not.toHaveProperty("prepared");
 });

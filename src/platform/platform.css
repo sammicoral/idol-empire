@@ -1446,3 +1446,120 @@
     border-radius: 0;
   }
 }
+
+.platform dialog h2[data-initial-heading]:focus,
+.trial summary:focus:not(:focus-visible) {
+  outline: none;
+}
+.trial summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.avatar.personPhoto {
+  --side: 80px;
+  width: var(--side);
+  height: var(--side);
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  flex: none;
+}
+.personPhoto img {
+  height: 100%;
+  object-fit: cover;
+}
+.personPhoto svg {
+  width: 60%;
+  height: 60%;
+}
+.trialPhoto.personPhoto {
+  --side: 92px;
+}
+.screenPhoto.personPhoto {
+  --side: 68px;
+}
+.smallPhoto.personPhoto {
+  --side: 28px;
+  border-radius: 5px;
+}
+.profileIdentity .personPhoto {
+  --side: 128px;
+}
+.line .personPhoto {
+  --side: 44px;
+}
+.trainees .line .personPhoto {
+  display: grid;
+}
+.candidateBio,
+.speaker,
+.candidateActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.candidateBio > span:last-child {
+  min-width: 0;
+  font-size: 14px;
+}
+.candidateBio b {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+.speaker {
+  margin-block: 6px;
+  gap: 6px;
+}
+.applicant > details > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+}
+.applicant > details > summary::-webkit-details-marker {
+  display: none;
+}
+.applicant > details > summary:after {
+  content: "⌄";
+  grid-area: 1/2;
+  color: var(--accent);
+  font-size: 20px;
+}
+.applicant > details[open] > summary:after {
+  transform: rotate(180deg);
+}
+.applicant > details > summary > small {
+  grid-column: 1/-1;
+}
+.candidateActions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.candidateActions:not(:empty) {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.candidateActions label {
+  min-width: 0;
+  flex: 1 1 100px;
+}
+.candidateActions input {
+  flex: none;
+}
+.candidateActions button {
+  flex: none;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .entity .identity:has(.personPhoto) {
+    grid-column: 1/-1;
+  }
+  .trainees .line .identity {
+    grid-column: 1/-1;
+  }
+  .trial .trialTabs button {
+    font-size: 13px;
+    padding-inline: 1px;
+  }
+}
