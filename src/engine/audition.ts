@@ -71,7 +71,7 @@ export type Command =
   | { type: "start"; id: string }
   | { type: "waive"; id: string }
   | { type: "act"; action: string }
-  | { type: "decide"; pass: boolean }
+  | { type: "decide"; id?: string; pass: boolean }
   | { type: "invite"; ids: string[]; allowance: number };
 
 // Isolate each operation from browsing, other actions and the pool stream.
@@ -889,6 +889,7 @@ export function command(w: World, key: string, c: Command): World {
       act(next, e, p.active, c.action);
       evidence(next, e, p.active);
     } else if (c.type === "decide") {
+      if (c.id !== undefined && c.id !== p.active) fail();
       a.pass = c.pass;
       a.personal = true;
       a.decided = w.gameDate;
@@ -997,7 +998,8 @@ export function reveal(
 export function reportView(e: Audition, t: Talent, unlocked: boolean) {
   const p = e.process;
   let a = p?.entries[t.id];
-  if (a && p?.days && !p.result && a.personal === false) {
+  const awaitingResult = !!a && !p?.result && a.personal === false;
+  if (a && awaitingResult) {
     // Keep departmental judgements private until the common release date.
     a = {
       portrait: a.portrait,
@@ -1031,7 +1033,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
         p?.active === t.id || a.pass !== undefined
           ? t.creation !== null
           : undefined,
-      pass: p?.days && !p.result ? undefined : a.pass,
+      awaitingResult,
       overall: a.pass === undefined ? a.overall : undefined,
       sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
       available: p?.active === t.id ? options(a, p, t) : [],

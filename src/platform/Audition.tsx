@@ -1,6 +1,6 @@
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
@@ -102,6 +102,24 @@ function Trial({ e, busy, send }: Props) {
     a = t.record!;
   const [tab, set] = useState<keyof typeof actions>();
   const run = (c: Command) => send(e.id, c);
+  const [decision, confirmDecision] = useState<boolean>();
+  const submitting = useRef(false);
+  async function submit(pass: boolean) {
+    if (busy || submitting.current) return;
+    submitting.current = true;
+    try {
+      await run({ type: "decide", id: t.id, pass });
+    } finally {
+      submitting.current = false;
+    }
+  }
+  function decide(pass: boolean) {
+    const unfinished = a.available.some(
+      (k) => !a.log[k] && !actions.徵詢意見.includes(k),
+    );
+    if (unfinished) confirmDecision(pass);
+    else void submit(pass);
+  }
   const keys = Object.keys(a.log).reverse();
   const current = keys[0];
   return (
@@ -161,7 +179,7 @@ function Trial({ e, busy, send }: Props) {
                   className={pass ? "auditionCTA" : ""}
                   key={String(pass)}
                   disabled={busy}
-                  onClick={() => run({ type: "decide", pass })}
+                  onClick={() => decide(pass)}
                 >
                   {pass ? "通過試鏡" : "未通過試鏡"}
                 </button>
@@ -170,6 +188,36 @@ function Trial({ e, busy, send }: Props) {
           </div>
         </section>
       </Modal>
+      {decision !== undefined && (
+        <Modal
+          focusTitle
+          title={decision ? "確定通過試鏡？" : "確定未通過試鏡？"}
+          close={() => confirmDecision(undefined)}
+        >
+          <section className="recruit trialOptions">
+            <p>
+              你尚未完成所有試鏡互動，確定要讓{t.name}
+              {decision ? "通過" : "不通過"}試鏡嗎？
+            </p>
+            <small>決定後無法重新試鏡或更改結果。</small>
+            <div className="channels">
+              <button
+                disabled={busy}
+                onClick={() => confirmDecision(undefined)}
+              >
+                繼續試鏡
+              </button>
+              <button
+                className="auditionCTA"
+                disabled={busy}
+                onClick={() => submit(decision)}
+              >
+                {decision ? "確定通過" : "確定不通過"}
+              </button>
+            </div>
+          </section>
+        </Modal>
+      )}
       {tab && (
         <Modal
           focusTitle
@@ -285,7 +333,7 @@ export function Report({
                 ? a.pass === undefined
                   ? e.active === t.id
                     ? "試鏡中"
-                    : e.scheduled
+                    : a.awaitingResult
                       ? "等待統一公布"
                       : "尚未試鏡"
                   : a.pass
