@@ -243,7 +243,13 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
                   : "一般"}{" "}
               · {t.status} · {t.date}
             </small>
-            <h3>{t.title}</h3>
+            <h3>
+              {t.id.startsWith("audition:") ? (
+                <a href={href(t.page)}>{t.title}</a>
+              ) : (
+                t.title
+              )}
+            </h3>
             <p>相關對象　{v.byId.get(t.person ?? t.group ?? v.owner)?.name}</p>
             <p>期限　{t.deadline ?? "無指定期限"}</p>
             {t.page !== "行事曆" && <a href={href(t.page)}>查看相關資料</a>}
@@ -272,7 +278,9 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
                 <p>
                   {t.level === 1
                     ? "依時間列的緊急提示處理"
-                    : "目前沒有可執行的操作"}
+                    : t.id.startsWith("audition:")
+                      ? "依選秀進度自動結案"
+                      : "目前沒有可執行的操作"}
                 </p>
               ))}
           </article>

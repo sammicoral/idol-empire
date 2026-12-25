@@ -1,3 +1,12 @@
+import {
+  insight,
+  reportView,
+  screen,
+  command,
+  estimate,
+  grade,
+  probabilities,
+} from "../src/engine/audition";
 import { createHash } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { generate } from "../src/engine/world";
@@ -59,7 +68,24 @@ test("地區費率、大小場額度、跨季與跨年按開始日期", () => {
       expect(count).toBeGreaterThanOrEqual(sizes[size].min);
       expect(count).toBeLessThanOrEqual(sizes[size].max);
       validate(d);
-      next = d;
+      expect(quote(d, o).error).toContain("進行中");
+      const key = d.recruitment!.events.at(-1)!.id;
+      next = command(command(d, key, { type: "dismiss" }), key, {
+        type: "plan",
+        personal: [],
+        accompany: false,
+      });
+      for (let n = 0; n < sizes[size].evaluation; n++) {
+        const day = begin(next, "day");
+        runner(day)(1);
+        next = day;
+      }
+      next = command(next, key, { type: "dismiss" });
+      for (const [id, a] of Object.entries(
+        next.recruitment!.events.at(-1)!.process!.entries,
+      ))
+        if (a.pass) next = command(next, key, { type: "waive", id });
+      validate(next);
       expect(quote(next, o).error).toContain(i + 1 === limit ? "今年" : "本季");
     }
     expect(quote({ ...next, gameDate: "2021-01-05" }, o).remaining).toBe(limit);
@@ -96,13 +122,24 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
   expect(resumed.recruitment).toEqual(draft.recruitment);
   const v = project(resumed);
   expect(
-    v.messages.some((x) => x.page === "人才招募" && x.date === "2020-01-12"),
+    v.messages.some(
+      (x) =>
+        x.page === "人才招募/" + resumed.recruitment!.events[0].id &&
+        x.date === "2020-01-12",
+    ),
   ).toBe(true);
-  expect(v.tasks.some((t) => t.page === "人才招募")).toBe(true);
+  expect(
+    v.tasks.some(
+      (t) => t.page === "人才招募/" + resumed.recruitment!.events[0].id,
+    ),
+  ).toBe(true);
   const candidates = v.recruitment.events[0].candidates!;
   expect(resumed.recruitment!.pool.length + candidates.length).toBe(576);
   expect(new Set(candidates.map((t) => t.id)).size).toBe(candidates.length);
   for (const c of candidates) {
+    expect(c.record!.grades).toEqual([]);
+    expect(c.record!.insight).toBeUndefined();
+    expect(Object.keys(c.record!.estimates)).toEqual(["1"]);
     expect(c.gender).toBe("女");
     expect(c.residence).not.toBe("韓國");
     expect(c.age).toBeGreaterThanOrEqual(12);
@@ -111,10 +148,14 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
       "age",
       "appearance",
       "birth",
+      "born",
       "gender",
       "id",
       "name",
       "nationality",
+      "portrait",
+      "raised",
+      "record",
       "residence",
     ]);
   }
@@ -124,15 +165,21 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
       .map((x) => x.amount),
   ).toEqual([3e7]);
   const beforeMonth = JSON.stringify(resumed.recruitment);
-  let later = resumed;
-  for (let i = 0; i < 3; i++) {
+  let later = begin(
+    command(resumed, v.recruitment.events[0].id, { type: "dismiss" }),
+    "week",
+  );
+  runner(later)(7);
+  for (let i = 0; i < 2; i++) {
     later = begin(later, "week");
     runner(later)(7);
   }
   validate(later);
   expect(JSON.stringify(resumed.recruitment) === beforeMonth).toBe(true);
   expect(later.recruitment!.serial).toBe(original.serial + 24);
-  expect(project(later).recruitment.events).toEqual(v.recruitment.events);
+  expect(project(later).recruitment.events).toEqual([
+    { ...v.recruitment.events[0], popup: undefined },
+  ]);
   expect(started.recruitment!.events[0].candidateIds).toBeUndefined();
   const trainees = Object.values(w.contracts).filter(
     (c) => c.kind === "trainee",
@@ -208,7 +255,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.reload();
   await expect(page.locator(".recruit")).toContainText("進行中");
   await page.getByRole("button", { name: "推進至下週" }).click();
-  await page.locator(".recruit details > summary").first().click();
+  await expect(page.getByRole("dialog")).toContainText("查看候選人報告");
+  await page.getByRole("dialog").getByText("稍後處理").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("待處理選秀")).toBeVisible();
+  await page.evaluate((h) => (location.hash = h), href("待辦事項"));
+  const task = page.getByRole("link", { name: /查看候選人報告/ });
+  await expect(task).toBeVisible();
+  await expect(page.getByText("確認完成")).toHaveCount(0);
+  await task.click();
   const detail = page.locator(".applicant").first();
   await detail.locator("summary").click();
   await expect(detail).toContainText("外貌");
@@ -217,13 +272,43 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 780 });
   await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
   await page.reload();
-  await page.locator(".recruit details > summary").first().click();
+
   await detail.locator("summary").click();
   expect(await detail.innerText()).toBe(first);
   await expect(page.locator(".managed")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await page.getByText("親自試鏡全部候選人").click();
+  await page.getByText("開始試鏡", { exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("自身優勢", { exact: true }).click();
+  await expect(dialog).toContainText("我最有信心");
+  await page.reload();
+  await expect(dialog).toContainText("我最有信心");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.evaluate((h) => (location.hash = h), href("財務總覽"));
+  await expect(page).toHaveURL(/audition/);
+  await expect(dialog).toBeVisible();
+  await dialog.getByText("通過試鏡", { exact: true }).click();
+  await page.getByText("委派剩餘候選人").click();
+  await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
+  await page.getByRole("button", { name: "推進至下週" }).click();
+  await expect(dialog).toHaveAccessibleName("試鏡結果");
+  expect(await dialog.locator("details[open]").count()).toBe(0);
+  await dialog.getByText("查看試鏡結果").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".recruit")).not.toContainText("預估綜合實力");
+  await page.getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: /發出邀約/ }).click();
+  await expect(page.locator(".recruit")).toContainText("待回覆");
+  await expect(page.getByLabel("每月津貼")).toBeDisabled();
+  await page.reload();
+  await expect(page.locator(".recruit")).toContainText("待回覆");
+  await page.getByRole("button", { name: "繼續推進" }).click();
+  await expect(page.locator(".recruit")).not.toContainText("待回覆");
+  await expect(page.locator(".datebar")).toContainText("2020.01.19");
 });
 
 test("跨年選秀按開始日計次，月初更新不污染存檔，損毀報告不得匯入", () => {
@@ -254,4 +339,199 @@ test("跨年選秀按開始日計次，月初更新不污染存檔，損毀報�
   const ids = week.recruitment!.events[0].candidateIds!;
   ids[1] = ids[0];
   expect(() => migrate(week)).toThrow("招募資料異常");
+});
+
+test("試鏡插值及潛力等級邊界", () => {
+  expect(probabilities(50)).toEqual([62.5, 34, 3.5]);
+  expect(estimate(0, undefined, 0.5)).toEqual([0, 35]);
+  expect(estimate(100, 100, 0.2)).toEqual([90, 100]);
+  expect(estimate(50, 20, 0.1)).toEqual([44, 72]);
+  expect(grade(0, 0, 99, false)).toBe("普通");
+  expect(grade(100, 0, 99, true)).toBe("良好");
+  for (const [i, v] of [0, 40, 60, 70, 80, 90].entries()) {
+    const names = ["極低", "低", "普通", "良好", "高", "極高"];
+    expect(grade(v, 100, 99, true)).toBe(names[i]);
+    for (const up of [true, false])
+      expect(Math.abs(names.indexOf(grade(v, 0, 99, up)) - i)).toBe(2);
+  }
+});
+test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
+  const base = game();
+  base.recruitment!.supervisor = 100;
+  const initial = begin(launch(base, opts), "week");
+  runner(initial)(7);
+  const key = initial.recruitment!.events[0].id,
+    ids = initial.recruitment!.events[0].candidateIds!;
+  const legacy = structuredClone(initial);
+  delete legacy.recruitment!.events[0].process;
+  const task = legacy.clock.agenda.find((a) => a.id.endsWith(":report"))!;
+  task.actions = ["已完成"];
+  expect(migrate(legacy).recruitment!.events[0].process!.popup).toBeTruthy();
+  task.response = { date: legacy.gameDate, value: "已完成" };
+  expect(migrate(legacy).recruitment!.events[0].legacy).toBe(true);
+  let w = command(initial, key, { type: "dismiss" });
+  const state = () => w.recruitment!.events[0].process!;
+  const run = (c: Parameters<typeof command>[2]) => {
+    w = command(w, key, c);
+  };
+  function days(n: number) {
+    for (let i = 0; i < n; i++) {
+      const d = begin(w, "day");
+      runner(d)(1);
+      w = d;
+      validate(w);
+    }
+  }
+  run({ type: "plan", personal: ids, accompany: true });
+  for (const id of ids) {
+    run({ type: "start", id });
+    if (id === ids[0]) {
+      expect(() => begin(w, "day")).toThrow();
+      expect(() => run({ type: "delegate" })).toThrow();
+      run({ type: "act", action: "潛力評估" });
+      expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
+      run({ type: "act", action: "歌唱表演" });
+      const saved = state();
+      w = migrate(JSON.parse(JSON.stringify(w)));
+      expect(state()).toEqual(saved);
+      expect(() => run({ type: "act", action: "潛力評估" })).toThrow();
+    }
+    run({ type: "decide", pass: true });
+    expect(() => run({ type: "start", id })).toThrow();
+  }
+  days(5);
+  expect(state().popup).toBe("試鏡結果");
+  run({ type: "dismiss" });
+  run({ type: "invite", ids: ids.slice(0, -2), allowance: 500000 });
+  expect(() =>
+    run({ type: "invite", ids: ids.slice(-2), allowance: 0 }),
+  ).toThrow();
+  const before = w;
+  days(1);
+  const accepted = ids.filter(
+    (id) => state().entries[id].offer?.reply === "接受",
+  );
+  expect(accepted.length).toBeGreaterThan(0);
+  for (const id of accepted) {
+    expect(Object.hasOwn(before.people, id)).toBe(false);
+    const person = Object.values(w.people).find((p) => p.id === id)!;
+    expect(person.profile!.skills).toEqual(
+      w.recruitment!.candidates[id].skills,
+    );
+    expect(person.trainingStartOn).toBe(w.gameDate);
+    expect(project(w).byId.get(id)?.kind).toBe("練習生");
+  }
+  days(5);
+  expect(state().closed).toBeUndefined();
+  run({ type: "invite", ids: [ids.at(-1)!], allowance: 500000 });
+  days(1);
+  expect(state().entries[ids.at(-2)!].waived).toBe(w.gameDate);
+  expect(state().closed).toBe(w.gameDate);
+  expect(quote(w, { ...opts, size: "小型" }).error).toBe("");
+  expect(Object.values(w.contracts).filter((c) => c.terms)).toHaveLength(
+    ids.filter((id) => state().entries[id].offer?.reply === "接受").length,
+  );
+});
+test("非常緊張的首次重大失誤沒有估值，重試一次且同檔可重現", () => {
+  const w = launch(game(), { ...opts, focus: "不限" });
+  const event = w.recruitment!.events[0];
+  const id = "talent-1";
+  const t = w.recruitment!.pool.find((t) => t.id === id)!;
+  const r = { ...w.recruitment!, candidates: { [id]: t }, events: [event] };
+  const base = { ...w, worldSeed: 397, recruitment: r };
+  event.candidateIds = [id];
+  event.process = screen(base, r, event);
+  const plan = command(command(base, event.id, { type: "dismiss" }), event.id, {
+    type: "plan",
+    personal: [id],
+    accompany: false,
+  });
+  const active = command(plan, event.id, { type: "start", id });
+  const perform = (state: typeof w) =>
+    command(state, event.id, { type: "act", action: "歌唱表演" });
+  const mistake = perform(active);
+  const record = (state: typeof w) =>
+    state.recruitment!.events[0].process!.entries[id];
+  expect(record(mistake).retry).toBe("歌唱表演");
+  expect(record(mistake).estimates[0]).toBeUndefined();
+  const retry = perform(mistake);
+  expect(record(retry)).toEqual(record(perform(mistake)));
+  const [lo, hi] = record(retry).estimates[0];
+  expect(hi).toBe(Math.min(lo + 20, 100));
+  expect(() => perform(retry)).toThrow();
+});
+
+test("人才洞察只計不同親自決定者，初篩永不揭露", () => {
+  const w = begin(launch(game(), opts), "week");
+  runner(w)(7);
+  const r = w.recruitment!,
+    e = r.events[0];
+  const entries = e.process!.entries;
+  const t = r.candidates[e.candidateIds![0]];
+  const example = entries[t.id];
+  for (let i = 0; i < 100; i++)
+    entries["fixture-" + i] = { ...example, personal: true, pass: false };
+  r.events.push({ ...e, id: "repeat" });
+  expect(insight(w)).toBe(false);
+  entries.extra = { ...example, personal: false, pass: true };
+  expect(insight(w)).toBe(false);
+  entries.extra.personal = true;
+  expect(insight(w)).toBe(true);
+  expect(reportView(e, t, true).record?.insight).toBeUndefined();
+  example.personal = true;
+  example.pass = false;
+  expect(reportView(e, t, true).record?.insight).toContain("核心天賦");
+  expect(reportView(e, t, false).record?.insight).toBeUndefined();
+});
+
+test("舊版篩選中選秀只收一次費用，混合委派保留親自決定，無人通過直接結案", () => {
+  const old = launch(game(), opts);
+  const task = old.clock!.agenda.find((a) => a.id.endsWith(":report"))!;
+  task.actions = ["已完成"];
+  const current = migrate(old);
+  expect(migrate(current)).toBe(current);
+  expect(task.actions).toEqual(["已完成"]);
+  const w = begin(current, "week");
+  runner(w)(7);
+  const e = w.recruitment!.events[0];
+  const ids = e.candidateIds!;
+  const start = command(w, e.id, { type: "dismiss" });
+  const mixed = command(start, e.id, {
+    type: "plan",
+    personal: ids.slice(0, 2),
+    accompany: false,
+  });
+  const active = command(mixed, e.id, { type: "start", id: ids[0] });
+  expect(() =>
+    command(active, e.id, { type: "act", action: "實力評估" }),
+  ).toThrow();
+  expect(() =>
+    command(active, e.id, { type: "act", action: "緊張程度" }),
+  ).toThrow();
+  const decided = command(active, e.id, { type: "decide", pass: false });
+  const delegated = command(decided, e.id, { type: "delegate" });
+  expect(delegated.recruitment!.events[0].process!.entries[ids[0]].pass).toBe(
+    false,
+  );
+  const personal = command(start, e.id, {
+    type: "plan",
+    personal: ids,
+    accompany: false,
+  });
+  let final = personal;
+  for (const id of ids)
+    final = command(command(final, e.id, { type: "start", id }), e.id, {
+      type: "decide",
+      pass: false,
+    });
+  const result = begin(final, "week");
+  expect(runner(result)(7)).toBe("blocked");
+  expect(result.recruitment!.events[0].process!.closed).toBe("2020-01-17");
+  expect(report(result).rows.filter((x) => x.item === "公開選秀")).toHaveLength(
+    1,
+  );
+  expect(project(result).tasks.find((x) => x.id === task.id)?.status).toBe(
+    "已完成",
+  );
+  validate(result);
 });

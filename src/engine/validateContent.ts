@@ -255,7 +255,10 @@ export function validateContent(w: World) {
         c.startOn <= w.gameDate &&
         !!group === grouped.has(p.id) &&
         c.status === (p.archived || p.retired ? "ended" : "active") &&
-        c.endOn === (group?.brand?.disbandedOn ?? p.retirement?.end) &&
+        c.endOn ===
+          (c.terms
+            ? plusMonths(c.startOn, 36)
+            : (group?.brand?.disbandedOn ?? p.retirement?.end)) &&
         (!p.retired ||
           (c.kind === "solo" &&
             !!c.endOn &&
@@ -281,13 +284,13 @@ export function validateContent(w: World) {
       verify(
         p.trainingStartOn &&
           p.trainingStartOn === c.startOn &&
-          age(p.birthDate, opening) < 20 &&
+          age(p.birthDate, c.terms ? c.startOn : opening) < 20 &&
           age(p.birthDate, p.trainingStartOn) >= 12,
         p.id + " 練習生",
       );
     if (p.profile)
       verify(
-        (w.worldContentVersion === "0.1.3.1"
+        (!c.terms && w.worldContentVersion === "0.1.3.1"
           ? grades.includes(p.profile.grade!)
           : p.roles.includes("soloist")
             ? grades.includes(p.profile.soloGrade!)

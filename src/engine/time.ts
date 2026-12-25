@@ -1,3 +1,4 @@
+import { interrupted } from "./audition";
 import { recruitmentDay } from "./recruitment";
 import {
   ageReminders,
@@ -144,6 +145,7 @@ export type Hook = (w: World, step: Step, item?: Appointment) => void;
 export function begin(w: World, advance?: Advance) {
   const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
   if (advance !== undefined) {
+    if (interrupted(w)) throw Error("請先處理選秀報告或試鏡");
     if (clock.target) throw Error("請先完成原有進度");
     clock.target = destination(w, advance);
   }
@@ -173,17 +175,21 @@ export function resolveDecision(w: World, id: string) {
 }
 export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
   const c = w.clock;
-  const settle = settlement(w);
-  const review = npcSchedule(w);
+  let settle = settlement(w);
+  let review = npcSchedule(w);
   const due = new Map<string, Reminder[]>();
   const sent = new Set(c.reminders.map((r) => r.personId + ":" + r.days));
-  for (const contract of Object.values(w.contracts)) {
-    for (const reminder of ageReminders(w, contract)) {
-      const list = due.get(reminder.date) ?? [];
-      list.push(reminder);
-      due.set(reminder.date, list);
+  function indexReminders() {
+    due.clear();
+    for (const contract of Object.values(w.contracts)) {
+      for (const reminder of ageReminders(w, contract)) {
+        const list = due.get(reminder.date) ?? [];
+        list.push(reminder);
+        due.set(reminder.date, list);
+      }
     }
   }
+  indexReminders();
   function remind() {
     for (const r of due.get(w.gameDate) ?? []) {
       const key = r.personId + ":" + r.days;
@@ -194,7 +200,8 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
     }
   }
   return function batch(limit: number, stop = false) {
-    if (c.pending) return "blocked";
+    if (c.pending || (c.phase === "opening" && interrupted(w)))
+      return "blocked";
     for (let i = 0; i < limit && c.target; i++) {
       if (stop && c.phase === "opening") {
         delete c.target;
@@ -248,12 +255,23 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         if (m === 12) hook?.(w, "year:end");
       }
       w.gameDate = next;
+      const prior = w.contracts;
       recruitmentDay(w);
+      if (prior !== w.contracts) {
+        settle = settlement(w);
+        review = npcSchedule(w);
+        indexReminders();
+      }
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
       if (next === c.target) delete c.target;
+      if (interrupted(w)) break;
     }
-    return c.target ? "running" : "done";
+    return interrupted(w) && c.target
+      ? "blocked"
+      : c.target
+        ? "running"
+        : "done";
   };
 }

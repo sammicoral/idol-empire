@@ -1,0 +1,600 @@
+import { age, plusDays, plusMonths } from "./calendar";
+import type { World } from "./model";
+import { random } from "./random";
+import type { Talent, Audition, Recruitment } from "./recruitment";
+
+export const trialDays = { 小型: 3, 中型: 5, 大型: 7 };
+export const skills = ["歌唱", "舞蹈", "Rap", "表現力", "魅力", "創作"];
+const grades = ["極低", "低", "普通", "良好", "高", "極高"];
+const nerves = ["放鬆", "稍微緊張", "緊張", "非常緊張"];
+export const actions = {
+  提問: [
+    "成為偶像的動機",
+    "選擇公司的原因",
+    "自身優勢",
+    "長期練習生生活",
+    "興趣",
+    "面對挫折與失敗",
+    "團隊合作觀念",
+    "未來職涯目標",
+  ],
+  表演: ["歌唱表演", "舞蹈表演", "Rap表演", "自由表演", "展示創作作品"],
+  觀察: ["肢體語言", "緊張程度", "個性與態度", "個人魅力", "面對失誤的反應"],
+  徵詢意見: ["實力評估", "潛力評估", "個性評估"],
+};
+type Range = [number, number];
+type Entry = {
+  portrait: string;
+  interest?: number[];
+  overall: Range;
+  focus?: Range;
+  estimates: Record<number, Range>;
+  grades: string[];
+  log: Record<string, string>;
+  retry?: string;
+  mistake?: boolean;
+  personal?: boolean;
+  pass?: boolean;
+  decided?: string;
+  waived?: string;
+  offer?: {
+    id: string;
+    sent: string;
+    due: string;
+    reply?: "接受" | "拒絕";
+    guardian?: boolean;
+  };
+};
+export type Process = {
+  entries: Record<string, Entry>;
+  popup?: "初步篩選報告" | "試鏡結果";
+  active?: string;
+  end?: string;
+  manager?: number;
+  accompany?: boolean;
+  result?: string;
+  deadline?: string;
+  allowance?: number;
+  closed?: string;
+};
+export type Command =
+  | { type: "dismiss" | "delegate" }
+  | { type: "plan"; personal: string[]; accompany: boolean }
+  | { type: "start"; id: string }
+  | { type: "waive"; id: string }
+  | { type: "act"; action: string }
+  | { type: "decide"; pass: boolean }
+  | { type: "invite"; ids: string[]; allowance: number };
+
+// Isolate each operation from browsing, other actions and the pool stream.
+export function draw(w: World, key: string) {
+  let seed = w.worldSeed;
+  for (const char of key) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+  const rng = random(seed);
+  rng.int(0, 100);
+  return rng.int;
+}
+function interpolate(x: number, values: number[]) {
+  const nodes = [0, 40, 60, 80, 90, 100];
+  const i = nodes.findIndex((n) => n >= x);
+  return i <= 0
+    ? values[0]
+    : values[i - 1] +
+        ((values[i] - values[i - 1]) * (x - nodes[i - 1])) /
+          (nodes[i] - nodes[i - 1]);
+}
+export function probabilities(x: number) {
+  const exact = interpolate(x, [40, 55, 70, 85, 95, 100]);
+  const near = interpolate(x, [50, 40, 28, 15, 5, 0]);
+  return [exact, near, 100 - exact - near];
+}
+export function grade(value: number, x: number, roll: number, up: boolean) {
+  const i = [40, 60, 70, 80, 90, 101].findIndex((n) => value < n);
+  const [exact, near] = probabilities(x);
+  const d = roll < exact ? 0 : roll < exact + near ? 1 : 2;
+  const sign = i < d ? 1 : i + d >= grades.length ? -1 : up ? 1 : -1;
+  return grades[i + sign * d];
+}
+export function estimate(
+  value: number,
+  x: number | undefined,
+  u: number,
+): Range {
+  const width = Math.round(
+    x === undefined ? 35 : interpolate(x, [30, 25, 20, 15, 10, 10]),
+  );
+  const low = Math.max(
+    0,
+    Math.min(100 - width, Math.round(value - width * (0.15 + 0.7 * u))),
+  );
+  return [low, low + width];
+}
+function values(t: Talent) {
+  const [v, d, r, s, , c] = t.skills;
+  return [v, d, r, s, c, ...(t.creation === null ? [] : [t.creation])];
+}
+function potentials(t: Pick<Talent, "potentials" | "creationPotential">) {
+  return [
+    ...t.potentials,
+    ...(t.creationPotential === null ? [] : [t.creationPotential]),
+  ];
+}
+const focusIndex = (e: Audition) =>
+  ["Vocal", "Dance", "Rap", "", "", "創作"].indexOf(e.focus);
+function traits(w: World, t: Talent) {
+  const int = draw(w, t.id + "/個性");
+  const list = values(t);
+  return {
+    style: ["沉穩", "外向", "謹慎", "好奇"][int(0, 3)],
+    n: int(0, 3),
+    best: list.indexOf(Math.max(...list)),
+    team: int(0, 1) === 1,
+  };
+}
+export function screen(w: World, r: Recruitment, e: Audition): Process {
+  const manager = r.supervisor;
+  const entries: Process["entries"] = {};
+  for (const id of e.candidateIds!) {
+    const list = values(r.candidates[id]),
+      int = draw(w, e.id + id + "/初篩"),
+      i = focusIndex(e);
+    const overall = estimate(
+      list.slice(0, 5).reduce((a, b) => a + b) / 5,
+      manager,
+      int(0, 10000) / 10000,
+    );
+    const focus =
+      list[i] === undefined
+        ? undefined
+        : estimate(list[i], manager, int(0, 10000) / 10000);
+    entries[id] = {
+      portrait: "portrait:" + id,
+      overall,
+      focus,
+      estimates: focus ? { [i]: focus } : {},
+      grades: [],
+      log: {},
+    };
+  }
+  return { entries, manager, popup: "初步篩選報告" };
+}
+function options(a: Entry, p: Process, t: Talent) {
+  const performed = actions.表演.some((k) => a.log[k]);
+  const asked = actions.提問.some((k) => a.log[k]);
+  return Object.values(actions)
+    .flat()
+    .filter((k) => {
+      if (a.log[k]) return a.retry === k;
+      if (k === "展示創作作品" && t.creation === null) return false;
+      if (actions.徵詢意見.includes(k)) return p.accompany;
+      if (k === "面對失誤的反應") return a.mistake;
+      if (k === "個人魅力") return performed;
+      if (k === "個性與態度") return asked;
+      return !actions.觀察.includes(k) || asked || performed;
+    });
+}
+function act(w: World, e: Audition, id: string, k: string) {
+  const p = e.process!,
+    a = p.entries[id],
+    t = w.recruitment!.candidates[id];
+  if (!options(a, p, t).includes(k)) throw Error("尚未符合試鏡條件");
+  const { style, n, best, team } = traits(w, t),
+    list = values(t);
+  const retry = a.retry === k,
+    int = draw(w, e.id + id + k + retry);
+  const strength = skills[best],
+    attitude = team ? "重視團隊默契" : "偏好獨立練習";
+  const recovery =
+    t.support >= 3
+      ? "會和家人討論，再拆成小目標練習"
+      : "會先自己整理問題，再找老師討論";
+  const answers = [
+    team ? "我想和夥伴一起站上舞台" : "希望靠" + strength + "讓更多人認識我",
+    "想在" + w.companies[e.companyId].name + "磨練" + strength,
+    "我最有信心的是" + strength,
+    t.wealth < 2 ? "需要考量長期生活費，但願意努力" : "家人支持我長期練習",
+    best === 1 ? "跟著影片學舞" : "研究喜歡的舞台和" + strength,
+    recovery,
+    attitude,
+    team ? "想和團員一起出道" : "希望成為擅長" + strength + "的表演者",
+  ];
+  const q = actions.提問.indexOf(k);
+  if (q >= 0) {
+    a.log[k] = answers[q];
+    return;
+  }
+  const j = actions.表演.indexOf(k);
+  if (j >= 0) {
+    const i =
+      j === 4
+        ? 5
+        : j === 3
+          ? list.slice(0, 4).indexOf(Math.max(...list.slice(0, 4)))
+          : j;
+    if (n === 3 && !actions.表演.some((x) => a.log[x]) && int(1, 100) <= 2) {
+      a.retry = k;
+      a.mistake = true;
+      a.log[k] = "重大失誤，0 分，無法推估。可重新表演一次";
+      return;
+    }
+    const loss = retry ? int(0, 20) : int([0, 0, 3, 5][n], [0, 2, 5, 10][n]);
+    if (loss > 0) a.mistake = true;
+    const score = Math.max(0, list[i] - loss);
+    const range: Range = [score, Math.min(100, score + (retry ? 20 : 10))];
+    a.estimates[i] = range;
+    a.log[k] =
+      (retry ? "首次重大失誤 0 分，重新表演 " : "") +
+      skills[i] +
+      " " +
+      score +
+      " 分 · 預估 " +
+      range.join("–");
+    if (retry) delete a.retry;
+    return;
+  }
+  const o = actions.觀察.indexOf(k);
+  if (o >= 0) {
+    a.log[k] = [
+      n >= 2 ? "動作有些僵硬" : "姿態自然",
+      nerves[n],
+      style + "，" + attitude,
+      list[4] >= 50 ? "容易吸引目光" : "仍在尋找鏡頭感",
+      n >= 2 ? "停頓後重新調整呼吸" : "很快恢復節奏",
+    ][o];
+    return;
+  }
+  const x = p.manager!;
+  if (k === "潛力評估") {
+    a.grades = potentials(t).map((v) =>
+      grade(v, x, int(0, 999999) / 10000, !!int(0, 1)),
+    );
+    a.log[k] = "已逐項記錄潛力等級";
+  } else if (k === "實力評估") {
+    list.forEach((v, i) => {
+      a.estimates[i] ??= estimate(v, x, int(0, 10000) / 10000);
+    });
+    a.log[k] = "已補充個別能力區間";
+  } else a.log[k] = style + "，" + attitude + "。" + recovery;
+}
+function delegate(w: World, e: Audition, keep: string[]) {
+  const p = e.process!;
+  for (const [id, a] of Object.entries(p.entries)) {
+    if (a.pass !== undefined || keep.includes(id)) continue;
+    const list = values(w.recruitment!.candidates[id]),
+      int = draw(w, e.id + id + "委派");
+    list.forEach(
+      (v, i) =>
+        (a.estimates[i] = estimate(v, p.manager, int(0, 10000) / 10000)),
+    );
+    const scores = Object.values(a.estimates).map(([l, h]) => (l + h) / 2);
+    a.pass =
+      Math.max(...scores.slice(0, 3)) >= 48 ||
+      scores.slice(0, 5).reduce((a, b) => a + b) / 5 >= 45 ||
+      scores[5] >= 65;
+    a.personal = false;
+    a.decided = w.gameDate;
+    a.log.部門試鏡 = "依個別實力區間評選";
+  }
+}
+function interestFor(w: World, e: Audition) {
+  const own = Object.values(w.contracts).filter(
+    (c) => c.companyId === e.companyId && c.status === "active",
+  );
+  const count = (kind: string) => own.filter((c) => c.kind === kind).length;
+  const chance = 90 - Math.min(70, count("trainee") * 2);
+  const reputation = Math.min(95, 35 + count("artist") * 3 + count("solo") * 3);
+  const resources = Math.min(95, 35 + count("staff") * 4);
+  const group = count("artist") > 0;
+  return (t: Talent, allowance: number) => {
+    const { team, best, style } = traits(w, t);
+    const terms = 35 + (allowance / 1e6) * (t.wealth < 2 ? 65 : 45);
+    const fit = focusIndex(e) === best ? 95 : team && group ? 75 : 50;
+    return (
+      0.25 * chance +
+      0.2 * reputation +
+      0.2 * resources +
+      0.15 * terms +
+      0.15 * fit +
+      0.05 * (style === "謹慎" ? 45 : 70)
+    );
+  };
+}
+function sign(w: World, e: Audition, t: Talent) {
+  const id = t.id,
+    date = w.gameDate;
+  if (w.people[id]) throw Error("已簽約");
+  const cid = ("contract-" +
+    (1 +
+      Math.max(
+        ...Object.keys(w.contracts).map((k) => Number(k.slice(9))),
+      ))) as `contract-${number}`;
+  const { style, team } = traits(w, t);
+  w.people = {
+    ...w.people,
+    [id]: {
+      id,
+      createdOn: date,
+      updatedOn: date,
+      trainedBy: e.companyId,
+      legalName: t.legal,
+      birthDate: t.birth,
+      roles: ["trainee"],
+      trainingStartOn: date,
+      debutOn: null,
+      portraitAssetId: e.process!.entries[id].portrait,
+      identity: { ...t.identity },
+      profile: {
+        skills: [...t.skills],
+        creation: t.creation,
+        personality: style,
+        goal: team ? "團體出道" : "舞台表演",
+        position: "練習生",
+        popularity: 0,
+        health: "健康",
+      },
+    },
+  };
+  w.contracts = {
+    ...w.contracts,
+    [cid]: {
+      id: cid,
+      createdOn: date,
+      updatedOn: date,
+      personId: id,
+      companyId: e.companyId,
+      groupId: null,
+      kind: "trainee",
+      status: "active",
+      startOn: date,
+      endOn: plusMonths(date, 36),
+      terms: {
+        source: e.id,
+        allowance: e.process!.allowance!,
+        dorm: true,
+        dating: false,
+        guaranteed: false,
+      },
+    },
+  };
+}
+function schedule(
+  w: World,
+  e: Audition,
+  suffix: string,
+  date: string,
+  label: string,
+  level: 3 | 4,
+) {
+  w.clock!.agenda.push({
+    companyId: e.companyId,
+    id: e.id + ":" + suffix,
+    date,
+    title: e.name + " · " + label,
+    kind: "招募",
+    level,
+    source: "系統",
+  });
+}
+function finish(w: World, e: Audition) {
+  const p = e.process!;
+  if (
+    !p.result ||
+    Object.values(p.entries).some((a) => a.pass && !a.waived && !a.offer?.reply)
+  )
+    return;
+  p.closed = w.gameDate;
+  w.clock!.agenda.find((a) => a.id === e.id + ":report")!.outcome = "已完成";
+}
+export function progress(w: World, e: Audition) {
+  const p = e.process!,
+    today = w.gameDate;
+  if (!p.end || p.closed || p.end > today) return;
+  if (
+    !p.result &&
+    today >= p.end &&
+    Object.values(p.entries).every((a) => a.pass !== undefined)
+  ) {
+    const interest = interestFor(w, e);
+    // Freeze all three terms before any batch can change the roster.
+    for (const [id, a] of Object.entries(p.entries))
+      if (a.pass)
+        a.interest = [0, 500000, 1000000].map((m) =>
+          interest(w.recruitment!.candidates[id], m),
+        );
+    p.result = today;
+    p.popup = "試鏡結果";
+    p.deadline = plusDays(today, 6);
+    const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
+    task.title = e.name + " · 查看試鏡結果及邀約";
+    if (Object.values(p.entries).some((a) => a.pass))
+      task.deadline = p.deadline;
+  }
+  const replies: string[] = [];
+  for (const [id, a] of Object.entries(p.entries)) {
+    const o = a.offer,
+      t = w.recruitment!.candidates[id];
+    if (o && !o.reply && o.due === today) {
+      const minor = age(t.birth, today) < 19;
+      if (minor) o.guardian = t.support >= 3;
+      const yes =
+        age(t.birth, today) < 20 &&
+        o.guardian !== false &&
+        !w.people[t.id] &&
+        draw(w, e.id + id + "回覆")(1, 10000) <=
+          100 * a.interest![p.allowance! / 500000];
+      o.reply = yes ? "接受" : "拒絕";
+      if (yes) sign(w, e, t);
+      replies.push(t.legal + " " + o.reply);
+    }
+    if (a.pass && !o && !a.waived && p.deadline && today > p.deadline)
+      a.waived = today;
+  }
+  if (replies.length) {
+    const agenda = w.clock!.agenda.find(
+      (x) => x.id === e.id + ":answers:" + today,
+    )!;
+    agenda.title = e.name + " · " + replies.join("、");
+  }
+  finish(w, e);
+}
+export function command(w: World, key: string, c: Command): World {
+  const r = w.recruitment!,
+    old = r.events.find(
+      (e) => e.id === key && e.companyId === w.playerCompanyId,
+    );
+  if (
+    !old?.process ||
+    w.clock?.pending ||
+    (w.clock?.phase === "agenda" && c.type !== "dismiss")
+  )
+    throw Error("無法處理選秀");
+  const e = structuredClone(old),
+    p = e.process!;
+  const next = {
+    ...w,
+    clock: structuredClone(w.clock!),
+    recruitment: { ...r, events: r.events.map((x) => (x === old ? e : x)) },
+  };
+  const fail = () => {
+    throw Error("試鏡狀態已變更");
+  };
+  if (p.active && c.type !== "act" && c.type !== "decide") fail();
+  if (c.type === "dismiss") {
+    if (!p.popup) fail();
+    delete p.popup;
+  } else if (p.closed || p.popup) fail();
+  else if (c.type === "plan") {
+    if (
+      p.end ||
+      new Set(c.personal).size !== c.personal.length ||
+      c.personal.some((id) => !e.candidateIds!.includes(id)) ||
+      (c.accompany && p.manager === undefined)
+    )
+      fail();
+    next.clock.agenda.find((a) => a.id === key + ":report")!.title =
+      e.name + " · 處理正式試鏡";
+    p.end = plusDays(w.gameDate, trialDays[e.size]);
+    p.accompany = c.accompany;
+    schedule(next, e, "start", w.gameDate, "正式試鏡", 4);
+    schedule(next, e, "result", p.end, "試鏡結果", 3);
+    delegate(next, e, c.personal);
+  } else if (!p.end) fail();
+  else if (p.active) {
+    const a = p.entries[p.active];
+    if (c.type === "act") act(next, e, p.active, c.action);
+    else if (c.type === "decide") {
+      a.pass = c.pass;
+      a.personal = true;
+      a.decided = w.gameDate;
+      delete p.active;
+    } else fail();
+  } else if (c.type === "start") {
+    if (!e.candidateIds!.includes(c.id) || p.entries[c.id].pass !== undefined)
+      fail();
+    p.active = c.id;
+  } else if (c.type === "delegate" && !p.result) delegate(next, e, []);
+  else if (!p.result) fail();
+  else if (c.type === "waive" || c.type === "invite") {
+    const ids = c.type === "waive" ? [c.id] : c.ids;
+    if (
+      !ids.length ||
+      new Set(ids).size !== ids.length ||
+      w.gameDate > p.deadline!
+    )
+      fail();
+    if (c.type === "invite") {
+      // V0.2.2 reserves dormitory places for this batch before committing offers.
+      if (
+        ![0, 500000, 1000000].includes(c.allowance) ||
+        (p.allowance !== undefined && p.allowance !== c.allowance)
+      )
+        fail();
+      p.allowance = c.allowance;
+      const due = plusDays(w.gameDate, 1);
+      if (!next.clock.agenda.some((x) => x.id === key + ":answers:" + due))
+        schedule(next, e, "answers:" + due, due, "邀約回覆", 3);
+    }
+    for (const id of ids) {
+      const a = p.entries[id];
+      if (!a?.pass || a.waived || a.offer) fail();
+      if (c.type === "waive") a.waived = w.gameDate;
+      else
+        a.offer = {
+          id: key + ":offer:" + id,
+          sent: w.gameDate,
+          due: plusDays(w.gameDate, 1),
+        };
+    }
+    finish(next, e);
+  } else fail();
+  return next;
+}
+export function interrupted(w: World) {
+  return w.recruitment?.events.some(
+    (e) =>
+      e.companyId === w.playerCompanyId &&
+      e.process &&
+      (e.process.popup ||
+        (!e.process.result &&
+          e.process.end &&
+          Object.values(e.process.entries).some((a) => a.pass === undefined))),
+  );
+}
+export function insight(w: World) {
+  return (
+    new Set(
+      w.recruitment?.events
+        .filter((e) => e.companyId === w.playerCompanyId)
+        .flatMap((e) =>
+          Object.keys(e.process?.entries ?? {}).filter(
+            (id) => e.process!.entries[id].personal,
+          ),
+        ),
+    ).size >= 101
+  );
+}
+export function reveal(
+  t: Pick<
+    Talent,
+    "potentials" | "creationPotential" | "coreGift" | "languageGift"
+  >,
+) {
+  return (
+    potentials(t)
+      .map((v, i) => skills[i] + " " + v)
+      .join("、") +
+    " · 核心天賦 " +
+    (t.coreGift === null ? "無" : skills[t.coreGift]) +
+    " · 語言天賦 " +
+    (t.languageGift ? "有" : "無")
+  );
+}
+export function reportView(e: Audition, t: Talent, unlocked: boolean) {
+  const p = e.process,
+    a = p?.entries[t.id];
+  const will = ["非常低", "較低", "仍在考慮", "有意願", "非常有意願"];
+  const bio = {
+    portrait: a?.portrait ?? "portrait:" + t.id,
+    born: t.identity.born,
+    raised: t.identity.raised,
+  };
+  if (!a) return { ...bio, record: undefined };
+  const { interest: weights, ...safe } = a;
+  return {
+    ...bio,
+    record: {
+      ...safe,
+      overall: a.pass === undefined ? a.overall : undefined,
+      sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
+      available: p?.active === t.id ? options(a, p, t) : [],
+      insight: unlocked && a.personal ? reveal(t) : undefined,
+      willingness:
+        p?.result && a.pass
+          ? weights?.map(
+              (x) =>
+                will[[40, 50, 60, 70, 101].findIndex((limit) => x < limit)],
+            )
+          : undefined,
+    },
+  };
+}

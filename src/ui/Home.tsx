@@ -1,3 +1,4 @@
+import { command } from "../engine/audition";
 import { launch } from "../engine/recruitment";
 import { answer } from "../engine/office";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -78,6 +79,16 @@ export function Home() {
   useEffect(() => {
     let last = location.hash;
     function follow() {
+      const active = confirmed.current?.recruitment?.events.find(
+        (e) => e.process?.active,
+      );
+      if (active) {
+        const page = "人才招募/" + active.id;
+        history.replaceState(history.state, "", href(page));
+        navigate(page);
+        return;
+      }
+
       if (
         last.startsWith("#/") &&
         last !== "#/" &&
@@ -202,13 +213,20 @@ export function Home() {
     }
   }
 
+  const trial = view?.recruitment.events.find((e) => e.active);
+  useEffect(() => {
+    if (trial && current() !== "人才招募/" + trial.id) {
+      history.replaceState(history.state, "", href("人才招募/" + trial.id));
+      navigate("人才招募/" + trial.id);
+    }
+  }, [trial, route]);
   if (route && status)
     return (
       <div className="page" data-theme={theme} style={palette(color, dark)}>
         <p role="status">{status}</p>
       </div>
     );
-  if (route && view)
+  if ((route || trial) && view)
     return (
       <div
         className="page managed"
@@ -262,6 +280,7 @@ export function Home() {
                   />
                 }
                 busy={busy}
+                send={(key, c) => change(command(saved!, key, c))}
                 recruit={async (o) => {
                   if (gate.current) throw Error("正在儲存");
                   await change(launch(saved!, o));

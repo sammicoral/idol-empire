@@ -1,3 +1,4 @@
+import { link, Report, type Control } from "./Audition";
 import { useState } from "react";
 import {
   sizes,
@@ -13,9 +14,13 @@ import type { View } from "./view";
 
 export function Recruitment({
   v,
+  send,
+  eventId,
   submit,
   busy,
 }: {
+  send: Control["send"];
+  eventId?: string;
   v: View;
   submit: (options: Options) => Promise<void>;
   busy: boolean;
@@ -30,8 +35,10 @@ export function Recruitment({
   const [confirm, ask] = useState(false);
   const [notice, say] = useState("");
   const { events, preview } = v.recruitment;
-  const active = events.find((e) => !e.candidates);
-  const reports = events.filter((e) => e.candidates);
+  const event = events.find((e) => e.id === eventId);
+  if (event) return <Report key={event.id} e={event} busy={busy} send={send} />;
+  const active = events.find((e) => !e.closed);
+  const reports = events.filter((e) => e.closed);
   const pending = v.tasks.filter(
     (t) => t.id.startsWith("audition:") && t.status === "待處理",
   );
@@ -89,7 +96,27 @@ export function Recruitment({
         ))}
       </div>
       {notice && <p role="status">{notice}</p>}
-      {active && (
+      {active?.candidates && (
+        <section className="panel">
+          <h3>待處理選秀</h3>
+          <b>{active.name}</b>
+          <p>
+            {active.result
+              ? "簽約邀約及回覆"
+              : active.end
+                ? "正式試鏡"
+                : "初步篩選報告"}{" "}
+            · 候選人 {active.candidates.length} 位 · 試鏡完成{" "}
+            {
+              active.candidates.filter((t) => t.record?.pass !== undefined)
+                .length
+            }{" "}
+            / {active.candidates.length}
+          </p>
+          <a href={link(active.id)}>查看候選人報告</a>
+        </section>
+      )}
+      {active && !active.candidates && (
         <section className="panel">
           <small>
             進行中 · {active.gender === "不限" ? "性別不限" : active.gender} ·
@@ -116,7 +143,7 @@ export function Recruitment({
             {v.date} 開始 · 7 日後於 {q.due} 交付報告
           </p>
           <p>
-            預計 {rule.min}–{rule.max} 位候選人 · 後續評估期 {rule.evaluation}{" "}
+            預計 {rule.min}–{rule.max} 位候選人 · 正式試鏡期 {rule.evaluation}{" "}
             日
           </p>
           <p>
@@ -151,7 +178,9 @@ export function Recruitment({
         <section className="panel">
           <h3>待辦事項</h3>
           {pending.map((t) => (
-            <p key={t.id}>{t.title}</p>
+            <p key={t.id}>
+              <a href={href(t.page)}>{t.title}</a>
+            </p>
           ))}
           <a href={href("待辦事項")}>管理待辦事項</a>
         </section>
@@ -159,28 +188,11 @@ export function Recruitment({
       <h3>招募歷史</h3>
       {!reports.length && <p>目前尚無選秀報告。</p>}
       {reports.map((e) => (
-        <details className="panel" key={e.id}>
-          <summary>
+        <p key={e.id}>
+          <a href={link(e.id)}>
             {e.name} · {e.candidates!.length} 人
-          </summary>
-          <p>
-            {e.start} 開始 · {e.due} 報告 · {amount(e.fee)}
-          </p>
-          <p>
-            性別 {e.gender} · 方向 {e.focus} · 待評估
-          </p>
-          {e.candidates!.map((t) => (
-            <details className="applicant" key={t.id}>
-              <summary>
-                {t.name} · {t.gender} · {t.age} 歲
-              </summary>
-              <p>出生日期　{t.birth}</p>
-              <p>國籍　{t.nationality}</p>
-              <p>原居住地　{t.residence}</p>
-              <p>外貌　{t.appearance}</p>
-            </details>
-          ))}
-        </details>
+          </a>
+        </p>
       ))}
     </section>
   );
