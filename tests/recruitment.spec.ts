@@ -1,4 +1,5 @@
 import {
+  recommend,
   combine,
   observed,
   distribute,
@@ -831,4 +832,35 @@ test("有效表演含真值與最低分，洞察縮窄，邊界平移", () => {
   expect(combine([35, 50], [40, 55], 42, 45)).toEqual([40, 50]);
   expect(combine([40, 50], [44, 54], 42, 45)).toEqual([42, 50]);
   expect(combine([30, 45], [45, 60], 45, 45)).toEqual([42, 48]);
+});
+
+test("部門僅依觀察資料判斷五種例外，專項限指定方向", () => {
+  const base = ["低", "低", "低", "低", "低"];
+  const weak: Record<number, [number, number]> = {
+    0: [0, 10],
+    1: [0, 10],
+    2: [0, 10],
+    3: [0, 10],
+    4: [0, 10],
+  };
+  expect(recommend("不限", weak, base, 30, 50).pass).toBe(false);
+  expect(recommend("不限", { ...weak, 3: [75, 85] }, base, 30, 50).pass).toBe(
+    true,
+  );
+  expect(
+    recommend("不限", { ...weak, 5: [70, 80] }, [...base, "低"], 30, 50).pass,
+  ).toBe(true);
+  expect(recommend("不限", { ...weak, 4: [60, 70] }, base, 90, 50).pass).toBe(
+    true,
+  );
+  expect(
+    recommend("不限", weak, ["極高", "高", "高", "低", "低"], 30, 50).pass,
+  ).toBe(true);
+  expect(
+    recommend("均衡", weak, ["極高", "極高", "低", "低", "低"], 30, 50).pass,
+  ).toBe(true);
+  for (const focus of ["Dance", "不限", "均衡"] as const)
+    expect(recommend(focus, { ...weak, 1: [65, 75] }, base, 30, 50).pass).toBe(
+      focus === "Dance",
+    );
 });

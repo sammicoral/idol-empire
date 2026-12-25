@@ -457,6 +457,85 @@ function updateDays(w: World, e: Audition) {
   task.title = e.name + " · 試鏡進行中，" + p.end + " 公布結果";
   if (daily(p, w.gameDate)?.next) delete w.clock!.target;
 }
+// The decision receives observations only. Neither a Talent nor a World is available here.
+export function recommend(
+  focus: Audition["focus"],
+  estimates: Record<number, Range>,
+  labels: string[],
+  looks: number,
+  attitude: number,
+) {
+  const mid = Object.values(estimates).map(([l, h]) => (l + h) / 2);
+  const core = mid.slice(0, 4);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const target = ["Vocal", "Dance", "Rap", "", "", "創作"].indexOf(focus);
+  const directed = target >= 0,
+    balanced = focus === "均衡";
+  const general = balanced ? (mean(core) + Math.min(...core)) / 2 : mean(core);
+  const peak = Math.max(...core, mid[5] ?? 0);
+  const best = mid.indexOf(peak);
+  const specialty = directed ? (mid[target] ?? 0) : peak;
+  const potential = labels.map(
+    (label) => [19.5, 44.5, 54.5, 64.5, 79.5, 95][grades.indexOf(label)],
+  );
+  const future = directed
+    ? 0.6 * mean(potential) + 0.4 * (potential[target] ?? 0)
+    : mean(potential);
+  const score =
+    (directed ? 0.15 : balanced ? 0.4 : 0.3) * general +
+    (directed ? 0.35 : balanced ? 0.05 : 0.15) * specialty +
+    0.25 * future +
+    (directed ? 0.1 : 0.15) * looks +
+    0.1 * mid[4] +
+    0.05 * attitude;
+  const top = labels.filter((g) => g === "極高").length;
+  const high = labels.filter((g) => g === "高").length;
+  const exception =
+    Math.max(...core) >= 80
+      ? skills[core.indexOf(Math.max(...core))] + "的完成度突出"
+      : mid[5] >= 75
+        ? "創作實力突出"
+        : looks >= 90 && mid[4] >= 65
+          ? "外貌和舞台吸引力兼具"
+          : top >= 2 || (top === 1 && high >= 2)
+            ? "多項潛力評估很高"
+            : directed && specialty >= 70
+              ? skills[target] + "符合本次專項需求"
+              : "";
+  const borderline =
+    score >= 55 &&
+    (directed
+      ? specialty >= 60
+      : balanced
+        ? Math.min(...core) >= 45
+        : peak >= 65 || future >= 75);
+  const pass = score >= 60 || !!exception || borderline;
+  const why =
+    exception ||
+    (directed && specialty >= 60
+      ? skills[target] + "符合招募方向"
+      : balanced && Math.min(...core) >= 45
+        ? "各項基本功相對均衡"
+        : future >= 75
+          ? "多項能力值得長期培養"
+          : peak >= 65
+            ? skills[best] + "是目前的強項"
+            : pass
+              ? "整體評估符合培育條件"
+              : "現階段的綜合表現仍未達本次要求");
+  const weak = core.indexOf(Math.min(...core));
+  const advice =
+    core[weak] < 40 ? "後續需要加強" + skills[weak] + "基礎。" : "";
+  const verdict =
+    score >= 80
+      ? "強烈推薦錄取"
+      : score >= 70
+        ? "推薦錄取"
+        : pass
+          ? "建議通過試鏡"
+          : "本次不建議錄取";
+  return { pass, comment: why + "，" + verdict + "。" + advice };
+}
 function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
   const p = e.process!;
   for (const [id, a] of Object.entries(p.entries)) {
@@ -467,14 +546,31 @@ function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
       (v, i) =>
         (a.estimates[i] = estimate(v, p.manager, int(0, 10000) / 10000)),
     );
-    const scores = Object.values(a.estimates).map(([l, h]) => (l + h) / 2);
-    a.pass =
-      Math.max(...scores.slice(0, 3)) >= 48 ||
-      scores.slice(0, 5).reduce((a, b) => a + b) / 5 >= 45 ||
-      scores[5] >= 65;
+    const t = w.recruitment!.candidates[id];
+    a.grades = potentials(t).map((v) =>
+      grade(v, p.manager ?? 0, int(0, 999999) / 10000, !!int(0, 1)),
+    );
+    const { style, team, n } = traits(w, t);
+    const attitude = 65 + (team ? 5 : 0) + (style === "好奇" ? 5 : 0) - n * 4;
+    a.log.個性評估 =
+      style +
+      "，" +
+      nerves[n] +
+      "。" +
+      (team ? "重視合練默契。" : "偏好先獨立練習。");
+    const decision = recommend(
+      e.focus,
+      a.estimates,
+      a.grades,
+      t.skills[4],
+      attitude,
+    );
+    a.pass = decision.pass;
+    a.log[
+      p.manager === undefined ? "部門基礎代辦（潛力僅供粗估）" : "主管綜合評語"
+    ] = decision.comment;
     a.personal = false;
     a.decided = date;
-    a.log.部門試鏡 = "依個別實力區間評選";
   }
 }
 // Public auditions only. Legacy result sheets keep their original percentages.
