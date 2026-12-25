@@ -38,6 +38,10 @@ UI 不直接修改世界資料；透過指令交給引擎驗證與提交。核�
 WorldState 包含 schemaVersion、gameDate、weekIndex、playerCompanyId、companies、people、groups、contracts、songs、releases、schedules、ledger、market、fanCohorts、relationships、events、news、history、settings、pendingDecision、rngState。實體採穩定 ID 及索引關聯，不複製整份人物資料。歷史紀錄保留當時的陣容與名稱快照。詳細欄位留待 DATA_SCHEMA.md。
 指令例：Recruit、AssignTraining、CreateGroup、ApproveBudget、ReleaseAlbum、ResolveEvent、AdvanceWeek。每個指令先驗證權限、日期、合約、資源、狀態，再產生新狀態及事件；失敗不得留下部分扣款或重複紀錄。每次提交有唯一識別碼。金額採整數韓元，限制安全整數範圍；比率與能力值使用有界數值。禁止 NaN、負粉絲數、重複有效合約及無效關聯。
 
+### 公開選秀（V0.2.1.1）
+recruitment.ts 以公司 ID 提供報價及舉辦指令，本版只允許玩家操作。確認時重新驗證額度、進行狀態、時間鎖、候選容量及現金。以公司與開始日組成結算鍵，postOperation、行程及招募資料一起交給既有修訂檢查及自動存檔。失敗不發布草稿。
+逐日處理完成、抵達新日期後，先按月份更替人才，再按到期日建立一次報告。名單與人才池採不可變更新，週月快照不受後續操作影響。報告行程透過既有通知及待辦投影轉至人才招募。匯入時檢查人員關聯、費用或封存結算鍵、日期與額度。
+
 ## 4. 時間引擎
 V0.1.4.1 以 World.gameDate 作唯一遊戲日期，UTC 曆日運算與裝置時間無關。新局從 2020-01-05 開始。處理區間含當日、不含目標日，例如 1 月 5 日推進至下週只處理 5–11 日。時間引擎只接受「推進一日」（隔天）與「推進至下週」（前進 7 減去星期索引的天數，星期日為 0）。每次最多七天。既有目標剩餘七天內照原定目標續行；超過七天則提示玩家，確認續行時只完成當日，保留當日進度及未決事件。
 

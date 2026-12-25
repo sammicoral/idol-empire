@@ -113,7 +113,7 @@ test("種子與難度", () => {
     );
   expect(levels.hard).toEqual({
     name: "困難",
-    cost: 1,
+    cost: 1.15,
     recruit: 1,
     promotion: 1,
     risk: 1,

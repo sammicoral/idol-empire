@@ -1,3 +1,4 @@
+import { initializeRecruitment } from "./recruitment";
 import { initializeNPC } from "./npc";
 import { activity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
@@ -7,9 +8,13 @@ import { validate } from "./summary";
 export function migrate(input: World) {
   if (input.dataRevision === 4) {
     validate(input);
-    if (input.npc) return input;
+    if (input.npc)
+      return input.recruitment
+        ? input
+        : { ...input, recruitment: initializeRecruitment(input) };
     const upgraded = { ...input, companies: structuredClone(input.companies) };
     initializeNPC(upgraded);
+    upgraded.recruitment ??= initializeRecruitment(upgraded);
     validate(upgraded);
     return upgraded;
   }
@@ -45,6 +50,7 @@ export function migrate(input: World) {
   historicalHits(w);
   w.dataRevision = 4;
   initializeNPC(w);
+  w.recruitment ??= initializeRecruitment(w);
   validate(w);
   return w;
 }

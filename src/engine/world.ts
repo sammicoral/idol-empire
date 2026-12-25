@@ -1,3 +1,4 @@
+import { initializeRecruitment } from "./recruitment";
 import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
@@ -780,5 +781,6 @@ export function generate(setup: Setup, seed: number): World {
   historicalHits(w, acts);
   w.rngState = state();
   initializeNPC(w);
+  w.recruitment ??= initializeRecruitment(w);
   return w;
 }

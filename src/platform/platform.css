@@ -1228,3 +1228,46 @@
     padding-inline: 0;
   }
 }
+.recruit .channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.recruit .channels button,
+.recruit select,
+.recruit .auditionCTA {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--panel);
+}
+.recruit small {
+  display: block;
+  color: var(--muted);
+}
+.platform .recruit button.auditionCTA {
+  background: var(--accent);
+  color: var(--panel);
+  font-weight: 700;
+}
+.recruit .panel {
+  padding: 16px;
+  margin-block: 12px;
+}
+.recruit summary {
+  cursor: pointer;
+  padding-block: 12px;
+  min-height: 44px;
+}
+.recruit .applicant {
+  border-top: 1px solid var(--line);
+}
+.recruit select {
+  margin-top: 6px;
+  font-size: 16px;
+}

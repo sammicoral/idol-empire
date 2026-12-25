@@ -1,3 +1,5 @@
+import { Recruitment } from "./Recruitment";
+import type { Options } from "../engine/recruitment";
 import { Calendar, Tasks, Reports } from "./Planner";
 import { visibleNotices, type Decide } from "./officeView";
 import { VisitContext, type Visit } from "./visit";
@@ -92,6 +94,8 @@ export function Layout({
   toggle,
   dateBar,
   management,
+  recruit,
+  busy,
   sessionKey,
   decide,
 }: {
@@ -101,6 +105,8 @@ export function Layout({
   toggle: () => void;
   dateBar: React.ReactNode;
   management: React.ReactNode;
+  recruit: (o: Options) => Promise<void>;
+  busy: boolean;
   sessionKey: string;
   decide: Decide;
 }) {
@@ -160,6 +166,15 @@ export function Layout({
   function render(page: string) {
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
+    if (page === "人才招募")
+      return <Recruitment v={v} submit={recruit} busy={busy} />;
+    if (page === "練習生")
+      return (
+        <>
+          <a href={href("人才招募")}>招募中心 →</a>
+          <Directory page={page} v={v} prefs={prefs} change={change} />
+        </>
+      );
     if (Object.hasOwn(v.lists, page))
       return <Directory page={page} v={v} prefs={prefs} change={change} />;
     switch (page) {

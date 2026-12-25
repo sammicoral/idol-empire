@@ -1,3 +1,4 @@
+import { recruitmentDay } from "./recruitment";
 import {
   ageReminders,
   officeDraft,
@@ -247,6 +248,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         if (m === 12) hook?.(w, "year:end");
       }
       w.gameDate = next;
+      recruitmentDay(w);
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();

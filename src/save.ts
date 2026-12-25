@@ -8,7 +8,7 @@ import { fillCEO } from "./engine/ceo";
 import { levels, scenarios } from "./data/balance";
 export const limit = 20;
 export const fullMessage = "已達存檔上限，請先匯出及刪除不需要的存檔。";
-export const version = "0.1.5.2";
+export const version = "0.2.1.1";
 const fileVersion = 1;
 export const kinds = {
   current: "最近自動存檔",
@@ -514,7 +514,7 @@ export async function importSave(file: File) {
     raw?.format !== format ||
     raw.version !== fileVersion ||
     raw.schemaVersion !== 1 ||
-    !["0.1.5", "0.1.5.1", version].includes(raw.gameVersion) ||
+    !["0.1.5", "0.1.5.1", "0.1.5.2", version].includes(raw.gameVersion) ||
     !Number.isFinite(Date.parse(raw.exportedAt))
   )
     throw Error("存檔格式錯誤或版本不支援。");

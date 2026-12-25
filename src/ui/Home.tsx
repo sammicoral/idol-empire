@@ -1,3 +1,4 @@
+import { launch } from "../engine/recruitment";
 import { answer } from "../engine/office";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -260,6 +261,11 @@ export function Home() {
                     }}
                   />
                 }
+                busy={busy}
+                recruit={async (o) => {
+                  if (gate.current) throw Error("正在儲存");
+                  await change(launch(saved!, o));
+                }}
                 decide={(id, value) => change(answer(saved!, id, value))}
                 dateBar={
                   <TimeBar

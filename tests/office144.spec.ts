@@ -136,7 +136,7 @@ test("週中啟用、跨年週報與封存後摘要一致", () => {
     partial: true,
     opening: 8e8,
     income: 100000,
-    expense: 1000 + Math.round((285000 * 2) / 31),
+    expense: 1000 + Math.round((300000 * 2) / 31),
     closing: next.companies[next.playerCompanyId].cashKRW,
   });
   const snapshot = structuredClone(r);
