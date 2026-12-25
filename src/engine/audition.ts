@@ -806,7 +806,8 @@ export function progress(w: World, e: Audition) {
     if (Object.values(p.entries).some((a) => a.pass))
       task.deadline = p.deadline;
   }
-  const replies: string[] = [];
+  let accepted = 0,
+    rejected = 0;
   for (const [id, a] of Object.entries(p.entries)) {
     const o = a.offer,
       t = w.recruitment!.candidates[id];
@@ -823,16 +824,17 @@ export function progress(w: World, e: Audition) {
       o.reply = yes ? "接受" : "拒絕";
       respond(w, t, o, p.allowance!);
       if (yes) sign(w, e, t);
-      replies.push(t.legal + " " + o.reply);
+      if (yes) accepted++;
+      else rejected++;
     }
     if (a.pass && !o && !a.waived && p.deadline && today > p.deadline)
       a.waived = today;
   }
-  if (replies.length) {
+  if (accepted + rejected) {
     const agenda = w.clock!.agenda.find(
       (x) => x.id === e.id + ":answers:" + today,
     )!;
-    agenda.title = e.name + " · " + replies.join("、");
+    agenda.title = `練習生簽約結果 · ${e.name} · ${accepted + rejected} 位候選人已回覆簽約邀請，${accepted} 人接受、${rejected} 人拒絕。查看詳細結果`;
   }
   finish(w, e);
 }

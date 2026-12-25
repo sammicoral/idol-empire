@@ -1572,3 +1572,22 @@
     padding-inline: 1px;
   }
 }
+.skillLine {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.recruit .applicant.decided {
+  padding-block: 12px;
+}
+.recruit .channels.auditionSort {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+.auditionSort > * {
+  height: 44px;
+  min-width: 0;
+}
