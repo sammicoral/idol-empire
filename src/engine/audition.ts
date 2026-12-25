@@ -477,6 +477,9 @@ function updateDays(w: World, e: Audition) {
   task.title = e.name + " · 試鏡進行中，" + p.end + " 公布結果";
   if (daily(p, w.gameDate)?.next) delete w.clock!.target;
 }
+export function gradeMidpoint(label: string) {
+  return [19.5, 49.5, 64.5, 74.5, 84.5, 95][grades.indexOf(label)];
+}
 // The decision receives observations only. Neither a Talent nor a World is available here.
 export function recommend(
   focus: Audition["focus"],
@@ -495,9 +498,7 @@ export function recommend(
   const peak = Math.max(...core, mid[5] ?? 0);
   const best = mid.indexOf(peak);
   const specialty = directed ? (mid[target] ?? 0) : peak;
-  const potential = labels.map(
-    (label) => [19.5, 44.5, 54.5, 64.5, 79.5, 95][grades.indexOf(label)],
-  );
+  const potential = labels.map(gradeMidpoint);
   const future = directed
     ? 0.6 * mean(potential) + 0.4 * (potential[target] ?? 0)
     : mean(potential);

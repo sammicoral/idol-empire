@@ -13,7 +13,7 @@ import {
 import { age, plusDays, plusMonths, validDate } from "./calendar";
 import { financeDraft, postOperation } from "./finance";
 import { identityFactory, type Draw } from "./identity";
-import { appearance, sampleSkills } from "./initialSkills";
+import { talentSkills } from "./talentSkills";
 import type { World } from "./model";
 import { random } from "./random";
 import { initialClock } from "./time";
@@ -131,7 +131,7 @@ function talent(
     : identity.nationality === "韓國"
       ? ["美國", "加拿大", "澳洲", "日本"][int(0, 3)]
       : identity.nationality;
-  const skills = sampleSkills(int, "", appearance(int, false), 0, null);
+  const skills = talentSkills(int, years);
   const creation =
     int(1, 100) <= 30
       ? 50 + Math.floor(36 * (1 - Math.sqrt(int(1, 1000000) / 1000000)))
