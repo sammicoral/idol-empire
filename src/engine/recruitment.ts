@@ -695,6 +695,11 @@ export function validateRecruitment(w: World) {
         !a ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
+        (a.publicCurve !== undefined && a.publicCurve !== true) ||
+        (o?.message !== undefined &&
+          (!o.reply || typeof o.message !== "string")) ||
+        (o?.reason !== undefined &&
+          (o.reply !== "拒絕" || typeof o.reason !== "string")) ||
         !Array.isArray(a.grades) ||
         [a.overall, ...Object.values(a.estimates)].some(
           (pair) =>

@@ -25,6 +25,7 @@ export const actions = {
 type Range = [number, number];
 type Entry = {
   portrait: string;
+  publicCurve?: true;
   interest?: number[];
   overall: Range;
   focus?: Range;
@@ -42,6 +43,8 @@ type Entry = {
     sent: string;
     due: string;
     reply?: "接受" | "拒絕";
+    message?: string;
+    reason?: string;
     guardian?: boolean;
   };
 };
@@ -276,6 +279,61 @@ function delegate(w: World, e: Audition, keep: string[]) {
     a.log.部門試鏡 = "依個別實力區間評選";
   }
 }
+// Public auditions only. Legacy result sheets keep their original percentages.
+export function publicAcceptance(x: number) {
+  const nodes = [0, 40, 50, 60, 70, 100],
+    rates = [5, 20, 45, 75, 90, 99];
+  const i = nodes.findIndex((v) => x <= v);
+  if (i <= 0) return rates[0];
+  return (
+    rates[i - 1] +
+    ((rates[i] - rates[i - 1]) * (x - nodes[i - 1])) / (nodes[i] - nodes[i - 1])
+  );
+}
+
+function respond(
+  w: World,
+  t: Talent,
+  o: NonNullable<Entry["offer"]>,
+  allowance: number,
+) {
+  const { style, n, team } = traits(w, t);
+  if (o.reply === "接受") {
+    o.message =
+      n === 3
+        ? "我昨天一直不敢看手機，現在總算可以跟家人說我錄取了！"
+        : style === "外向"
+          ? "太好了！我可以先問一下，第一天要帶什麼嗎？"
+          : t.wealth < 2 && allowance > 0
+            ? "有這份津貼，我也比較能安心練習了。我願意加入！"
+            : team
+              ? "我想跟大家一起練習，已經開始期待第一次合練了。"
+              : "我想好了，這個機會我想把握。報到前我會先把基本功練熟。";
+    return;
+  }
+  const [reason, message] =
+    o.guardian === false
+      ? ["監護人尚未同意", "我還沒拿到家人的同意，這次沒辦法簽約。"]
+      : age(t.birth, w.gameDate) >= 20
+        ? ["年齡資格", "我已經過了這次招募的年齡，很遺憾沒辦法加入。"]
+        : t.wealth < 2 && allowance < 1000000
+          ? [
+              "生活費考量",
+              "我算了一下每個月的開銷，照現在的條件，家裡負擔還是太重了。",
+            ]
+          : t.residence !== "韓國" && style === "謹慎"
+            ? ["搬遷與住宿", "我還沒準備好搬去韓國住，想再給自己一點時間。"]
+            : n >= 2
+              ? [
+                  "個人生涯考量",
+                  "抱歉，我想再想清楚自己能不能適應每天練習的生活。這次就先不簽了。",
+                ]
+              : [
+                  "個人生涯考量",
+                  "謝謝你們願意等我回覆。考慮過自己的安排，我決定先不加入。",
+                ];
+  Object.assign(o, { reason, message });
+}
 function interestFor(w: World, e: Audition) {
   const own = Object.values(w.contracts).filter(
     (c) => c.companyId === e.companyId && c.status === "active",
@@ -289,13 +347,21 @@ function interestFor(w: World, e: Audition) {
     const { team, best, style } = traits(w, t);
     const terms = 35 + (allowance / 1e6) * (t.wealth < 2 ? 65 : 45);
     const fit = focusIndex(e) === best ? 95 : team && group ? 75 : 50;
-    return (
-      0.25 * chance +
-      0.2 * reputation +
-      0.2 * resources +
-      0.15 * terms +
-      0.15 * fit +
-      0.05 * (style === "謹慎" ? 45 : 70)
+    // One stable commitment draw shared by all three allowance scenarios.
+    const u = draw(w, e.id + t.id + "/主動報名")(0, 10000) / 10000;
+    const commitment = 23 - 38 * (1 - u) ** 2.4 + (t.support - 3) * 2;
+    return Math.max(
+      0,
+      Math.min(
+        100,
+        commitment +
+          0.25 * chance +
+          0.2 * reputation +
+          0.2 * resources +
+          0.15 * terms +
+          0.15 * fit +
+          0.05 * (style === "謹慎" ? 45 : 70),
+      ),
     );
   };
 }
@@ -397,10 +463,12 @@ export function progress(w: World, e: Audition) {
     const interest = interestFor(w, e);
     // Freeze all three terms before any batch can change the roster.
     for (const [id, a] of Object.entries(p.entries))
-      if (a.pass)
+      if (a.pass) {
+        a.publicCurve = true;
         a.interest = [0, 500000, 1000000].map((m) =>
           interest(w.recruitment!.candidates[id], m),
         );
+      }
     p.result = today;
     p.popup = "試鏡結果";
     p.deadline = plusDays(today, 6);
@@ -416,13 +484,15 @@ export function progress(w: World, e: Audition) {
     if (o && !o.reply && o.due === today) {
       const minor = age(t.birth, today) < 19;
       if (minor) o.guardian = t.support >= 3;
+      const interest = a.interest![p.allowance! / 500000];
       const yes =
         age(t.birth, today) < 20 &&
         o.guardian !== false &&
         !w.people[t.id] &&
         draw(w, e.id + id + "回覆")(1, 10000) <=
-          100 * a.interest![p.allowance! / 500000];
+          100 * (a.publicCurve ? publicAcceptance(interest) : interest);
       o.reply = yes ? "接受" : "拒絕";
+      respond(w, t, o, p.allowance!);
       if (yes) sign(w, e, t);
       replies.push(t.legal + " " + o.reply);
     }
@@ -579,7 +649,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     raised: t.identity.raised,
   };
   if (!a) return { ...bio, record: undefined };
-  const { interest: weights, ...safe } = a;
+  const { interest: weights, publicCurve: _curve, ...safe } = a;
   return {
     ...bio,
     record: {

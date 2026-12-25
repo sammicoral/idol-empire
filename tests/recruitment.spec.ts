@@ -1,4 +1,6 @@
 import {
+  draw,
+  publicAcceptance,
   insight,
   reportView,
   screen,
@@ -407,7 +409,42 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
     run({ type: "invite", ids: ids.slice(-2), allowance: 0 }),
   ).toThrow();
   const before = w;
+  // Simulate a 0.2.1.2 result sheet with no curve marker. Pick a percentage
+  // just below the original draw so applying the new curve changes the outcome.
+  w = JSON.parse(JSON.stringify(before));
+  const legacyEntries = Object.values(state().entries);
+  for (const a of legacyEntries) delete a.publicCurve;
+  const target = ids.slice(0, -2).find((id) => {
+    const roll = draw(w, key + id + "回覆")(1, 10000);
+    return roll > 5000 && roll < 9500;
+  })!;
+  expect(target).toBeTruthy();
+  const old = state().entries[target];
+  const pct = draw(w, key + target + "回覆")(1, 10000) / 100 - 0.1;
+  expect(publicAcceptance(pct)).toBeGreaterThan(pct + 0.1);
+  old.interest = [pct, pct, pct];
+  old.log.興趣 = "舊版回答";
+  w = migrate(w);
   days(1);
+  expect(state().entries[target].offer?.reply).toBe("拒絕");
+  const historical = structuredClone(state().entries[target]);
+  delete state().entries[target].offer!.message;
+  delete state().entries[target].offer!.reason;
+  delete historical.offer!.message;
+  delete historical.offer!.reason;
+  w = migrate(JSON.parse(JSON.stringify(w)));
+  expect(state().entries[target]).toEqual(historical);
+  expect(state().entries[target].log.興趣).toBe("舊版回答");
+  w = before;
+  days(1);
+  for (const id of ids.slice(0, -2)) {
+    const offer = state().entries[id].offer!;
+    expect(offer.message).toBeTruthy();
+    if (offer.reply === "拒絕") expect(offer.reason).toBeTruthy();
+  }
+  const snapshot = structuredClone(state());
+  w = migrate(JSON.parse(JSON.stringify(w)));
+  expect(state()).toEqual(snapshot);
   const accepted = ids.filter(
     (id) => state().entries[id].offer?.reply === "接受",
   );
@@ -534,4 +571,12 @@ test("舊版篩選中選秀只收一次費用，混合委派保留親自決定�
     "已完成",
   );
   validate(result);
+});
+
+test("公開選秀意願分界連續，保留拒絕及接受機會", () => {
+  expect([0, 40, 50, 60, 70, 100].map(publicAcceptance)).toEqual([
+    5, 20, 45, 75, 90, 99,
+  ]);
+  for (let x = 1; x <= 100; x++)
+    expect(publicAcceptance(x)).toBeGreaterThan(publicAcceptance(x - 1));
 });
