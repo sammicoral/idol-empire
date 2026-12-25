@@ -63,12 +63,11 @@ export function sampleSkills(
   return [
     ...skills,
     look,
-    tail(
-      73 + bias[4] + (/Center|綜藝/.test(position) ? 9 : 0) + bell(int),
-      int,
-      true,
-    ),
+    charm(int, bias[4] + (/Center|綜藝/.test(position) ? 9 : 0)),
   ];
+}
+export function charm(int: Draw, bonus = 0) {
+  return tail(73 + bonus + bell(int), int, true);
 }
 // Preserve appearance and existing peaks. Allocate a bounded professional
 // skill budget with a lower priority for the weakest discipline.

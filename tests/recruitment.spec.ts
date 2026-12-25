@@ -1,3 +1,8 @@
+import { gradeMidpoint } from "../src/engine/audition";
+import { talentBand, talentSkills } from "../src/engine/talentSkills";
+import { appearance, sampleSkills } from "../src/engine/initialSkills";
+import { random } from "../src/engine/random";
+import { recruitmentDay } from "../src/engine/recruitment";
 import {
   recommend,
   combine,
@@ -922,4 +927,57 @@ test("舊版已交辦的決定與原公布日不因更新而重算", () => {
   expect(released.entries).toEqual(p.entries);
   expect(released.result).toBe(p.end);
   validate(week);
+});
+
+test("部門潛力換算使用六級區間中間值", () => {
+  expect(
+    ["極低", "低", "普通", "良好", "高", "極高"].map(gradeMidpoint),
+  ).toEqual([19.5, 49.5, 64.5, 74.5, 84.5, 95]);
+});
+
+test("新人才採五類抽樣，保留外貌、魅力和後續亂數", () => {
+  for (const years of [12, 15, 18]) {
+    const counts = [0, 0, 0, 0, 0];
+    for (let i = 1; i <= 1000; i++) counts[talentBand(years, i)]++;
+    const d = years - 15;
+    expect(counts).toEqual([350 - 10 * d, 350 + 5 * d, 220 + 5 * d, 70, 10]);
+  }
+  const old = random(42),
+    next = random(42);
+  for (let i = 0; i < 24; i++) {
+    const prior = sampleSkills(
+      old.int,
+      "",
+      appearance(old.int, false),
+      0,
+      null,
+    );
+    const now = talentSkills(next.int, 12 + (i % 7));
+    expect(now.slice(4)).toEqual(prior.slice(4));
+    expect(
+      now.slice(0, 4).every((x) => Number.isInteger(x) && x >= 0 && x <= 99),
+    ).toBe(true);
+    expect(next.state()).toBe(old.state());
+  }
+});
+
+test("舊人才不重抽，跨月只為新增人才生成新能力", () => {
+  const w = game(),
+    r = w.recruitment!;
+  const survivor = r.pool.at(-1)!;
+  survivor.skills.splice(0, 4, 31, 20, 16, 43);
+  const restored = migrate(JSON.parse(JSON.stringify(w)));
+  const advance = () => {
+    const draft = structuredClone(restored);
+    draft.gameDate = "2020-02-01";
+    recruitmentDay(draft);
+    return draft.recruitment!;
+  };
+  const next = advance();
+  expect(next.pool.find((t) => t.id === survivor.id)).toEqual(survivor);
+  expect(next.serial).toBe(r.serial + 24);
+  const added = next.pool.slice(-24);
+  expect(added).toEqual(advance().pool.slice(-24));
+  expect(added.some((t) => Math.max(...t.skills.slice(0, 4)) >= 60)).toBe(true);
+  expect(added.every((t) => !("band" in t))).toBe(true);
 });
