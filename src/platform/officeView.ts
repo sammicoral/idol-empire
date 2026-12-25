@@ -124,7 +124,7 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       person,
       group,
       page: a.id.startsWith("audition:")
-        ? "人才招募"
+        ? "人才招募/" + a.id.split(":").slice(0, 3).join(":")
         : a.id.startsWith("payment:")
           ? "收入及支出"
           : (person ?? group ?? "行事曆"),
@@ -212,7 +212,7 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
           category: "決策期限",
           status: taskStatus(a, today),
           ...target(a),
-          page: "待辦事項",
+          page: a.kind === "招募" ? target(a).page : "待辦事項",
         });
     }
     for (const c of members.values()) {

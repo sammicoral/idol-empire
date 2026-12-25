@@ -1,3 +1,13 @@
+import {
+  draw,
+  reveal,
+  trialDays,
+  screen,
+  progress,
+  reportView,
+  insight,
+  type Process,
+} from "./audition";
 import { age, plusDays, plusMonths, validDate } from "./calendar";
 import { financeDraft, postOperation } from "./finance";
 import { identityFactory, type Draw } from "./identity";
@@ -7,9 +17,27 @@ import { random } from "./random";
 import { initialClock } from "./time";
 
 export const sizes = {
-  小型: { fee: 5000000, annual: 3, min: 5, max: 10, evaluation: 3 },
-  中型: { fee: 20000000, annual: 2, min: 12, max: 20, evaluation: 5 },
-  大型: { fee: 60000000, annual: 1, min: 25, max: 40, evaluation: 7 },
+  小型: {
+    fee: 5000000,
+    annual: 3,
+    min: 5,
+    max: 10,
+    evaluation: trialDays.小型,
+  },
+  中型: {
+    fee: 20000000,
+    annual: 2,
+    min: 12,
+    max: 20,
+    evaluation: trialDays.中型,
+  },
+  大型: {
+    fee: 60000000,
+    annual: 1,
+    min: 25,
+    max: 40,
+    evaluation: trialDays.大型,
+  },
 };
 export const regions = ["國內", "海外"] as const,
   genders = ["不限", "男", "女"] as const,
@@ -21,17 +49,20 @@ export type Options = {
   focus: (typeof focuses)[number];
 };
 type CompanyId = World["playerCompanyId"];
-type Audition = Options & {
+export type Audition = Options & {
   id: string;
   companyId: CompanyId;
   name: string;
   start: string;
   due: string;
   fee: number;
+  process?: Process;
+  legacy?: boolean;
   candidateIds?: string[];
 };
-type Talent = ReturnType<typeof talent>;
+export type Talent = ReturnType<typeof talent>;
 export type Recruitment = {
+  supervisor?: number;
   month: string;
   pool: Talent[];
   candidates: Record<string, Talent>;
@@ -52,6 +83,23 @@ function potential(int: Draw) {
   return i >= 6
     ? 89 + i
     : int([0, 40, 60, 70, 80, 90][i], [39, 59, 69, 79, 89, 94][i]);
+}
+// Compatibility for pre-recruitment profiles. Keep all existing potential
+// values and derive only missing traits on an independent, stable stream.
+export function ownedInsight(w: World, p: import("./model").Person) {
+  const t = w.recruitment?.candidates[p.id];
+  if (t) return reveal(t);
+  const int = draw(w, p.id + "/洞察");
+  const potentials = [0, 1, 2, 3, 5].map(
+    (i) => p.profile?.potentialBySkill?.[i] ?? potential(int),
+  );
+  const peak = Math.max(...potentials);
+  return reveal({
+    potentials,
+    creationPotential: p.profile?.creation == null ? null : potential(int),
+    coreGift: peak >= 90 && int(1, 100) <= 20 ? potentials.indexOf(peak) : null,
+    languageGift: int(1, 100) <= 15,
+  });
 }
 function talent(
   int: Draw,
@@ -102,7 +150,7 @@ function talent(
   );
   const stamina = pick(int, [10, 40, 35, 15]);
   return {
-    id: "talent-" + serial,
+    id: `talent-${serial}` as const,
     legal,
     identity,
     residence,
@@ -162,6 +210,22 @@ function eligible(t: Talent, o: Options, date: string) {
     (o.gender === "不限" || t.identity.gender === o.gender)
   );
 }
+function available(r: Recruitment, w: World) {
+  const reserved = new Set(
+    r.events.flatMap((e) =>
+      e.process && !e.process.closed ? e.candidateIds! : [],
+    ),
+  );
+  return [
+    ...r.pool,
+    ...Object.values(r.candidates).filter(
+      (t) =>
+        !reserved.has(t.id) &&
+        !Object.hasOwn(w.people, t.id) &&
+        t.until > w.gameDate,
+    ),
+  ];
+}
 export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
   if (
     !Object.hasOwn(sizes, o.size) ||
@@ -194,7 +258,7 @@ export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
   ].join(" ");
   const error = w.clock?.target
     ? "請先完成時間推進"
-    : events.some((e) => !e.candidateIds)
+    : events.some((e) => !e.candidateIds || (e.process && !e.process.closed))
       ? "已有進行中的公開選秀"
       : remaining <= 0
         ? "今年額度已用完"
@@ -203,8 +267,8 @@ export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
           : (c.cashKRW ?? 0) < fee
             ? "可用資金不足"
             : w.recruitment &&
-                w.recruitment.pool.filter((t) => eligible(t, o, due)).length <
-                  rule.min
+                available(w.recruitment, w).filter((t) => eligible(t, o, due))
+                  .length < rule.min
               ? "目前符合條件的人才不足"
               : "";
   return { name, fee, due, remaining, seasonal, error };
@@ -253,7 +317,7 @@ export function launch(
       title: name + " · 查看候選人報告",
       kind: "招募",
       level: 2,
-      actions: ["已完成"],
+
       source: "系統",
     },
   );
@@ -296,31 +360,73 @@ export function recruitmentDay(w: World) {
     const rng = random(r.state),
       rule = sizes[e.size];
     const candidates: Recruitment["candidates"] = { ...r.candidates };
-    const chosen = r.pool
+    const chosen = available(r, w)
       .filter((t) => eligible(t, e, date))
       .map((t) => ({ t, score: fit(t, e.focus) + rng.int(0, 100) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, rng.int(rule.min, rule.max));
     if (chosen.length < rule.min) throw Error("選秀人才不足");
-    const candidateIds = chosen.map(({ t }) => {
-      candidates[t.id] = {
+    const candidateIds: string[] = chosen.map(({ t }) => {
+      candidates[t.id] ??= {
         ...t,
         support: rng.int(1, 100) <= [75, 70, 65, 55, 45][t.wealth] ? 3 : 4,
       };
       return t.id;
     });
+    const event: Audition = { ...e, candidateIds };
+    event.process = screen(w, { ...r, candidates }, event);
     r = {
       ...r,
       state: rng.state(),
       candidates,
       pool: r.pool.filter((t) => !candidates[t.id]),
-      events: r.events.map((a) => (a.id === e.id ? { ...a, candidateIds } : a)),
+      events: r.events.map((a) => (a.id === e.id ? event : a)),
     };
   }
   w.recruitment = r;
+  for (const e of r.events) {
+    if (!e.process?.end || e.process.closed || e.process.end > date) continue;
+    const draft = structuredClone(e);
+    w.recruitment = {
+      ...w.recruitment!,
+      events: w.recruitment!.events.map((x) => (x === e ? draft : x)),
+    };
+    progress(w, draft);
+  }
+}
+export function upgradeReports(w: World) {
+  const r = w.recruitment!;
+  if (
+    !r.events.some(
+      (e) =>
+        !e.legacy &&
+        !e.process &&
+        (e.candidateIds ||
+          w.clock?.agenda.find((a) => a.id === e.id + ":report")?.actions),
+    )
+  )
+    return w;
+  const clock = structuredClone(w.clock!);
+  const events = r.events.map((e, i) => {
+    if (e.process || e.legacy) return e;
+    const task = clock.agenda.find((a) => a.id === e.id + ":report")!;
+    if (
+      task.response ||
+      task.outcome === "已完成" ||
+      (e.candidateIds &&
+        r.events.slice(i + 1).some((x) => x.companyId === e.companyId))
+    ) {
+      task.outcome = "已完成";
+      return { ...e, legacy: true };
+    }
+    delete task.actions;
+    return e.candidateIds ? { ...e, process: screen(w, r, e) } : e;
+  });
+  return { ...w, clock, recruitment: { ...r, events } };
 }
 export function recruitmentView(w: World) {
   const r = w.recruitment;
+  const unlocked = insight(w);
   return {
     preview: (o: Options) => quote(w, o),
     events:
@@ -328,6 +434,16 @@ export function recruitmentView(w: World) {
         .filter((e) => e.companyId === w.playerCompanyId)
         .map((e) => ({
           id: e.id,
+          legacy: e.legacy,
+          closedOn: e.process?.closed,
+          closed: e.legacy || !!e.process?.closed,
+          popup: w.clock?.pending ? undefined : e.process?.popup,
+          active: e.process?.active,
+          manager: e.process?.manager !== undefined,
+          end: e.process?.end,
+          result: e.process?.result,
+          deadline: e.process?.deadline,
+          allowance: e.process?.allowance,
           name: e.name,
           gender: e.gender,
           focus: e.focus,
@@ -338,6 +454,7 @@ export function recruitmentView(w: World) {
             const t = r.candidates[id];
             return {
               id,
+              ...reportView(e, t, unlocked),
               name: t.legal,
               gender: t.identity.gender,
               nationality: t.identity.nationality,
@@ -354,7 +471,12 @@ export function recruitmentView(w: World) {
 export function validateRecruitment(w: World) {
   const r = w.recruitment;
   if (!r) {
-    if (w.clock?.agenda.some((a) => a.id.startsWith("audition:")))
+    if (
+      Object.values(w.contracts).some(
+        (c) => c.terms || c.personId.startsWith("talent-"),
+      ) ||
+      w.clock?.agenda.some((a) => a.id.startsWith("audition:"))
+    )
       throw Error("缺少招募紀錄");
     return;
   }
@@ -459,7 +581,10 @@ export function validateRecruitment(w: World) {
       fail();
     totals.set(annual, count);
     seasons.add(season);
-    lastDue.set(e.companyId, e.due);
+    lastDue.set(
+      e.companyId,
+      e.process ? (e.process.closed ?? "9999-12-31") : e.due,
+    );
     const ledger = w.finance?.accounts[e.companyId];
     const key = "operation:" + e.id;
     if (
@@ -485,8 +610,136 @@ export function validateRecruitment(w: World) {
       fail();
     for (const id of e.candidateIds) {
       const t = r.candidates[id];
-      if (!t || id !== t.id || linked.has(id) || !eligible(t, e, e.due)) fail();
+      if (
+        !t ||
+        id !== t.id ||
+        e.candidateIds.indexOf(id) !== e.candidateIds.lastIndexOf(id) ||
+        !eligible(t, e, e.due)
+      )
+        fail();
       linked.add(id);
+    }
+  }
+  if (
+    r.supervisor !== undefined &&
+    (!Number.isFinite(r.supervisor) || r.supervisor < 0 || r.supervisor > 100)
+  )
+    fail();
+  const signed = new Set<string>();
+  for (const c of Object.values(w.contracts)) {
+    if (!c.terms && !c.personId.startsWith("talent-")) continue;
+    const e = r.events.find((x) => x.id === c.terms?.source),
+      offer = e?.process?.entries[c.personId]?.offer;
+    const person = w.people[c.personId],
+      talent = r.candidates[c.personId];
+    if (
+      !person ||
+      !talent ||
+      person.birthDate !== talent.birth ||
+      person.trainingStartOn !== c.startOn ||
+      !person.roles.includes("trainee") ||
+      !c.terms ||
+      !c.terms.dorm ||
+      c.terms.dating ||
+      c.terms.guaranteed ||
+      c.kind !== "trainee" ||
+      c.companyId !== e?.companyId ||
+      offer?.reply !== "接受" ||
+      c.startOn !== offer.due ||
+      c.terms.allowance !== e?.process?.allowance ||
+      signed.has(c.personId)
+    )
+      fail();
+    signed.add(c.personId);
+  }
+  for (const e of r.events) {
+    const p = e.process;
+    if (!p) continue;
+    if (
+      e.legacy ||
+      (p.manager !== undefined &&
+        (!Number.isFinite(p.manager) || p.manager < 0 || p.manager > 100)) ||
+      (p.accompany && p.manager === undefined) ||
+      (p.end &&
+        (!validDate(p.end) ||
+          p.end < plusDays(e.due, sizes[e.size].evaluation) ||
+          !!p.result !== p.end <= w.gameDate)) ||
+      (p.allowance !== undefined &&
+        ![0, 500000, 1000000].includes(p.allowance)) ||
+      (p.closed && (!validDate(p.closed) || p.closed > w.gameDate)) ||
+      (p.active && !p.end) ||
+      (p.popup && p.popup !== (p.result ? "試鏡結果" : "初步篩選報告")) ||
+      !!p.closed !==
+        !!(
+          p.result &&
+          Object.values(p.entries).every(
+            (a) => !a.pass || a.waived || a.offer?.reply,
+          )
+        )
+    )
+      fail();
+    if (
+      !e.candidateIds ||
+      Object.keys(p.entries).length !== e.candidateIds.length ||
+      (p.active &&
+        (!e.candidateIds.includes(p.active) ||
+          p.entries[p.active].pass !== undefined)) ||
+      (p.result &&
+        (!p.end || p.result !== p.end || p.deadline !== plusDays(p.result, 6)))
+    )
+      fail();
+    for (const id of e.candidateIds!) {
+      const a = p.entries[id],
+        o = a?.offer;
+      if (
+        !a ||
+        a.portrait !== "portrait:" + id ||
+        !a.log ||
+        !Array.isArray(a.grades) ||
+        [a.overall, ...Object.values(a.estimates)].some(
+          (pair) =>
+            !Array.isArray(pair) ||
+            pair.length !== 2 ||
+            pair[0] < 0 ||
+            pair[1] > 100 ||
+            pair[0] > pair[1] ||
+            !pair.every(Number.isInteger),
+        ) ||
+        (a.pass !== undefined &&
+          (!p.end ||
+            typeof a.pass !== "boolean" ||
+            typeof a.personal !== "boolean" ||
+            !a.decided ||
+            !validDate(a.decided) ||
+            a.decided > w.gameDate)) ||
+        (a.personal && a.pass === undefined) ||
+        (a.pass &&
+          p.result &&
+          (!a.interest ||
+            a.interest.length !== 3 ||
+            a.interest.some((x) => !Number.isFinite(x) || x < 0 || x > 100))) ||
+        (o &&
+          (p.allowance === undefined ||
+            (o.reply && o.reply !== "接受" && o.reply !== "拒絕"))) ||
+        (p.result && a.pass === undefined) ||
+        (p.closed && (!p.result || (a.pass && !a.waived && !o?.reply))) ||
+        (o &&
+          (!a.pass ||
+            a.waived ||
+            !p.result ||
+            !validDate(o.sent) ||
+            o.sent > w.gameDate ||
+            o.sent < p.result ||
+            !w.clock!.agenda.some(
+              (x) => x.id === e.id + ":answers:" + o.due && x.date === o.due,
+            ) ||
+            o.sent > p.deadline! ||
+            o.id !== e.id + ":offer:" + id ||
+            o.due !== plusDays(o.sent, 1) ||
+            !!o.reply !== o.due <= w.gameDate ||
+            (o.reply === "接受" && !signed.has(id))))
+      )
+        fail();
     }
   }
   if (linked.size !== Object.keys(r.candidates).length) fail();

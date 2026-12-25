@@ -1,4 +1,5 @@
-import { recruitmentView } from "../engine/recruitment";
+import { insight } from "../engine/audition";
+import { ownedInsight, recruitmentView } from "../engine/recruitment";
 import { planner } from "./officeView";
 import { report } from "../engine/finance";
 import { companySize } from "../engine/companySize";
@@ -138,6 +139,7 @@ export function project(w: World, saveId?: string) {
       .filter((m) => m.leaderFlag)
       .map((m) => m.personId),
   );
+  const unlocked = insight(w);
   const people: Entry[] = [];
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId],
@@ -151,6 +153,9 @@ export function project(w: World, saveId?: string) {
       c.groupId ? w.groups[c.groupId] : undefined,
       w,
     );
+    if (own && kind !== "員工" && unlocked) {
+      Object.assign(info.facts, { 人才洞察: ownedInsight(w, p) });
+    }
     info.grade = hits.grade(p.id, info.grade);
     if (p.retirement)
       Object.assign(info.facts, {

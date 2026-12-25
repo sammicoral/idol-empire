@@ -1,3 +1,4 @@
+import { interrupted } from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
 import { ChevronsRight } from "lucide-react";
 import {
@@ -37,6 +38,7 @@ export function TimeBar({
       stop.current = true;
     };
   }, []);
+  const waiting = !world.clock?.pending && interrupted(world);
   const legacy = hasLongTarget(world);
   const c = world.clock,
     pending = c?.agenda.find((a) => a.id === c.pending),
@@ -116,26 +118,30 @@ export function TimeBar({
         {c?.target ? (
           !pending && (
             <button
-              disabled={busy || !!progress}
+              disabled={waiting || busy || !!progress}
               onClick={() => run(undefined, true)}
             >
               停止
             </button>
           )
         ) : (
-          <button disabled={busy || !!progress} onClick={() => run("day")}>
+          <button
+            disabled={waiting || busy || !!progress}
+            onClick={() => run("day")}
+          >
             推進一日
           </button>
         )}
         <button
           className="advancePrimary"
-          disabled={busy || !!progress || !!pending}
+          disabled={waiting || busy || !!progress || !!pending}
           onClick={() => run(c?.target ? undefined : "week")}
         >
           <ChevronsRight size={16} />
           {c?.target ? resumeLabel : "推進至下週"}
         </button>
       </div>
+      {waiting && <small>請先處理選秀報告或完成親自試鏡</small>}
       {legacy && !pending && (
         <small>舊存檔目標超過七天，續行只完成當日結算。</small>
       )}

@@ -294,7 +294,12 @@ export function Dashboard({
           </p>
           {pending.slice(0, 3).map((t) => (
             <p key={t.id}>
-              {t.title} {t.deadline && " · " + t.deadline}
+              {t.id.startsWith("audition:") ? (
+                <a href={href(t.page)}>{t.title}</a>
+              ) : (
+                t.title
+              )}{" "}
+              {t.deadline && " · " + t.deadline}
             </p>
           ))}
           {notices.slice(0, 2).map((n) => (

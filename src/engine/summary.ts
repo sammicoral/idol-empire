@@ -51,7 +51,11 @@ export function validate(w: World) {
   if (
     company.debtKRW !== mode.debt * unit ||
     artists !== mode.artists ||
-    trainees !== mode.trainees ||
+    trainees !==
+      mode.trainees +
+        Object.values(w.contracts).filter(
+          (c) => c.terms && c.companyId === w.playerCompanyId,
+        ).length ||
     staff !== mode.staff
   )
     throw Error();

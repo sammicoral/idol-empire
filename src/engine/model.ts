@@ -34,7 +34,7 @@ export type Company = Entity<"company"> & {
   status: "active" | "distressed";
 };
 export type Role = "idol" | "soloist" | "trainee" | "staff";
-export type Person = Entity<"person"> & {
+export type Person = (Entity<"person"> | Entity<"talent">) & {
   trainedBy?: Company["id"];
   debutCompanyId?: Company["id"];
   legalName: string;
@@ -54,6 +54,13 @@ export type Person = Entity<"person"> & {
   opinion?: { pressure: number; confidence: number; requests: string[] };
 };
 type Contract = Entity<"contract"> & {
+  terms?: {
+    source: string;
+    allowance: number;
+    dorm: true;
+    dating: false;
+    guaranteed: false;
+  };
   salaryKRW?: number;
   trainer?: boolean;
   intensity?: "休息" | "低頻" | "正常" | "高強度";

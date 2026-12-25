@@ -1,3 +1,4 @@
+import { Prompt, type Control } from "./Audition";
 import { Recruitment } from "./Recruitment";
 import type { Options } from "../engine/recruitment";
 import { Calendar, Tasks, Reports } from "./Planner";
@@ -94,6 +95,7 @@ export function Layout({
   toggle,
   dateBar,
   management,
+  send,
   recruit,
   busy,
   sessionKey,
@@ -105,6 +107,7 @@ export function Layout({
   toggle: () => void;
   dateBar: React.ReactNode;
   management: React.ReactNode;
+  send: Control["send"];
   recruit: (o: Options) => Promise<void>;
   busy: boolean;
   sessionKey: string;
@@ -158,8 +161,11 @@ export function Layout({
     return () => window.removeEventListener("scroll", track);
   }, [visit]);
   const item = v.byId.get(route);
-  const page =
-    pages.includes(route) || route === "全站搜尋" || item ? route : "公司總覽";
+  const page = route.startsWith("人才招募/")
+    ? "人才招募"
+    : pages.includes(route) || route === "全站搜尋" || item
+      ? route
+      : "公司總覽";
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
@@ -167,7 +173,15 @@ export function Layout({
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
     if (page === "人才招募")
-      return <Recruitment v={v} submit={recruit} busy={busy} />;
+      return (
+        <Recruitment
+          send={send}
+          eventId={route.split("/")[1]}
+          v={v}
+          submit={recruit}
+          busy={busy}
+        />
+      );
     if (page === "練習生")
       return (
         <>
@@ -220,6 +234,7 @@ export function Layout({
   }
   return (
     <div className={"platform " + (prefs.collapsed ? "mini" : "")}>
+      <Prompt v={v} send={send} busy={busy} />
       <aside>
         <div className="rail">
           <a href={href("公司總覽")} className="logo">
@@ -293,7 +308,15 @@ export function Layout({
           ) : null}
           {important && page !== "通知中心" && (
             <div className="noticeStrip" role="status">
-              <a href={href("通知中心")}>重要通知 · {important.title}</a>
+              <a
+                href={href(
+                  important.page.startsWith("人才招募/")
+                    ? important.page
+                    : "通知中心",
+                )}
+              >
+                重要通知 · {important.title}
+              </a>
             </div>
           )}
           <div className="pageTitle">

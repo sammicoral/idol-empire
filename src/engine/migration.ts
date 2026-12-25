@@ -1,4 +1,4 @@
-import { initializeRecruitment } from "./recruitment";
+import { upgradeReports, initializeRecruitment } from "./recruitment";
 import { initializeNPC } from "./npc";
 import { activity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
@@ -10,7 +10,7 @@ export function migrate(input: World) {
     validate(input);
     if (input.npc)
       return input.recruitment
-        ? input
+        ? upgradeReports(input)
         : { ...input, recruitment: initializeRecruitment(input) };
     const upgraded = { ...input, companies: structuredClone(input.companies) };
     initializeNPC(upgraded);
