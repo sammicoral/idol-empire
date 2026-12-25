@@ -3,11 +3,11 @@ import { appearance, charm } from "./initialSkills";
 
 // Reference intervals for primary and supporting disciplines, not hard limits.
 const bands = [
-  [25, 39, 10, 35],
-  [40, 59, 20, 45],
-  [60, 74, 20, 50],
-  [75, 89, 30, 65],
-  [90, 99, 35, 80],
+  [30, 44, 10, 35],
+  [45, 59, 25, 50],
+  [60, 74, 30, 60],
+  [75, 89, 40, 70],
+  [90, 99, 45, 80],
 ] as const;
 
 export function talentBand(years: number, roll: number) {
@@ -23,6 +23,22 @@ function bell(int: Draw, lo: number, hi: number) {
     0,
     Math.min(99, Math.round((lo + hi) / 2 + 0.6 * (hi - lo) * z)),
   );
+}
+
+// Reuse the original stream including its conditional upper-tail draw.
+// Recover the same old integer draws from the underlying 32-bit samples.
+function recruitmentCharm(int: Draw) {
+  const samples: number[] = [];
+  charm((min, max) => {
+    const u = int(0, 0xffffffff) / 0x100000000;
+    samples.push(u);
+    return min + Math.floor(u * (max - min + 1));
+  });
+  const band = [1, 10, 25, 50, 75, 92, 99, 100].findIndex(
+    (end) => samples[0] * 100 < end,
+  );
+  const low = [0, 20, 40, 50, 60, 70, 80, 90][band];
+  return low + Math.floor(samples[1] * (band < 2 ? 20 : 10));
 }
 
 export function talentSkills(int: Draw, years: number) {
@@ -43,5 +59,5 @@ export function talentSkills(int: Draw, years: number) {
     const strong = style > 95 || i === first || (style > 50 && i === second);
     return strong ? bell(int, lo, hi) : bell(int, otherLo, otherHi);
   });
-  return [...core, look, charm(int)];
+  return [...core, look, recruitmentCharm(int)];
 }
