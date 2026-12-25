@@ -1,5 +1,8 @@
 import {
+  recommend,
   combine,
+  observed,
+  distribute,
   skills,
   draw,
   publicAcceptance,
@@ -288,7 +291,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByText("開始試鏡", { exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("h2")).toBeFocused();
-  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "92px");
+  await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "80px");
+  await expect(dialog.getByText("選擇本公司的原因")).toBeVisible();
   await expect(dialog.getByText("要求表演")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(dialog.getByText("個人資料", { exact: true })).toBeFocused();
@@ -332,7 +336,13 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.evaluate((h) => (location.hash = h), href("財務總覽"));
   await expect(page).toHaveURL(/audition/);
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("試鏡第1／5日");
+  const n = Number((await dialog.innerText()).match(/今日第1／(\d+)位/)![1]);
   await dialog.getByText("通過試鏡", { exact: true }).click();
+  for (let i = 2; i <= n; i++) {
+    await expect(dialog).toContainText("今日第" + i + "／" + n + "位");
+    await dialog.getByText("未通過試鏡", { exact: true }).click();
+  }
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
   await page.getByRole("button", { name: "推進至下週" }).click();
@@ -436,23 +446,37 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
     }
   }
   run({ type: "plan", personal: ids, accompany: true });
-  for (const id of ids) {
-    run({ type: "start", id });
-    if (id === ids[0]) {
-      expect(() => begin(w, "day")).toThrow();
-      expect(() => run({ type: "delegate" })).toThrow();
-      run({ type: "act", action: "潛力評估" });
-      expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
-      run({ type: "act", action: "歌唱表演" });
-      const saved = state();
-      w = migrate(JSON.parse(JSON.stringify(w)));
-      expect(state()).toEqual(saved);
-      expect(() => run({ type: "act", action: "潛力評估" })).toThrow();
+  for (const day of state().days!) {
+    if (day.date !== w.gameDate) days(1);
+    expect(w.gameDate).toBe(day.date);
+    run({ type: "start", id: day.ids[0] });
+    for (const id of day.ids) {
+      expect(state().active).toBe(id);
+      if (id === ids[0]) {
+        expect(() => begin(w, "day")).toThrow();
+        expect(() => run({ type: "delegate" })).toThrow();
+        run({ type: "act", action: "潛力評估" });
+        expect(state().entries[id].grades.length).toBeGreaterThanOrEqual(5);
+        run({ type: "act", action: "歌唱表演" });
+        run({ type: "act", action: "實力評估" });
+        const assessed = state().entries[id];
+        expect(assessed.estimates[0][0]).toBeLessThanOrEqual(
+          assessed.lowest![0],
+        );
+        expect(assessed.estimates[0][1]).toBeGreaterThanOrEqual(
+          w.recruitment!.candidates[id].skills[0],
+        );
+        const saved = state();
+        w = migrate(JSON.parse(JSON.stringify(w)));
+        expect(state()).toEqual(saved);
+        expect(() => run({ type: "act", action: "潛力評估" })).toThrow();
+      }
+      run({ type: "decide", pass: true });
+      expect(() => run({ type: "start", id })).toThrow();
     }
-    run({ type: "decide", pass: true });
-    expect(() => run({ type: "start", id })).toThrow();
+    expect(state().active).toBeUndefined();
   }
-  days(5);
+  days(1);
   expect(state().popup).toBe("試鏡結果");
   run({ type: "dismiss" });
   run({ type: "invite", ids: ids.slice(0, -2), allowance: 500000 });
@@ -467,7 +491,7 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
   for (const a of legacyEntries) delete a.publicCurve;
   const target = ids.slice(0, -2).find((id) => {
     const roll = draw(w, key + id + "回覆")(1, 10000);
-    return roll > 5000 && roll < 9500;
+    return roll > 10 && publicAcceptance(roll / 100 - 0.1) > roll / 100;
   })!;
   expect(target).toBeTruthy();
   const old = state().entries[target];
@@ -545,7 +569,7 @@ test("非常緊張的首次重大失誤沒有估值，重試一次且同檔可�
   const retry = perform(mistake);
   expect(record(retry)).toEqual(record(perform(mistake)));
   const [lo, hi] = record(retry).estimates[0];
-  expect(hi).toBe(Math.min(lo + 20, 100));
+  expect(hi - lo).toBe(Math.max(15, t.skills[0] - record(retry).lowest![0]));
   expect(() => perform(retry)).toThrow();
 });
 
@@ -565,6 +589,16 @@ test("人才洞察只計不同親自決定者，初篩永不揭露", () => {
   expect(insight(w)).toBe(false);
   entries.extra.personal = true;
   expect(insight(w)).toBe(true);
+  const planned = command(command(w, e.id, { type: "dismiss" }), e.id, {
+    type: "plan",
+    personal: [t.id],
+    accompany: false,
+  });
+  const started = command(planned, e.id, { type: "start", id: t.id });
+  const performed = command(started, e.id, { type: "act", action: "舞蹈表演" });
+  const range =
+    performed.recruitment!.events[0].process!.entries[t.id].estimates[1];
+  expect(range[1] - range[0]).toBe(10);
   expect(reportView(e, t, true).record?.insight).toBeUndefined();
   example.personal = true;
   example.pass = false;
@@ -586,7 +620,7 @@ test("舊版篩選中選秀只收一次費用，混合委派保留親自決定�
   const start = command(w, e.id, { type: "dismiss" });
   const mixed = command(start, e.id, {
     type: "plan",
-    personal: ids.slice(0, 2),
+    personal: [ids[0], ids.at(-1)!],
     accompany: false,
   });
   const active = command(mixed, e.id, { type: "start", id: ids[0] });
@@ -607,11 +641,20 @@ test("舊版篩選中選秀只收一次費用，混合委派保留親自決定�
     accompany: false,
   });
   let final = personal;
-  for (const id of ids)
-    final = command(command(final, e.id, { type: "start", id }), e.id, {
-      type: "decide",
-      pass: false,
-    });
+  for (const day of personal.recruitment!.events[0].process!.days!) {
+    if (final.gameDate !== day.date) {
+      const step = begin(final, "week");
+      runner(step)(7);
+      expect(step.gameDate).toBe(day.date);
+      expect(step.clock.target).toBeUndefined();
+      final = migrate(step);
+    }
+    final = command(final, e.id, { type: "start", id: day.ids[0] });
+    for (const id of day.ids) {
+      expect(final.recruitment!.events[0].process!.active).toBe(id);
+      final = command(final, e.id, { type: "decide", pass: false });
+    }
+  }
   const result = begin(final, "week");
   expect(runner(result)(7)).toBe("blocked");
   expect(result.recruitment!.events[0].process!.closed).toBe("2020-01-17");
@@ -718,6 +761,7 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   const width = (i: number) =>
     entry().estimates[i][1] - entry().estimates[i][0];
   const initial = width(3);
+  expect(initial).toBe(15);
   act("個人魅力");
   const charm = width(4);
   act("興趣");
@@ -725,7 +769,14 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   const first = entry().estimates[prepared];
   act("自由表演");
   expect(entry().log.自由表演).toContain(skill);
-  expect(entry().estimates[prepared]).toEqual(combine(first, free));
+  expect(entry().estimates[prepared]).toEqual(
+    combine(
+      first,
+      free,
+      entry().lowest![prepared],
+      w.recruitment!.candidates[id].skills[prepared],
+    ),
+  );
   expect(width(3)).toBeLessThan(initial);
   const before = structuredClone(entry());
   w = command(w, e.id, { type: "decide", pass: true });
@@ -737,4 +788,138 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   expect(view.estimates).toEqual(before.estimates);
   expect(view.log).toEqual(before.log);
   expect(view).not.toHaveProperty("prepared");
+});
+
+test("三種試鏡日程平均分配，部門逐日判定、到期才公布", () => {
+  const base = game();
+  for (const [size, count, expected] of [
+    ["小型", 8, [3, 3, 2]],
+    ["中型", 16, [4, 3, 3, 3, 3]],
+    ["大型", 39, [6, 6, 6, 6, 5, 5, 5]],
+  ] as const) {
+    expect(
+      distribute(
+        Array.from({ length: count }, (_, i) => String(i)),
+        expected.length,
+        base.gameDate,
+        [],
+      ).map((d) => d.ids.length),
+    ).toEqual(expected);
+    const w = begin(
+      launch(base, { ...opts, size, region: "國內", gender: "不限" }),
+      "week",
+    );
+    runner(w)(7);
+    const id = w.recruitment!.events[0].id;
+    let state = command(command(w, id, { type: "dismiss" }), id, {
+      type: "plan",
+      personal: [],
+      accompany: false,
+    });
+    const process = () => state.recruitment!.events[0].process!;
+    let done = 0;
+    for (const day of process().days!) {
+      expect(process().result).toBeUndefined();
+      expect(
+        Object.values(process().entries).filter((a) => a.decided),
+      ).toHaveLength(done);
+      expect(
+        project(state).recruitment.events[0].candidates!.every(
+          (t) => t.record?.pass === undefined,
+        ),
+      ).toBe(true);
+      const d = begin(state, "day");
+      runner(d)(1);
+      state = d;
+      done += day.ids.length;
+    }
+    expect(process().popup).toBe("試鏡結果");
+    for (const a of Object.values(process().entries)) {
+      expect(a.grades).toHaveLength(Object.keys(a.estimates).length);
+      expect(a.log.個性評估).toBeTruthy();
+      expect(
+        Object.keys(a.log).some(
+          (k) => k.includes("代辦") || k === "主管綜合評語",
+        ),
+      ).toBe(true);
+    }
+    validate(state);
+  }
+});
+
+test("有效表演含真值與最低分，洞察縮窄，邊界平移", () => {
+  for (const width of [10, 15, 30, 35])
+    for (const value of [0, 4, 45, 98, 100])
+      for (const loss of [0, 3, 20]) {
+        const score = Math.max(0, value - loss);
+        for (const u of [0, 0.5, 1]) {
+          const [l, h] = observed(value, score, width, u);
+          expect(l >= 0 && l <= score && h >= value && h <= 100).toBe(true);
+          expect(h - l).toBe(Math.max(width, value - score));
+        }
+      }
+  expect(combine([35, 50], [40, 55], 42, 45)).toEqual([40, 50]);
+  expect(combine([40, 50], [44, 54], 42, 45)).toEqual([42, 50]);
+  expect(combine([30, 45], [45, 60], 45, 45)).toEqual([42, 48]);
+});
+
+test("部門僅依觀察資料判斷五種例外，專項限指定方向", () => {
+  const base = ["低", "低", "低", "低", "低"];
+  const weak: Record<number, [number, number]> = {
+    0: [0, 10],
+    1: [0, 10],
+    2: [0, 10],
+    3: [0, 10],
+    4: [0, 10],
+  };
+  expect(recommend("不限", weak, base, 30, 50).pass).toBe(false);
+  expect(recommend("不限", { ...weak, 3: [75, 85] }, base, 30, 50).pass).toBe(
+    true,
+  );
+  expect(
+    recommend("不限", { ...weak, 5: [70, 80] }, [...base, "低"], 30, 50).pass,
+  ).toBe(true);
+  expect(recommend("不限", { ...weak, 4: [60, 70] }, base, 90, 50).pass).toBe(
+    true,
+  );
+  expect(
+    recommend("不限", weak, ["極高", "高", "高", "低", "低"], 30, 50).pass,
+  ).toBe(true);
+  expect(
+    recommend("均衡", weak, ["極高", "極高", "低", "低", "低"], 30, 50).pass,
+  ).toBe(true);
+  for (const focus of ["Dance", "不限", "均衡"] as const)
+    expect(recommend(focus, { ...weak, 1: [65, 75] }, base, 30, 50).pass).toBe(
+      focus === "Dance",
+    );
+});
+
+test("舊版已交辦的決定與原公布日不因更新而重算", () => {
+  const w = begin(launch(game(), opts), "week");
+  runner(w)(7);
+  const e = w.recruitment!.events[0],
+    key = e.id;
+  const planned = command(command(w, key, { type: "dismiss" }), key, {
+    type: "plan",
+    personal: [],
+    accompany: false,
+  });
+  const p = planned.recruitment!.events[0].process!;
+  delete p.days;
+  planned.clock!.agenda = planned.clock!.agenda.filter(
+    (a) => !a.id.startsWith(key + ":trial:"),
+  );
+  for (const a of Object.values(p.entries)) {
+    a.pass = false;
+    a.personal = false;
+    a.decided = planned.gameDate;
+    a.log.部門試鏡 = "依個別實力區間評選";
+  }
+  const old = migrate(JSON.parse(JSON.stringify(planned)));
+  const week = begin(old, "week");
+  runner(week)(7);
+  const released = week.recruitment!.events[0].process!;
+  expect(released.entries).toEqual(p.entries);
+  expect(released.result).toBe(p.end);
+  validate(week);
 });

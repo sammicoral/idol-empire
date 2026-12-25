@@ -100,12 +100,19 @@ function Trial({ e, busy, send }: Props) {
   const [view, review] = useState("");
   const keys = Object.keys(a.log);
   const current = view || keys.at(-1);
-  const progress = list.filter((x) => x.record?.pass !== undefined).length + 1;
+  const progress = e.completed + 1;
   return (
     <Modal focusTitle locked close={() => {}} title="正式試鏡">
       <section className="recruit trial">
         <div className="trialBody">
+          {e.daily && (
+            <b>
+              試鏡第{e.daily.index}／{e.daily.count}日 · 今日第
+              {e.daily.position}／{e.daily.total}位
+            </b>
+          )}
           <div className="trialProgress">
+            整體進度
             {String(progress).padStart(2, "0")}／{list.length}
             <progress
               aria-label="試鏡進度"
@@ -149,7 +156,10 @@ function Trial({ e, busy, send }: Props) {
               ))}
           </div>
           {tab === "觀察" && (
-            <small>請先提問或表演。個人魅力需表演，失誤反應需發生失誤。</small>
+            <small>
+              請先提問或表演。個人魅力需表演，
+              {!a.mistake && "尚無失誤可供觀察。"}
+            </small>
           )}
           <div className="channels">
             {actions[tab].map((k) => (
@@ -163,7 +173,7 @@ function Trial({ e, busy, send }: Props) {
                   return run({ type: "act", action: k });
                 }}
               >
-                {k}
+                {k === "選擇公司的原因" ? "選擇本公司的原因" : k}
                 {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
               </button>
             ))}
@@ -266,7 +276,9 @@ export function Report({
                 ? a.pass === undefined
                   ? e.active === t.id
                     ? "試鏡中"
-                    : "尚未試鏡"
+                    : e.scheduled
+                      ? "等待統一公布"
+                      : "尚未試鏡"
                   : a.pass
                     ? "通過試鏡"
                     : "未通過試鏡"
@@ -327,7 +339,7 @@ export function Report({
             </button>
           )}
         </div>
-        {e.end && a?.pass === undefined && !e.closed && (
+        {!e.scheduled && e.end && a?.pass === undefined && !e.closed && (
           <button
             disabled={busy}
             onClick={() => run({ type: "start", id: t.id })}
@@ -437,9 +449,18 @@ export function Report({
           ) : (
             <>
               <p>
-                試鏡完成 {list.length - left.length} / {list.length}{" "}
-                {e.end && " · " + e.end + " 公布結果"}
+                {e.scheduled ? "試鏡進行中" : "試鏡完成"} {e.completed} /{" "}
+                {list.length} {e.end && " · " + e.end + " 公布結果"}
               </p>
+              {e.daily?.next && (
+                <button
+                  className="auditionCTA"
+                  disabled={busy}
+                  onClick={() => run({ type: "start", id: e.daily!.next })}
+                >
+                  開始試鏡
+                </button>
+              )}
               <div className="channels">
                 <select
                   aria-label="候選人排序"
@@ -497,7 +518,7 @@ export function Report({
                   </div>
                 </>
               ) : (
-                left.length > 0 && (
+                (e.scheduled ? e.remainingPersonal : left.length > 0) && (
                   <button
                     disabled={busy}
                     onClick={() => run({ type: "delegate" })}

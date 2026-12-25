@@ -2,6 +2,8 @@ import {
   draw,
   reveal,
   trialDays,
+  daily,
+  distribute,
   screen,
   progress,
   reportView,
@@ -337,16 +339,30 @@ export function launch(
   );
   return next;
 }
-function fit(t: Talent, f: Options["focus"]) {
-  const [v, d, r] = t.skills;
-  return {
-    不限: 0,
-    Vocal: v,
-    Dance: d,
-    Rap: r,
-    創作: t.creation ?? 0,
-    均衡: Math.min(v, d, r),
-  }[f];
+// Screening only sees present skills and the live observation.
+function fit(t: Talent, f: Options["focus"], roll: number) {
+  const core = t.skills.slice(0, 4);
+  const mean = core.reduce((a, b) => a + b) / 4;
+  const [, , , , looks, charm] = t.skills;
+  if (f === "不限" || f === "均衡") {
+    const feature =
+      f === "不限"
+        ? Math.max(...core, t.creation ?? 0)
+        : (mean + Math.min(...core)) / 2;
+    return (
+      0.35 * mean + 0.25 * feature + 0.2 * looks + 0.15 * charm + 0.05 * roll
+    );
+  }
+  const i = ["Vocal", "Dance", "Rap"].indexOf(f);
+  const other = core.filter((_, j) => i !== j);
+  const target = i < 0 ? (t.creation ?? 0) : core[i];
+  return (
+    0.5 * target +
+    (0.2 * other.reduce((a, b) => a + b)) / other.length +
+    0.15 * looks +
+    0.1 * charm +
+    0.05 * roll
+  );
 }
 // Replace containers on day transitions so earlier settlement snapshots stay immutable.
 export function recruitmentDay(w: World) {
@@ -362,8 +378,13 @@ export function recruitmentDay(w: World) {
     const candidates: Recruitment["candidates"] = { ...r.candidates };
     const chosen = available(r, w)
       .filter((t) => eligible(t, e, date))
-      .map((t) => ({ t, score: fit(t, e.focus) + rng.int(0, 100) }))
-      .sort((a, b) => b.score - a.score)
+      .map((t) => ({ t, score: fit(t, e.focus, rng.int(0, 100)) }))
+      .sort(
+        (a, b) =>
+          (e.focus === "創作"
+            ? Number(b.t.creation !== null) - Number(a.t.creation !== null)
+            : 0) || b.score - a.score,
+      )
       .slice(0, rng.int(rule.min, rule.max));
     if (chosen.length < rule.min) throw Error("選秀人才不足");
     const candidateIds: string[] = chosen.map(({ t }) => {
@@ -385,7 +406,12 @@ export function recruitmentDay(w: World) {
   }
   w.recruitment = r;
   for (const e of r.events) {
-    if (!e.process?.end || e.process.closed || e.process.end > date) continue;
+    if (
+      !e.process?.end ||
+      e.process.closed ||
+      (!e.process.days && e.process.end > date)
+    )
+      continue;
     const draft = structuredClone(e);
     w.recruitment = {
       ...w.recruitment!,
@@ -439,6 +465,14 @@ export function recruitmentView(w: World) {
           closed: e.legacy || !!e.process?.closed,
           popup: w.clock?.pending ? undefined : e.process?.popup,
           active: e.process?.active,
+          daily: daily(e.process, w.gameDate),
+          scheduled: !!e.process?.days,
+          remainingPersonal: e.process?.days?.some((d) =>
+            d.personal.some((id) => e.process!.entries[id].pass === undefined),
+          ),
+          completed: Object.values(e.process?.entries ?? {}).filter(
+            (a) => a.pass !== undefined,
+          ).length,
           manager: e.process?.manager !== undefined,
           end: e.process?.end,
           result: e.process?.result,
@@ -688,6 +722,28 @@ export function validateRecruitment(w: World) {
         (!p.end || p.result !== p.end || p.deadline !== plusDays(p.result, 6)))
     )
       fail();
+    if (p.days) {
+      const n = trialDays[e.size];
+      if (!p.end || !Array.isArray(p.days) || p.days.length !== n) fail();
+      const expected = distribute(e.candidateIds!, n, plusDays(p.end!, -n), []);
+      for (const [i, d] of p.days.entries()) {
+        if (
+          d.date !== expected[i].date ||
+          JSON.stringify(d.ids) !== JSON.stringify(expected[i].ids) ||
+          !Array.isArray(d.personal) ||
+          new Set(d.personal).size !== d.personal.length ||
+          d.personal.some((id) => !d.ids.includes(id)) ||
+          d.ids.some((id) =>
+            d.date < w.gameDate
+              ? p.entries[id].decided !== d.date
+              : p.entries[id].decided !== undefined &&
+                p.entries[id].decided !== d.date,
+          )
+        )
+          fail();
+      }
+      if (p.active && p.active !== daily(p, w.gameDate)?.next) fail();
+    }
     for (const id of e.candidateIds!) {
       const a = p.entries[id],
         o = a?.offer;
@@ -695,6 +751,14 @@ export function validateRecruitment(w: World) {
         !a ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
+        (a.slip !== undefined && ![0, 1, 2, 5].includes(a.slip)) ||
+        (a.lowest !== undefined &&
+          (!a.lowest ||
+            typeof a.lowest !== "object" ||
+            Object.entries(a.lowest).some(
+              ([i, v]) =>
+                !/^[0-5]$/.test(i) || !Number.isInteger(v) || v < 0 || v > 100,
+            ))) ||
         (a.prepared !== undefined && ![0, 1, 2].includes(a.prepared)) ||
         (a.publicCurve !== undefined && a.publicCurve !== true) ||
         (o?.message !== undefined &&

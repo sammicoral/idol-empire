@@ -27,6 +27,7 @@ type Range = [number, number];
 type Entry = {
   portrait: string;
   prepared?: number;
+  lowest?: Record<number, number>;
   publicCurve?: true;
   interest?: number[];
   overall: Range;
@@ -36,6 +37,7 @@ type Entry = {
   log: Record<string, string>;
   retry?: string;
   mistake?: boolean;
+  slip?: number;
   personal?: boolean;
   pass?: boolean;
   decided?: string;
@@ -52,6 +54,7 @@ type Entry = {
 };
 export type Process = {
   entries: Record<string, Entry>;
+  days?: { date: string; ids: string[]; personal: string[] }[];
   popup?: "初步篩選報告" | "試鏡結果";
   active?: string;
   end?: string;
@@ -100,14 +103,17 @@ export function grade(value: number, x: number, roll: number, up: boolean) {
   const sign = i < d ? 1 : i + d >= grades.length ? -1 : up ? 1 : -1;
   return grades[i + sign * d];
 }
+function managerWidth(x?: number) {
+  return Math.round(
+    x === undefined ? 35 : interpolate(x, [30, 25, 20, 15, 10, 10]),
+  );
+}
 export function estimate(
   value: number,
   x: number | undefined,
   u: number,
 ): Range {
-  const width = Math.round(
-    x === undefined ? 35 : interpolate(x, [30, 25, 20, 15, 10, 10]),
-  );
+  const width = managerWidth(x);
   const low = Math.max(
     0,
     Math.min(100 - width, Math.round(value - width * (0.15 + 0.7 * u))),
@@ -189,16 +195,49 @@ function prepare(w: World, e: Audition, t: Talent) {
   return weights.findIndex((weight) => (roll -= weight) <= 0);
 }
 
-// Preserve the overlap without narrowing two observations to an exact score.
-export function combine(previous: Range | undefined, next: Range): Range {
-  if (!previous) return next;
-  const low = Math.max(previous[0], next[0]),
-    high = Math.min(previous[1], next[1]);
-  if (high - low >= 4) return [low, high];
-  const start = Math.max(0, Math.min(96, Math.floor((low + high) / 2) - 2));
-  return [start, start + 4];
+// The true value is the upper anchor: performances can only lose points.
+export function observed(
+  value: number,
+  score: number,
+  width: number,
+  u: number,
+): Range {
+  const span = Math.max(width, value - score);
+  const lo = Math.max(0, value - span),
+    hi = Math.min(score, 100 - span);
+  const start = lo + Math.round((hi - lo) * u);
+  return [start, start + span];
 }
-
+export function combine(
+  previous: Range | undefined,
+  next: Range,
+  minimum = 100,
+  actual = 0,
+): Range {
+  const low = Math.min(minimum, Math.max(previous?.[0] ?? 0, next[0]));
+  const high = Math.max(actual, Math.min(previous?.[1] ?? 100, next[1]));
+  if (high - low >= 6) return [low, high];
+  const start = Math.max(0, Math.min(94, Math.floor((low + high) / 2) - 3));
+  return [start, start + 6];
+}
+function playerWidth(w: World) {
+  return insight(w) ? 10 : 15;
+}
+function priorScores(a: Entry) {
+  if (a.lowest) return a.lowest;
+  const scores: Record<number, number> = {};
+  // Only unfinished legacy interviews lack structured performance scores.
+  for (const k of actions.表演) {
+    const match = a.log[k]?.match(
+      /(歌唱|舞蹈|Rap|表現力|創作) (\d+) 分 · 預估/,
+    );
+    if (match) {
+      const i = skills.indexOf(match[1]);
+      scores[i] = Math.min(scores[i] ?? 100, Number(match[2]));
+    }
+  }
+  return (a.lowest = scores);
+}
 function evidence(w: World, e: Audition, id: string) {
   const a = e.process!.entries[id],
     list = values(w.recruitment!.candidates[id]);
@@ -206,13 +245,18 @@ function evidence(w: World, e: Audition, id: string) {
     (k) => a.log[k] && k !== a.retry,
   ).length;
   function refine(i: number, count: number) {
-    const width = Math.max(6, 22 - 2 * count);
+    const width = Math.max(6, playerWidth(w) - 2 * (count - 1));
     const offset = draw(w, e.id + id + "/觀察" + i)(25, 75) / 100;
     const low = Math.max(
       0,
       Math.min(100 - width, Math.round(list[i] - width * offset)),
     );
-    a.estimates[i] = combine(a.estimates[i], [low, low + width]);
+    a.estimates[i] = combine(
+      a.estimates[i],
+      [low, low + width],
+      a.lowest?.[i],
+      list[i],
+    );
   }
   if (performed) refine(3, performed);
   if (a.log.個人魅力)
@@ -289,16 +333,33 @@ function act(w: World, e: Audition, id: string, k: string) {
     ) {
       a.retry = k;
       a.mistake = true;
+      a.slip = i;
       a.log[k] =
         opening + skills[i] + " · 重大失誤，0 分，無法推估。可重新表演一次";
       return;
     }
     let loss = retry ? int(0, 20) : int([0, 0, 3, 5][n], [0, 2, 5, 10][n]);
     if (free && loss > 0 && int(1, 100) <= 20) loss--;
-    if (loss > 0) a.mistake = true;
+    if (loss > 0) {
+      a.mistake = true;
+      a.slip = i;
+    }
     const score = Math.max(0, list[i] - loss);
-    const range: Range = [score, Math.min(100, score + (retry ? 20 : 10))];
-    a.estimates[i] = combine(a.estimates[i], range);
+    const range = observed(
+      list[i],
+      score,
+      playerWidth(w),
+      int(0, 10000) / 10000,
+    );
+    const scores = priorScores(a);
+    const first = scores[i] === undefined && !a.log.實力評估;
+    scores[i] = Math.min(scores[i] ?? 100, score);
+    a.estimates[i] = combine(
+      first ? undefined : a.estimates[i],
+      range,
+      scores[i],
+      list[i],
+    );
     a.log[k] =
       opening +
       (retry ? "首次重大失誤 0 分，重新表演 " : "") +
@@ -324,7 +385,22 @@ function act(w: World, e: Audition, id: string, k: string) {
       nerves[n],
       style + "，" + attitude,
       performance(4, list[4], 0, n, int(0, 999)),
-      n >= 2 ? "停頓後重新調整呼吸" : "很快恢復節奏",
+      a.retry
+        ? "停下來後主動詢問，能不能從頭再試一次。"
+        : n === 3
+          ? "出錯後望向評審席，接下來幾秒明顯沒了把握。"
+          : style === "外向"
+            ? "結束時主動提到剛才的失誤，笑著說下次會注意。"
+            : style === "謹慎" && n >= 2
+              ? "結束後還在小聲確認剛才出錯的地方。"
+              : ([
+                  "換了個地方吸氣，下一句就接回原來的拍子。",
+                  "縮小步幅重新站穩，下一個重拍就跟上了。",
+                  "把下一句的重音挪了一下，順勢找回原本的 Flow。",
+                  null,
+                  null,
+                  "示範卡住後，從上一個樂句重新接了下去。",
+                ][a.slip ?? -1] ?? "短暫遲疑了一下，隨即繼續表演。"),
     ][o];
     return;
   }
@@ -336,12 +412,151 @@ function act(w: World, e: Audition, id: string, k: string) {
     a.log[k] = "已逐項記錄潛力等級";
   } else if (k === "實力評估") {
     list.forEach((v, i) => {
-      a.estimates[i] ??= estimate(v, x, int(0, 10000) / 10000);
+      const low = priorScores(a)[i] ?? v;
+      const width = managerWidth(x);
+      const review = observed(v, low, width, int(0, 10000) / 10000);
+      a.estimates[i] = combine(a.estimates[i], review, low, v);
     });
     a.log[k] = "已補充個別能力區間";
   } else a.log[k] = style + "，" + attitude + "。" + recovery;
 }
-function delegate(w: World, e: Audition, keep: string[]) {
+export function distribute(
+  ids: string[],
+  count: number,
+  date: string,
+  personal: string[],
+) {
+  let offset = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const size =
+      Math.floor(ids.length / count) + Number(i < ids.length % count);
+    const group = ids.slice(offset, (offset += size));
+    return {
+      date: plusDays(date, i),
+      ids: group,
+      personal: group.filter((id) => personal.includes(id)),
+    };
+  });
+}
+export function daily(p: Process | undefined, date: string) {
+  const day = p?.days?.find((d) => d.date === date);
+  if (!p || !day) return;
+  const remaining = day.personal.filter(
+    (id) => p.entries[id].pass === undefined,
+  );
+  return {
+    index: p.days!.indexOf(day) + 1,
+    count: p.days!.length,
+    total: day.personal.length,
+    position: day.personal.length - remaining.length + 1,
+    next: remaining[0],
+  };
+}
+function updateDays(w: World, e: Audition) {
+  const p = e.process!;
+  for (const [i, d] of p.days!.entries()) {
+    if (d.date < w.gameDate) continue;
+    const suffix = "trial:" + i;
+    const label =
+      "試鏡第" +
+      (i + 1) +
+      "日 · " +
+      d.ids.length +
+      " 位" +
+      (d.personal.length
+        ? "（親自 " + d.personal.length + " 位）"
+        : "（部門）");
+    const item = w.clock!.agenda.find((a) => a.id === e.id + ":" + suffix);
+    if (!item) schedule(w, e, suffix, d.date, label, d.personal.length ? 2 : 4);
+    else if (!item.outcome) {
+      item.level = d.personal.length ? 2 : 4;
+      item.title = e.name + " · " + label;
+    }
+  }
+  const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
+  task.title = e.name + " · 試鏡進行中，" + p.end + " 公布結果";
+  if (daily(p, w.gameDate)?.next) delete w.clock!.target;
+}
+// The decision receives observations only. Neither a Talent nor a World is available here.
+export function recommend(
+  focus: Audition["focus"],
+  estimates: Record<number, Range>,
+  labels: string[],
+  looks: number,
+  attitude: number,
+) {
+  const mid = Object.values(estimates).map(([l, h]) => (l + h) / 2);
+  const core = mid.slice(0, 4);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const target = ["Vocal", "Dance", "Rap", "", "", "創作"].indexOf(focus);
+  const directed = target >= 0,
+    balanced = focus === "均衡";
+  const general = balanced ? (mean(core) + Math.min(...core)) / 2 : mean(core);
+  const peak = Math.max(...core, mid[5] ?? 0);
+  const best = mid.indexOf(peak);
+  const specialty = directed ? (mid[target] ?? 0) : peak;
+  const potential = labels.map(
+    (label) => [19.5, 44.5, 54.5, 64.5, 79.5, 95][grades.indexOf(label)],
+  );
+  const future = directed
+    ? 0.6 * mean(potential) + 0.4 * (potential[target] ?? 0)
+    : mean(potential);
+  const score =
+    (directed ? 0.15 : balanced ? 0.4 : 0.3) * general +
+    (directed ? 0.35 : balanced ? 0.05 : 0.15) * specialty +
+    0.25 * future +
+    (directed ? 0.1 : 0.15) * looks +
+    0.1 * mid[4] +
+    0.05 * attitude;
+  const top = labels.filter((g) => g === "極高").length;
+  const high = labels.filter((g) => g === "高").length;
+  const exception =
+    Math.max(...core) >= 80
+      ? skills[core.indexOf(Math.max(...core))] + "的完成度突出"
+      : mid[5] >= 75
+        ? "創作實力突出"
+        : looks >= 90 && mid[4] >= 65
+          ? "外貌和舞台吸引力兼具"
+          : top >= 2 || (top === 1 && high >= 2)
+            ? "多項潛力評估很高"
+            : directed && specialty >= 70
+              ? skills[target] + "符合本次專項需求"
+              : "";
+  const borderline =
+    score >= 55 &&
+    (directed
+      ? specialty >= 60
+      : balanced
+        ? Math.min(...core) >= 45
+        : peak >= 65 || future >= 75);
+  const pass = score >= 60 || !!exception || borderline;
+  const why =
+    exception ||
+    (directed && specialty >= 60
+      ? skills[target] + "符合招募方向"
+      : balanced && Math.min(...core) >= 45
+        ? "各項基本功相對均衡"
+        : future >= 75
+          ? "多項能力值得長期培養"
+          : peak >= 65
+            ? skills[best] + "是目前的強項"
+            : pass
+              ? "整體評估符合培育條件"
+              : "現階段的綜合表現仍未達本次要求");
+  const weak = core.indexOf(Math.min(...core));
+  const advice =
+    core[weak] < 40 ? "後續需要加強" + skills[weak] + "基礎。" : "";
+  const verdict =
+    score >= 80
+      ? "強烈推薦錄取"
+      : score >= 70
+        ? "推薦錄取"
+        : pass
+          ? "建議通過試鏡"
+          : "本次不建議錄取";
+  return { pass, comment: why + "，" + verdict + "。" + advice };
+}
+function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
   const p = e.process!;
   for (const [id, a] of Object.entries(p.entries)) {
     if (a.pass !== undefined || keep.includes(id)) continue;
@@ -351,14 +566,31 @@ function delegate(w: World, e: Audition, keep: string[]) {
       (v, i) =>
         (a.estimates[i] = estimate(v, p.manager, int(0, 10000) / 10000)),
     );
-    const scores = Object.values(a.estimates).map(([l, h]) => (l + h) / 2);
-    a.pass =
-      Math.max(...scores.slice(0, 3)) >= 48 ||
-      scores.slice(0, 5).reduce((a, b) => a + b) / 5 >= 45 ||
-      scores[5] >= 65;
+    const t = w.recruitment!.candidates[id];
+    a.grades = potentials(t).map((v) =>
+      grade(v, p.manager ?? 0, int(0, 999999) / 10000, !!int(0, 1)),
+    );
+    const { style, team, n } = traits(w, t);
+    const attitude = 65 + (team ? 5 : 0) + (style === "好奇" ? 5 : 0) - n * 4;
+    a.log.個性評估 =
+      style +
+      "，" +
+      nerves[n] +
+      "。" +
+      (team ? "重視合練默契。" : "偏好先獨立練習。");
+    const decision = recommend(
+      e.focus,
+      a.estimates,
+      a.grades,
+      t.skills[4],
+      attitude,
+    );
+    a.pass = decision.pass;
+    a.log[
+      p.manager === undefined ? "部門基礎代辦（潛力僅供粗估）" : "主管綜合評語"
+    ] = decision.comment;
     a.personal = false;
-    a.decided = w.gameDate;
-    a.log.部門試鏡 = "依個別實力區間評選";
+    a.decided = date;
   }
 }
 // Public auditions only. Legacy result sheets keep their original percentages.
@@ -511,7 +743,7 @@ function schedule(
   suffix: string,
   date: string,
   label: string,
-  level: 3 | 4,
+  level: 2 | 3 | 4,
 ) {
   w.clock!.agenda.push({
     companyId: e.companyId,
@@ -536,7 +768,21 @@ function finish(w: World, e: Audition) {
 export function progress(w: World, e: Audition) {
   const p = e.process!,
     today = w.gameDate;
-  if (!p.end || p.closed || p.end > today) return;
+  if (!p.end || p.closed) return;
+  if (p.days && !p.result) {
+    const day = p.days.find((d) => d.date === plusDays(today, -1));
+    if (day)
+      delegate(
+        w,
+        e,
+        e.candidateIds!.filter(
+          (id) => !day.ids.includes(id) || day.personal.includes(id),
+        ),
+        day.date,
+      );
+    if (daily(p, today)?.next) delete w.clock!.target;
+  }
+  if (p.end > today) return;
   if (
     !p.result &&
     today >= p.end &&
@@ -627,9 +873,14 @@ export function command(w: World, key: string, c: Command): World {
       e.name + " · 處理正式試鏡";
     p.end = plusDays(w.gameDate, trialDays[e.size]);
     p.accompany = c.accompany;
-    schedule(next, e, "start", w.gameDate, "正式試鏡", 4);
+    p.days = distribute(
+      e.candidateIds!,
+      trialDays[e.size],
+      w.gameDate,
+      c.personal,
+    );
+    updateDays(next, e);
     schedule(next, e, "result", p.end, "試鏡結果", 3);
-    delegate(next, e, c.personal);
   } else if (!p.end) fail();
   else if (p.active) {
     const a = p.entries[p.active];
@@ -641,13 +892,28 @@ export function command(w: World, key: string, c: Command): World {
       a.personal = true;
       a.decided = w.gameDate;
       delete p.active;
+      const day = daily(p, w.gameDate);
+      if (day?.next) p.active = day.next;
+      else if (day)
+        next.clock.agenda.find(
+          (a) => a.id === key + ":trial:" + (day.index - 1),
+        )!.outcome = "已完成";
     } else fail();
   } else if (c.type === "start") {
+    if (p.days && daily(p, w.gameDate)?.next !== c.id) fail();
     if (!e.candidateIds!.includes(c.id) || p.entries[c.id].pass !== undefined)
       fail();
     p.active = c.id;
-  } else if (c.type === "delegate" && !p.result) delegate(next, e, []);
-  else if (!p.result) fail();
+  } else if (c.type === "delegate" && !p.result) {
+    if (!p.days) delegate(next, e, []);
+    else {
+      for (const day of p.days)
+        day.personal = day.personal.filter(
+          (id) => p.entries[id].pass !== undefined,
+        );
+      updateDays(next, e);
+    }
+  } else if (!p.result) fail();
   else if (c.type === "waive" || c.type === "invite") {
     const ids = c.type === "waive" ? [c.id] : c.ids;
     if (
@@ -691,7 +957,11 @@ export function interrupted(w: World) {
       (e.process.popup ||
         (!e.process.result &&
           e.process.end &&
-          Object.values(e.process.entries).some((a) => a.pass === undefined))),
+          (e.process.days
+            ? !!daily(e.process, w.gameDate)?.next
+            : Object.values(e.process.entries).some(
+                (a) => a.pass === undefined,
+              )))),
   );
 }
 export function insight(w: World) {
@@ -724,8 +994,19 @@ export function reveal(
   );
 }
 export function reportView(e: Audition, t: Talent, unlocked: boolean) {
-  const p = e.process,
-    a = p?.entries[t.id];
+  const p = e.process;
+  let a = p?.entries[t.id];
+  if (a && p?.days && !p.result && a.personal === false) {
+    // Keep departmental judgements private until the common release date.
+    a = {
+      portrait: a.portrait,
+      overall: a.overall,
+      focus: a.focus,
+      estimates: {},
+      grades: [],
+      log: {},
+    };
+  }
   const will = ["非常低", "較低", "仍在考慮", "有意願", "非常有意願"];
   const bio = {
     portrait: a?.portrait ?? "portrait:" + t.id,
@@ -736,6 +1017,8 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
   const {
     interest: weights,
     prepared: _prepared,
+    lowest: _lowest,
+    slip: _slip,
     publicCurve: _curve,
     ...safe
   } = a;
@@ -743,6 +1026,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
+      pass: p?.days && !p.result ? undefined : a.pass,
       overall: a.pass === undefined ? a.overall : undefined,
       sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
       available: p?.active === t.id ? options(a, p, t) : [],

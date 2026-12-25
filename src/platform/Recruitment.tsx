@@ -104,13 +104,9 @@ export function Recruitment({
             {active.result
               ? "簽約邀約及回覆"
               : active.end
-                ? "正式試鏡"
+                ? "試鏡進行中 · " + active.end + " 公布結果"
                 : "初步篩選報告"}{" "}
-            · 候選人 {active.candidates.length} 位 · 試鏡完成{" "}
-            {
-              active.candidates.filter((t) => t.record?.pass !== undefined)
-                .length
-            }{" "}
+            · 候選人 {active.candidates.length} 位 · 試鏡完成 {active.completed}{" "}
             / {active.candidates.length}
           </p>
           <a href={link(active.id)}>查看候選人報告</a>
