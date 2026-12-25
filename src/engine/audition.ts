@@ -970,12 +970,13 @@ export function command(w: World, key: string, c: Command): World {
   } else fail();
   return next;
 }
-export function interrupted(w: World) {
-  return w.recruitment?.events.some(
+export function blockingAudition(w: World) {
+  return w.recruitment?.events.find(
     (e) =>
       e.companyId === w.playerCompanyId &&
       e.process &&
       (e.process.popup ||
+        (!e.process.end && !e.process.closed) ||
         (!e.process.result &&
           e.process.end &&
           (e.process.days
@@ -984,6 +985,9 @@ export function interrupted(w: World) {
                 (a) => a.pass === undefined,
               )))),
   );
+}
+export function interrupted(w: World) {
+  return !!blockingAudition(w);
 }
 export function insight(w: World) {
   return (

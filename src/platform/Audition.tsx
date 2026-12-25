@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
-import { Modal } from "./Common";
+import { Modal, StopDates } from "./Common";
 import { href } from "./routes";
 import { amount } from "./format";
 type Event = View["recruitment"]["events"][number];
@@ -272,6 +272,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
   return (
     <Modal focusTitle locked close={() => {}} title={e.popup!}>
       <section className="recruit">
+        <StopDates date={v.date} target={v.advanceTarget ?? v.date} />
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
         {e.result && <Report e={e} {...control} preview />}

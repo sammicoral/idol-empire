@@ -1591,3 +1591,20 @@
   height: 44px;
   min-width: 0;
 }
+.platform .datebar .timeActions .lockedTime {
+  background: var(--line);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.lockReason {
+  width: 100%;
+  font-size: 13px;
+}
+.lockReason a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+}
