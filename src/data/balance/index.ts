@@ -36,8 +36,8 @@ export const rules = {
 export const levels = {
   easy: {
     name: "輕鬆",
-    cost: 0.8,
-    recruit: 1.3,
+    cost: 0.85,
+    recruit: 1,
     promotion: 1.2,
     risk: 0.7,
     churn: 0.75,
@@ -45,8 +45,8 @@ export const levels = {
   },
   normal: {
     name: "普通",
-    cost: 0.95,
-    recruit: 1.1,
+    cost: 1,
+    recruit: 1,
     promotion: 1.05,
     risk: 0.9,
     churn: 0.95,
@@ -54,7 +54,7 @@ export const levels = {
   },
   hard: {
     name: "困難",
-    cost: 1,
+    cost: 1.15,
     recruit: 1,
     promotion: 1,
     risk: 1,

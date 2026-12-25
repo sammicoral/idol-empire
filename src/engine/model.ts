@@ -108,6 +108,7 @@ export type Song = Entity<"song"> & {
 };
 type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
+  recruitment?: import("./recruitment").Recruitment;
   office?: import("./office").Office;
   npc?: import("./npc").Management;
   finance?: import("./finance").Finance;

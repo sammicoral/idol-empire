@@ -1,0 +1,493 @@
+import { age, plusDays, plusMonths, validDate } from "./calendar";
+import { financeDraft, postOperation } from "./finance";
+import { identityFactory, type Draw } from "./identity";
+import { appearance, sampleSkills } from "./initialSkills";
+import type { World } from "./model";
+import { random } from "./random";
+import { initialClock } from "./time";
+
+export const sizes = {
+  小型: { fee: 5000000, annual: 3, min: 5, max: 10, evaluation: 3 },
+  中型: { fee: 20000000, annual: 2, min: 12, max: 20, evaluation: 5 },
+  大型: { fee: 60000000, annual: 1, min: 25, max: 40, evaluation: 7 },
+};
+export const regions = ["國內", "海外"] as const,
+  genders = ["不限", "男", "女"] as const,
+  focuses = ["不限", "Vocal", "Dance", "Rap", "創作", "均衡"] as const;
+export type Options = {
+  size: keyof typeof sizes;
+  region: (typeof regions)[number];
+  gender: (typeof genders)[number];
+  focus: (typeof focuses)[number];
+};
+type CompanyId = World["playerCompanyId"];
+type Audition = Options & {
+  id: string;
+  companyId: CompanyId;
+  name: string;
+  start: string;
+  due: string;
+  fee: number;
+  candidateIds?: string[];
+};
+type Talent = ReturnType<typeof talent>;
+export type Recruitment = {
+  month: string;
+  pool: Talent[];
+  candidates: Record<string, Talent>;
+  events: Audition[];
+  state: number;
+  serial: number;
+};
+
+function pick(int: Draw, weights: number[]) {
+  let x = int(
+    1,
+    weights.reduce((a, b) => a + b, 0),
+  );
+  return weights.findIndex((n) => (x -= n) <= 0);
+}
+function potential(int: Draw) {
+  const i = pick(int, [10, 50, 140, 240, 260, 200, 28, 24, 19, 14, 10, 5]);
+  return i >= 6
+    ? 89 + i
+    : int([0, 40, 60, 70, 80, 90][i], [39, 59, 69, 79, 89, 94][i]);
+}
+function talent(
+  int: Draw,
+  names: ReturnType<typeof identityFactory>,
+  date: string,
+  serial: number,
+  months: number,
+) {
+  const origin = pick(int, [70, 8, 6, 5, 4, 3, 4]);
+  const domestic = int(1, 100) <= (origin === 0 ? 68 : 10);
+  const years =
+    12 +
+    pick(
+      int,
+      domestic ? [8, 12, 20, 23, 20, 11, 6] : [4, 7, 14, 19, 29, 17, 10],
+    );
+  const birth = plusDays(plusMonths(date, -years * 12), -int(0, 364));
+  const { legal, identity } = names(
+    origin,
+    int(0, 1) ? "男" : "女",
+    Number(birth.slice(0, 4)),
+    undefined,
+    false,
+  );
+  const residence = domestic
+    ? "韓國"
+    : identity.nationality === "韓國"
+      ? ["美國", "加拿大", "澳洲", "日本"][int(0, 3)]
+      : identity.nationality;
+  const skills = sampleSkills(int, "", appearance(int, false), 0, null);
+  const creation =
+    int(1, 100) <= 30
+      ? 50 + Math.floor(36 * (1 - Math.sqrt(int(1, 1000000) / 1000000)))
+      : null;
+  // Vocal, dance, rap, performance, charm. Appearance has no training ceiling.
+  const potentials = Array.from({ length: 5 }, () => potential(int));
+  const peak = Math.max(...potentials);
+  const wealth = pick(int, [7, 15, 45, 26, 7]);
+  const support = pick(
+    int,
+    [
+      [10, 20, 30, 30, 10],
+      [7, 15, 28, 35, 15],
+      [5, 10, 25, 40, 20],
+      [3, 7, 20, 40, 30],
+      [2, 3, 15, 40, 40],
+    ][wealth],
+  );
+  const stamina = pick(int, [10, 40, 35, 15]);
+  return {
+    id: "talent-" + serial,
+    legal,
+    identity,
+    residence,
+    birth,
+    skills,
+    creation,
+    potentials,
+    creationPotential: creation === null ? null : potential(int),
+    coreGift: peak >= 90 && int(1, 100) <= 20 ? potentials.indexOf(peak) : null,
+    languageGift: int(1, 100) <= 15,
+    wealth,
+    support,
+    stamina: int(60 + 10 * stamina, stamina === 3 ? 100 : 69 + 10 * stamina),
+    until: plusMonths(date.slice(0, 7) + "-01", months),
+  };
+}
+// Monthly cohorts have their own seeded stream. Selection never triggers replenishment.
+function arrivals(r: Recruitment, date: string, first = false) {
+  const rng = random(r.state),
+    names = identityFactory(rng.int(1, 0x7fffffff));
+  const pool = r.pool.filter((t) => t.until > date && age(t.birth, date) <= 18);
+  let serial = r.serial;
+  for (let i = 0; i < (first ? 576 : 24); i++)
+    pool.push(
+      talent(
+        rng.int,
+        names,
+        date,
+        ++serial,
+        first ? 1 + Math.floor(i / 24) : 24,
+      ),
+    );
+  return { ...r, serial, month: date.slice(0, 7), pool, state: rng.state() };
+}
+export function initializeRecruitment(w: World) {
+  return arrivals(
+    {
+      month: "",
+      pool: [],
+      events: [],
+      candidates: {},
+      serial: 0,
+      state: (w.worldSeed ^ 0x21a011) >>> 0,
+    },
+    w.gameDate,
+    true,
+  );
+}
+const quarter = (d: string) => Math.ceil(Number(d.slice(5, 7)) / 3);
+function eligible(t: Talent, o: Options, date: string) {
+  const years = age(t.birth, date);
+  return (
+    years >= 12 &&
+    years <= 18 &&
+    t.until > date &&
+    (t.residence === "韓國") === (o.region === "國內") &&
+    (o.gender === "不限" || t.identity.gender === o.gender)
+  );
+}
+export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
+  if (
+    !Object.hasOwn(sizes, o.size) ||
+    !regions.includes(o.region) ||
+    !genders.includes(o.gender) ||
+    !focuses.includes(o.focus)
+  )
+    throw Error("選秀條件無效");
+  const rule = sizes[o.size],
+    start = w.gameDate,
+    due = plusDays(start, 7),
+    year = start.slice(0, 4),
+    q = quarter(start),
+    c = w.companies[companyId];
+  const events = (w.recruitment?.events ?? []).filter(
+    (e) => e.companyId === companyId,
+  );
+  const used = events.filter(
+    (e) => e.start.startsWith(year) && e.size === o.size,
+  );
+  const remaining = rule.annual - used.length;
+  const seasonal =
+    o.size !== "大型" && used.some((e) => quarter(e.start) === q);
+  const fee = rule.fee * (o.region === "海外" ? 1.5 : 1);
+  const name = [
+    year,
+    c.name,
+    ...(o.size === "大型" ? [] : ["Q" + q]),
+    o.region + o.size + "選秀",
+  ].join(" ");
+  const error = w.clock?.target
+    ? "請先完成時間推進"
+    : events.some((e) => !e.candidateIds)
+      ? "已有進行中的公開選秀"
+      : remaining <= 0
+        ? "今年額度已用完"
+        : seasonal
+          ? "本季已舉辦此規模選秀"
+          : (c.cashKRW ?? 0) < fee
+            ? "可用資金不足"
+            : w.recruitment &&
+                w.recruitment.pool.filter((t) => eligible(t, o, due)).length <
+                  rule.min
+              ? "目前符合條件的人才不足"
+              : "";
+  return { name, fee, due, remaining, seasonal, error };
+}
+export function launch(
+  w: World,
+  o: Options,
+  companyId = w.playerCompanyId,
+): World {
+  const r = w.recruitment ?? initializeRecruitment(w);
+  const { name, fee, due, error } = quote(
+    { ...w, recruitment: r },
+    o,
+    companyId,
+  );
+  if (error) throw Error(error);
+  const id = "audition:" + companyId + ":" + w.gameDate;
+  const event: Audition = {
+    size: o.size,
+    gender: o.gender,
+    region: o.region,
+    focus: o.focus,
+    companyId,
+    id,
+    name,
+    fee,
+    due,
+    start: w.gameDate,
+  };
+  const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
+  clock.agenda.push(
+    {
+      companyId,
+      id,
+      date: w.gameDate,
+      end: plusDays(due, -1),
+      title: name,
+      kind: "招募",
+      level: 4,
+      source: "系統",
+    },
+    {
+      companyId,
+      id: id + ":report",
+      date: due,
+      title: name + " · 查看候選人報告",
+      kind: "招募",
+      level: 2,
+      actions: ["已完成"],
+      source: "系統",
+    },
+  );
+  const next = {
+    ...w,
+    companies: { ...w.companies, [companyId]: { ...w.companies[companyId] } },
+    finance: financeDraft(w),
+    clock,
+    recruitment: { ...r, events: [...r.events, event] },
+  };
+  postOperation(
+    next,
+    companyId,
+    id,
+    { category: "專案支出", item: "公開選秀", amount: fee, refs: [id] },
+    name,
+  );
+  return next;
+}
+function fit(t: Talent, f: Options["focus"]) {
+  const [v, d, r] = t.skills;
+  return {
+    不限: 0,
+    Vocal: v,
+    Dance: d,
+    Rap: r,
+    創作: t.creation ?? 0,
+    均衡: Math.min(v, d, r),
+  }[f];
+}
+// Replace containers on day transitions so earlier settlement snapshots stay immutable.
+export function recruitmentDay(w: World) {
+  let r = w.recruitment;
+  if (!r) return;
+  const date = w.gameDate;
+  if (date.endsWith("-01") && date.slice(0, 7) !== r.month)
+    r = arrivals(r, date);
+  for (const e of r.events) {
+    if (e.due !== date || e.candidateIds) continue;
+    const rng = random(r.state),
+      rule = sizes[e.size];
+    const candidates: Recruitment["candidates"] = { ...r.candidates };
+    const chosen = r.pool
+      .filter((t) => eligible(t, e, date))
+      .map((t) => ({ t, score: fit(t, e.focus) + rng.int(0, 100) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, rng.int(rule.min, rule.max));
+    if (chosen.length < rule.min) throw Error("選秀人才不足");
+    const candidateIds = chosen.map(({ t }) => {
+      candidates[t.id] = {
+        ...t,
+        support: rng.int(1, 100) <= [75, 70, 65, 55, 45][t.wealth] ? 3 : 4,
+      };
+      return t.id;
+    });
+    r = {
+      ...r,
+      state: rng.state(),
+      candidates,
+      pool: r.pool.filter((t) => !candidates[t.id]),
+      events: r.events.map((a) => (a.id === e.id ? { ...a, candidateIds } : a)),
+    };
+  }
+  w.recruitment = r;
+}
+export function recruitmentView(w: World) {
+  const r = w.recruitment;
+  return {
+    preview: (o: Options) => quote(w, o),
+    events:
+      r?.events
+        .filter((e) => e.companyId === w.playerCompanyId)
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+          gender: e.gender,
+          focus: e.focus,
+          start: e.start,
+          due: e.due,
+          fee: e.fee,
+          candidates: e.candidateIds?.map((id) => {
+            const t = r.candidates[id];
+            return {
+              id,
+              name: t.legal,
+              gender: t.identity.gender,
+              nationality: t.identity.nationality,
+              residence: t.residence,
+              birth: t.birth,
+              age: age(t.birth, e.due),
+              appearance: t.skills[4],
+            };
+          }),
+        }))
+        .reverse() ?? [],
+  };
+}
+export function validateRecruitment(w: World) {
+  const r = w.recruitment;
+  if (!r) {
+    if (w.clock?.agenda.some((a) => a.id.startsWith("audition:")))
+      throw Error("缺少招募紀錄");
+    return;
+  }
+  const fail = () => {
+    throw Error("招募資料異常");
+  };
+  if (
+    !validDate(r.month + "-01") ||
+    !Number.isSafeInteger(r.state) ||
+    r.state < 0 ||
+    r.state > 0xffffffff ||
+    !Number.isSafeInteger(r.serial) ||
+    !Array.isArray(r.pool) ||
+    !Array.isArray(r.events)
+  )
+    fail();
+  const ids = new Set<string>(),
+    linked = new Set<string>(),
+    events = new Set<string>();
+  for (const t of [...r.pool, ...Object.values(r.candidates)]) {
+    if (
+      typeof t.languageGift !== "boolean" ||
+      (t.coreGift !== null &&
+        (!Number.isInteger(t.coreGift) ||
+          t.coreGift < 0 ||
+          t.coreGift >= 5 ||
+          t.potentials[t.coreGift] < 90)) ||
+      (t.creation === null) !== (t.creationPotential === null) ||
+      !Number.isInteger(t.stamina) ||
+      t.stamina < 60 ||
+      t.stamina > 100 ||
+      !Array.isArray(t.skills) ||
+      !Array.isArray(t.potentials) ||
+      !Number.isInteger(t.wealth) ||
+      t.wealth < 0 ||
+      t.wealth > 4 ||
+      !Number.isInteger(t.support) ||
+      t.support < 0 ||
+      t.support > 4 ||
+      !/^talent-[1-9]\d*$/.test(t.id) ||
+      Number(t.id.slice(7)) > r.serial ||
+      ids.has(t.id) ||
+      !validDate(t.birth) ||
+      !validDate(t.until) ||
+      !t.legal ||
+      !t.residence ||
+      !t.identity.nationality ||
+      !["男", "女"].includes(t.identity.gender) ||
+      t.skills.length !== 6 ||
+      t.potentials.length !== 5 ||
+      [
+        ...t.skills,
+        ...t.potentials,
+        t.creation ?? 0,
+        t.creationPotential ?? 0,
+      ].some((n) => !Number.isInteger(n) || n < 0 || n > 100)
+    )
+      fail();
+    ids.add(t.id);
+  }
+  const lastDue = new Map<CompanyId, string>();
+  const totals = new Map<string, number>();
+  const seasons = new Set<string>();
+  for (const e of r.events) {
+    const rule = sizes[e.size];
+    if (
+      !Object.hasOwn(sizes, e.size) ||
+      !w.companies[e.companyId] ||
+      !validDate(e.start) ||
+      e.start > w.gameDate ||
+      e.due !== plusDays(e.start, 7) ||
+      events.has(e.id) ||
+      e.id !== "audition:" + e.companyId + ":" + e.start ||
+      !regions.includes(e.region) ||
+      !focuses.includes(e.focus) ||
+      !genders.includes(e.gender) ||
+      e.fee !== rule.fee * (e.region === "海外" ? 1.5 : 1) ||
+      !w.clock?.agenda.some(
+        (a) =>
+          a.id === e.id &&
+          a.companyId === e.companyId &&
+          a.date === e.start &&
+          a.end === plusDays(e.due, -1),
+      ) ||
+      !w.clock?.agenda.some(
+        (a) =>
+          a.id === e.id + ":report" &&
+          a.date === e.due &&
+          a.companyId === e.companyId &&
+          a.level === 2,
+      )
+    )
+      fail();
+    const annual = [e.companyId, e.start.slice(0, 4), e.size].join(":");
+    const season = annual + ":" + quarter(e.start);
+    const count = (totals.get(annual) ?? 0) + 1;
+    if (
+      count > rule.annual ||
+      (e.size !== "大型" && seasons.has(season)) ||
+      (lastDue.get(e.companyId) ?? "") > e.start
+    )
+      fail();
+    totals.set(annual, count);
+    seasons.add(season);
+    lastDue.set(e.companyId, e.due);
+    const ledger = w.finance?.accounts[e.companyId];
+    const key = "operation:" + e.id;
+    if (
+      !ledger?.rows.some(
+        (x) =>
+          x.settlement === key &&
+          x.date === e.start &&
+          x.amount === e.fee &&
+          x.status === "已支付" &&
+          x.item === "公開選秀",
+      ) &&
+      !ledger?.archive?.operationKeys.includes(key)
+    )
+      fail();
+    events.add(e.id);
+    if (e.due <= w.gameDate !== !!e.candidateIds) fail();
+    if (!e.candidateIds) continue;
+    if (
+      !Array.isArray(e.candidateIds) ||
+      e.candidateIds.length < rule.min ||
+      e.candidateIds.length > rule.max
+    )
+      fail();
+    for (const id of e.candidateIds) {
+      const t = r.candidates[id];
+      if (!t || id !== t.id || linked.has(id) || !eligible(t, e, e.due)) fail();
+      linked.add(id);
+    }
+  }
+  if (linked.size !== Object.keys(r.candidates).length) fail();
+}

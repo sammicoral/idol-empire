@@ -360,7 +360,7 @@ test("緊急事件在 IndexedDB 重載後延續原目標", async ({ page }) => {
   await expect(bar).toContainText("2020.01.12");
 });
 test("財務首週、首月、閏月、跨月及資源計費", () => {
-  const w = game(1, "hard"),
+  const w = game(1, "normal"),
     id = w.playerCompanyId;
   const staff = Object.values(w.contracts).filter(
     (c) => c.companyId === id && c.kind === "staff",
@@ -422,7 +422,7 @@ test("財務首週、首月、閏月、跨月及資源計費", () => {
 test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () => {
   const w = game(0),
     id = w.playerCompanyId;
-  expect(report(w).monthly).toBe(285000);
+  expect(report(w).monthly).toBe(300000);
   expect(report(w).upcoming.map((x) => x.name)).toEqual(["水電與行政"]);
   const co = Object.values(w.companies).find((x) => x.id !== id)!;
   delete w.npc;
@@ -431,7 +431,7 @@ test("白手起家、舊檔啟用、不補扣及 NPC 現金與未知資金", () 
   const old = { ...w, gameDate: "2020-01-26", weekIndex: 3 };
   const next = advanceUntil(migrate(old), "2020-02-01");
   expect(report(next).rows.map((x) => x.amount)).toEqual([
-    Math.round((285000 * 6) / 31),
+    Math.round((300000 * 6) / 31),
   ]);
   const accounts = next.finance!.accounts;
   expect(accounts[co.id].rows.every((x) => x.status === "已支付")).toBe(true);
@@ -533,7 +533,7 @@ test("交易跨月封存、永久摘要、舊檔及中斷續行", () => {
   expect(after.history["2020-03"]).toEqual(original.history["2020-03"]);
   expect(after.outstanding).toBe(1e10);
   expect(after.olderDue.map((x) => x.memo)).toEqual(["三月欠款"]);
-  expect(next.companies[id].cashKRW).toBe(w.companies[id].cashKRW! - 285000);
+  expect(next.companies[id].cashKRW).toBe(w.companies[id].cashKRW! - 300000);
   const snapshot = structuredClone(next.finance);
   archiveFinance(next);
   postOperation(next, id, "paid", bill, "重試");
@@ -679,7 +679,7 @@ test("結算後寫入失敗，重新載入保留原有現金與待續目標", as
   ]);
 });
 test("藝人週中改變活動強度按日計費，資金警告使用未取整續航", () => {
-  const w = game(2, "hard");
+  const w = game(2, "normal");
   const managed = Object.values(w.contracts).filter(
     (c) => c.companyId === w.playerCompanyId && c.kind === "artist",
   );

@@ -123,9 +123,11 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
     return {
       person,
       group,
-      page: a.id.startsWith("payment:")
-        ? "收入及支出"
-        : (person ?? group ?? "行事曆"),
+      page: a.id.startsWith("audition:")
+        ? "人才招募"
+        : a.id.startsWith("payment:")
+          ? "收入及支出"
+          : (person ?? group ?? "行事曆"),
     };
   }
   const tasks = agenda
@@ -151,7 +153,7 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       category:
         a.kind ?? (a.id.startsWith("payment:") ? "財務" : labels[a.level]),
       level: a.level,
-      page: a.level === 2 ? "待辦事項" : target(a).page,
+      page: a.level === 2 && a.kind !== "招募" ? "待辦事項" : target(a).page,
     });
   }
   messages.sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);

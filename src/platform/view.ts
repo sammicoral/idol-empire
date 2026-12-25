@@ -1,3 +1,4 @@
+import { recruitmentView } from "../engine/recruitment";
 import { planner } from "./officeView";
 import { report } from "../engine/finance";
 import { companySize } from "../engine/companySize";
@@ -141,7 +142,7 @@ export function project(w: World, saveId?: string) {
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId],
       own = c.companyId === owner;
-    if (!own && !p.debutOn) continue;
+    if (!own && (c.kind === "trainee" || !p.debutOn)) continue;
     const age = ageAt(p.birthDate, w.gameDate);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
     const info = publicProfile(
@@ -340,6 +341,7 @@ export function project(w: World, saveId?: string) {
   const finance = report(w);
   return {
     owner,
+    recruitment: recruitmentView(w),
     byId,
     releasesByArtist,
     songsByCreator,

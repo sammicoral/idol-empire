@@ -1,3 +1,4 @@
+import { validateRecruitment } from "./recruitment";
 import { validateNPC } from "./npc";
 import { validateFinance } from "./finance";
 import { activities } from "./careers";
@@ -36,6 +37,7 @@ import { age as ageAt } from "./calendar";
 import { checkClock } from "./time";
 export function validate(w: World) {
   checkClock(w);
+  validateRecruitment(w);
   validateNPC(w);
   validateFinance(w);
   if (
