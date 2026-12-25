@@ -1027,6 +1027,10 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
+      hasCreation:
+        p?.active === t.id || a.pass !== undefined
+          ? t.creation !== null
+          : undefined,
       pass: p?.days && !p.result ? undefined : a.pass,
       overall: a.pass === undefined ? a.overall : undefined,
       sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
