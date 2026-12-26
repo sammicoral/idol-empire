@@ -29,7 +29,7 @@ export interface Entry {
   soloCompany?: string;
   relative?: { tied: boolean; share: number; rank: number };
   average?: number;
-  actualLooks?:number;
+  actualLooks?: number;
   trainingMonths?: number;
   participants?: string[];
   creators?: string[];
@@ -154,6 +154,7 @@ export function project(w: World, saveId?: string) {
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId],
       own = c.companyId === owner;
+    if (p.scoutLeft) continue;
     if (!own && (c.kind === "trainee" || !p.debutOn)) continue;
     const age = ageAt(p.birthDate, w.gameDate);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";

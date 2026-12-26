@@ -302,6 +302,15 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
+      if (
+        w.recruitment?.events.some(
+          (e) =>
+            e.source &&
+            e.companyId === w.playerCompanyId &&
+            e.process?.result === next,
+        )
+      )
+        delete c.target;
       if (!interrupted(w) && pauseSigning()) return "done";
       if (
         next === c.target ||

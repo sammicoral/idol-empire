@@ -123,11 +123,15 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
     return {
       person,
       group,
-      page: a.id.startsWith("audition:")
-        ? "人才招募/" + a.id.split(":").slice(0, 3).join(":")
-        : a.id.startsWith("payment:")
-          ? "收入及支出"
-          : (person ?? group ?? "行事曆"),
+      page: a.id.startsWith("intake:")
+        ? "人才招募/" + a.id.split(":")[1]
+        : a.id.startsWith("direct:")
+          ? "人才招募/" + a.id.split(":").slice(0, 3).join(":")
+          : a.id.startsWith("audition:")
+            ? "人才招募/" + a.id.split(":").slice(0, 3).join(":")
+            : a.id.startsWith("payment:")
+              ? "收入及支出"
+              : (person ?? group ?? "行事曆"),
     };
   }
   const tasks = agenda

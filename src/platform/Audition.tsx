@@ -18,7 +18,15 @@ export type Control = {
 };
 type Props = Control & { e: Event };
 export const link = (id: string) => href("人才招募/" + id);
-function Bio({ t, trial = false,screen=false }: { t: Applicant; trial?: boolean;screen?:boolean }) {
+function Bio({
+  t,
+  trial = false,
+  screen = false,
+}: {
+  t: Applicant;
+  trial?: boolean;
+  screen?: boolean;
+}) {
   return (
     <span className="candidateBio">
       <Portrait
@@ -31,7 +39,8 @@ function Bio({ t, trial = false,screen=false }: { t: Applicant; trial?: boolean;
         <b>{t.name}</b>
         {t.gender} · {t.age} 歲 · {t.nationality}
         <br />
-        外貌 {t.appearanceText}{(trial||screen)&&" · "+t.physique}
+        外貌 {t.appearanceText}
+        {(trial || screen) && " · " + t.physique}
       </span>
     </span>
   );
@@ -162,8 +171,14 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
           <dd>
             {t.born}／{t.raised}
           </dd>
-          <dt>母語</dt><dd>{t.native}</dd>
-          {!active&&<><dt>{t.gender==="男"?"身高":"身材"}</dt><dd>{t.physique}</dd></>}
+          <dt>母語</dt>
+          <dd>{t.native}</dd>
+          {!active && (
+            <>
+              <dt>{t.gender === "男" ? "身高" : "身材"}</dt>
+              <dd>{t.physique}</dd>
+            </>
+          )}
           <dt>原居住地</dt>
           <dd>{t.residence}</dd>
         </dl>
@@ -552,7 +567,7 @@ export function Report({
       <div data-disclosure-row="" className="applicant" key={t.id}>
         <Disclosure>
           <summary>
-            <Bio t={t} screen={!e.end&&!e.result}/>
+            <Bio t={t} screen={!e.end && !e.result} />
             <small>
               {a
                 ? a.pass === undefined
@@ -829,27 +844,27 @@ export function Report({
             )}
           </div>
           {!e.legacy && (
-          <div className="channels auditionSort">
-            <select
-              aria-label="候選人排序"
-              value={sort}
-              onChange={(x) => order(x.target.value)}
-            >
-              {[
-                "年齡",
-                "外貌",
-                "預估綜合實力",
-                ...(list.some((t) => t.record?.focus)
-                  ? ["預估" + focusName(e.focus)]
-                  : []),
-              ].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <button onClick={() => flip(!asc)}>
-              {asc ? "升冪" : "降冪"}
-            </button>
-          </div>
+            <div className="channels auditionSort">
+              <select
+                aria-label="候選人排序"
+                value={sort}
+                onChange={(x) => order(x.target.value)}
+              >
+                {[
+                  "年齡",
+                  "外貌",
+                  "預估綜合實力",
+                  ...(list.some((t) => t.record?.focus)
+                    ? ["預估" + focusName(e.focus)]
+                    : []),
+                ].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+              <button onClick={() => flip(!asc)}>
+                {asc ? "升冪" : "降冪"}
+              </button>
+            </div>
           )}
           {editing && (
             <Modal title="調整試鏡安排" focusTitle close={closeEdit}>

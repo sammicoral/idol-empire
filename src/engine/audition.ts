@@ -1,4 +1,5 @@
-import {talentLooks} from "./physique"
+import { intakeCommand, notify, lockLead } from "./intake";
+import { talentLooks } from "./physique";
 import { interview, performance } from "./interview";
 import { age, plusDays, plusMonths } from "./calendar";
 import type { World } from "./model";
@@ -44,6 +45,7 @@ type Entry = {
   pass?: boolean;
   decided?: string;
   waived?: string;
+  lost?: string;
   offer?: {
     id: string;
     sent: string;
@@ -72,6 +74,7 @@ export type Process = {
   closed?: string;
 };
 export type Command =
+  | { type: "intake"; input: import("./intake").Input }
   | { type: "take"; ids: string[] }
   | { type: "closeReplies" }
   | { type: "dismiss" | "delegate" | "later" }
@@ -301,7 +304,12 @@ function act(w: World, e: Audition, id: string, k: string) {
         (c.kind === "artist" || c.kind === "solo"),
     ).length;
     a.log[k] = interview(
-      {...t,skills:t.skills.map((v,i)=>i===4?talentLooks(w,t).actual:v)},
+      {
+        ...t,
+        skills: t.skills.map((v, i) =>
+          i === 4 ? talentLooks(w, t).actual : v,
+        ),
+      },
       { style, n, best, team },
       age(t.birth, e.due),
       w.companies[e.companyId].name,
@@ -452,7 +460,7 @@ export function daily(p: Process | undefined, date: string) {
   const day = p?.days?.find((d) => d.date === date);
   if (!p || !day) return;
   const remaining = day.personal.filter(
-    (id) => p.entries[id].pass === undefined,
+    (id) => !p.entries[id].lost && p.entries[id].pass === undefined,
   );
   return {
     index: p.days!.indexOf(day) + 1,
@@ -471,12 +479,14 @@ export function assignable(p: Process, date: string) {
           d.ids
             .filter(
               (id) =>
-                !d.personal.includes(id) && p.entries[id].pass === undefined,
+                !d.personal.includes(id) &&
+                !p.entries[id].lost &&
+                p.entries[id].pass === undefined,
             )
             .map((id) => ({ id, date: d.date })),
         ) ?? []);
 }
-function updateDays(w: World, e: Audition) {
+export function updateDays(w: World, e: Audition) {
   const p = e.process!;
   for (const [i, d] of p.days!.entries()) {
     if (d.date < w.gameDate) continue;
@@ -613,12 +623,19 @@ function reconcile(w: World, id: string, a: Entry) {
 function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
   const p = e.process!;
   for (const [id, a] of Object.entries(p.entries)) {
-    if (a.pass !== undefined || keep.includes(id)) continue;
+    if (a.lost || a.pass !== undefined || keep.includes(id)) continue;
     const list = values(w.recruitment!.candidates[id]),
       int = draw(w, e.id + id + "委派");
     list.forEach(
       (v, i) =>
-        (a.estimates[i] = estimate(v, p.manager, int(0, 10000) / 10000)),
+        (a.estimates[i] = e.source
+          ? combine(
+              a.estimates[i],
+              estimate(v, p.manager, int(0, 10000) / 10000),
+              undefined,
+              v,
+            )
+          : estimate(v, p.manager, int(0, 10000) / 10000)),
     );
     const t = w.recruitment!.candidates[id];
     a.grades = potentials(t).map((v) =>
@@ -637,7 +654,7 @@ function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
       e.focus,
       a.estimates,
       a.grades,
-      talentLooks(w,t).actual,
+      talentLooks(w, t).actual,
       attitude,
     );
     const manager = p.managerId && w.people[p.managerId];
@@ -769,7 +786,10 @@ function sign(w: World, e: Audition, t: Talent) {
       roles: ["trainee"],
       trainingStartOn: date,
       debutOn: null,
-      portraitAssetId: e.process!.entries[id].portrait,
+      portraitAssetId:
+        e.companyId === w.playerCompanyId
+          ? e.process!.entries[id].portrait
+          : null,
       identity: { ...t.identity },
       profile: {
         skills: [...t.skills],
@@ -827,7 +847,9 @@ function finish(w: World, e: Audition) {
   const p = e.process!;
   if (
     !p.result ||
-    Object.values(p.entries).some((a) => a.pass && !a.waived && !a.offer?.reply)
+    Object.values(p.entries).some(
+      (a) => !a.lost && a.pass && !a.waived && !a.offer?.reply,
+    )
   )
     return;
   p.closed = w.gameDate;
@@ -853,7 +875,7 @@ export function progress(w: World, e: Audition) {
   if (
     !p.result &&
     today >= p.end &&
-    Object.values(p.entries).every((a) => a.pass !== undefined)
+    Object.values(p.entries).every((a) => a.lost || a.pass !== undefined)
   ) {
     const interest = interestFor(w, e);
     // Freeze all three terms before any batch can change the roster.
@@ -865,7 +887,9 @@ export function progress(w: World, e: Audition) {
         );
       }
     p.result = today;
-    p.popup = "試鏡結果";
+    if (!e.source) p.popup = "試鏡結果";
+    else if (e.companyId === w.playerCompanyId)
+      notify(w, e.source, "試鏡結果公布", e.id);
     p.deadline = plusDays(today, 6);
     const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
     task.title = e.name + " · 查看試鏡結果及邀約";
@@ -877,7 +901,9 @@ export function progress(w: World, e: Audition) {
   for (const [id, a] of Object.entries(p.entries)) {
     const o = a.offer,
       t = w.recruitment!.candidates[id];
+    if (a.lost) continue;
     if (o && !o.reply && o.due === today) {
+      if (w.people[t.id]) continue;
       const minor = age(t.birth, today) < 19;
       if (minor) o.guardian = t.support >= 3;
       const interest = a.interest![p.allowance! / 500000];
@@ -896,8 +922,23 @@ export function progress(w: World, e: Audition) {
     if (a.pass && !o && !a.waived && p.deadline && today > p.deadline)
       a.waived = today;
   }
+  if (
+    e.source &&
+    e.companyId !== w.playerCompanyId &&
+    p.result === today &&
+    (w.companies[e.companyId].cashKRW ?? 0) > 1e9
+  ) {
+    const id = e.candidateIds![0],
+      a = p.entries[id];
+    if (a.pass && !a.lost && !Object.hasOwn(w.people, id)) {
+      const due = plusDays(today, 1);
+      p.allowance = 500000;
+      a.offer = { id: e.id + ":offer:" + id, sent: today, due };
+      schedule(w, e, "answers:" + due, due, "邀約回覆", 3);
+    }
+  }
   if (accepted + rejected) {
-    p.repliesOn = today;
+    if (e.companyId === w.playerCompanyId) p.repliesOn = today;
     const agenda = w.clock!.agenda.find(
       (x) => x.id === e.id + ":answers:" + today,
     )!;
@@ -906,6 +947,7 @@ export function progress(w: World, e: Audition) {
   finish(w, e);
 }
 export function command(w: World, key: string, c: Command): World {
+  if (c.type === "intake") return intakeCommand(w, c.input);
   const r = w.recruitment!,
     old = r.events.find(
       (e) => e.id === key && e.companyId === w.playerCompanyId,
@@ -1056,7 +1098,14 @@ export function command(w: World, key: string, c: Command): World {
     }
     for (const id of ids) {
       const a = p.entries[id];
-      if (!a?.pass || a.waived || a.offer) fail();
+      if (
+        a?.lost ||
+        !a?.pass ||
+        a.waived ||
+        a.offer ||
+        (c.type === "invite" && Object.hasOwn(w.people, id))
+      )
+        fail();
       if (c.type === "waive") a.waived = w.gameDate;
       else
         a.offer = {
@@ -1077,7 +1126,8 @@ export function blockingAudition(w: World) {
       (e.process.popup ||
         e.process.reviewDue ||
         (!e.process.end && !e.process.closed) ||
-        (!e.process.result &&
+        (!e.process.closed &&
+          !e.process.result &&
           e.process.end &&
           (e.process.days
             ? !!daily(e.process, w.gameDate)?.next
@@ -1087,7 +1137,7 @@ export function blockingAudition(w: World) {
   );
 }
 export function interrupted(w: World) {
-  return !!blockingAudition(w);
+  return !!blockingAudition(w) || !!lockLead(w);
 }
 export function insight(w: World) {
   return (
@@ -1168,8 +1218,12 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
           ? t.creation !== null
           : undefined,
       awaitingResult,
-      overall: !awaitingResult && a.pass === undefined ? a.overall : undefined,
-      sortMid: !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
+      overall:
+        !e.source && !awaitingResult && a.pass === undefined
+          ? a.overall
+          : undefined,
+      sortMid:
+        !e.source && !p?.result ? (a.overall[0] + a.overall[1]) / 2 : undefined,
       available: p?.active === t.id ? options(a, p, t) : [],
       insight: unlocked && a.personal ? reveal(t) : undefined,
       willingness:

@@ -1,4 +1,5 @@
-import {refreshBodies,talentLooks} from "./physique"
+import { processIntake, talentById, closeRivals, seats } from "./intake";
+import { refreshBodies, talentLooks } from "./physique";
 import {
   draw,
   reveal,
@@ -54,6 +55,7 @@ export type Options = {
 };
 type CompanyId = World["playerCompanyId"];
 export type Audition = Options & {
+  source?: import("./intake").Channel;
   id: string;
   companyId: CompanyId;
   name: string;
@@ -258,7 +260,7 @@ function available(r: Recruitment, w: World) {
     ),
   );
   return [
-    ...r.pool,
+    ...r.pool.filter((t) => !reserved.has(t.id)),
     ...Object.values(r.candidates).filter(
       (t) =>
         !reserved.has(t.id) &&
@@ -321,7 +323,7 @@ export function quote(w: World, o: Options, companyId = w.playerCompanyId) {
     q = quarter(start),
     c = w.companies[companyId];
   const events = (w.recruitment?.events ?? []).filter(
-    (e) => e.companyId === companyId,
+    (e) => e.companyId === companyId && !e.source,
   );
   const used = events.filter(
     (e) => e.start.startsWith(year) && e.size === o.size,
@@ -417,10 +419,11 @@ export function launch(
   return next;
 }
 // Screening only sees present skills and the live observation.
-function fit(w:World,t: Talent, f: Options["focus"], roll: number) {
+function fit(w: World, t: Talent, f: Options["focus"], roll: number) {
   const core = t.skills.slice(0, 4);
   const mean = core.reduce((a, b) => a + b) / 4;
-  const looks=talentLooks(w,t).actual,charm=t.skills[5];
+  const looks = talentLooks(w, t).actual,
+    charm = t.skills[5];
   if (f === "不限" || f === "均衡") {
     const feature =
       f === "不限"
@@ -446,20 +449,39 @@ export function recruitmentDay(w: World) {
   let r = w.recruitment;
   if (!r) return;
   const date = w.gameDate;
-  if (date.endsWith("-01") && date.slice(0, 7) !== r.month)
+  if (date.endsWith("-01") && date.slice(0, 7) !== r.month) {
+    const keep = new Set(w.intake?.reports.map((l) => l.talent));
+    const old = r.pool;
     r = arrivals(r, date);
+    const active = new Set(r.pool.map((t) => t.id));
+    r.candidates = {
+      ...r.candidates,
+      ...Object.fromEntries(
+        old
+          .filter((t) => keep.has(t.id) && !active.has(t.id))
+          .map((t) => [t.id, t]),
+      ),
+    };
+    w.recruitment = r;
+    refreshBodies(w, true);
+  }
   for (const e of r.events) {
     if (e.due !== date || e.candidateIds) continue;
     const rng = random(r.state),
       rule = sizes[e.size];
     const candidates: Recruitment["candidates"] = { ...r.candidates };
-    const pool = available(r, w).filter((t) => eligible(t, e, date));
+    const pool = available(r, w).filter(
+      (t) =>
+        eligible(t, e, date) &&
+        !seats(w, t.id).has(e.companyId) &&
+        seats(w, t.id).size < 3,
+    );
     const applicants = sampleApplicants(w, e, pool);
     // Preserve the screening noise and roster-size draw of existing seeds.
     const chosen = pool
       .map((t) => ({ t, noise: rng.int(0, 100) }))
       .filter(({ t }) => applicants.has(t.id))
-      .map(({ t, noise }) => ({ t, score: fit(w,t, e.focus, noise) }))
+      .map(({ t, noise }) => ({ t, score: fit(w, t, e.focus, noise) }))
       .sort(
         (a, b) =>
           (e.focus === "創作"
@@ -486,7 +508,8 @@ export function recruitmentDay(w: World) {
     };
   }
   w.recruitment = r;
-  if(date.endsWith("-01"))refreshBodies(w,true);
+
+  if (w.intake) w.intake = structuredClone(w.intake);
   for (const e of r.events) {
     if (
       !e.process?.end ||
@@ -501,6 +524,8 @@ export function recruitmentDay(w: World) {
     };
     progress(w, draft);
   }
+  closeRivals(w);
+  processIntake(w);
 }
 export function upgradeReports(w: World) {
   const r = w.recruitment!;
@@ -542,6 +567,7 @@ export function recruitmentView(w: World) {
         .filter((e) => e.companyId === w.playerCompanyId)
         .map((e) => ({
           id: e.id,
+          source: e.source,
           legacy: e.legacy,
           closedOn: e.process?.closed,
           closed: e.legacy || !!e.process?.closed,
@@ -579,14 +605,14 @@ export function recruitmentView(w: World) {
               name: t.legal,
               gender: t.identity.gender,
               nationality: t.identity.nationality,
-              native:t.identity.native,
+              native: t.identity.native,
               background: t.identity.background,
               residence: t.residence,
               birth: t.birth,
               age: age(t.birth, e.due),
-              appearance: talentLooks(w,t).actual,
-              appearanceText:talentLooks(w,t).text,
-              physique:talentLooks(w,t).detail,
+              appearance: talentLooks(w, t).actual,
+              appearanceText: talentLooks(w, t).text,
+              physique: talentLooks(w, t).detail,
             };
           }),
         }))
@@ -670,6 +696,30 @@ export function validateRecruitment(w: World) {
   const totals = new Map<string, number>();
   const seasons = new Set<string>();
   for (const e of r.events) {
+    if (e.source) {
+      const lead = w.intake?.reports.find((l) => l.event === e.id);
+      if (
+        !lead ||
+        lead.status !== "已安排" ||
+        lead.source !== e.source ||
+        lead.company !== e.companyId ||
+        !w.companies[e.companyId] ||
+        events.has(e.id) ||
+        e.id !== "direct:" + e.companyId + ":" + lead.id ||
+        e.fee !== 0 ||
+        e.candidateIds?.length !== 1 ||
+        e.candidateIds[0] !== lead.talent ||
+        !r.candidates[lead.talent] ||
+        !e.process?.days ||
+        !e.process.end ||
+        e.process.end > plusDays(e.due, 8) ||
+        !w.clock?.agenda.some((a) => a.id === e.id + ":report")
+      )
+        fail();
+      events.add(e.id);
+      linked.add(e.candidateIds![0]);
+      continue;
+    }
     const rule = sizes[e.size];
     if (
       !Object.hasOwn(sizes, e.size) ||
@@ -797,8 +847,8 @@ export function validateRecruitment(w: World) {
       (p.accompany && p.manager === undefined) ||
       (p.end &&
         (!validDate(p.end) ||
-          p.end < plusDays(e.due, sizes[e.size].evaluation) ||
-          !!p.result !== p.end <= w.gameDate)) ||
+          p.end < plusDays(e.due, e.source ? 2 : sizes[e.size].evaluation) ||
+          (!p.closed && !!p.result !== p.end <= w.gameDate))) ||
       (p.allowance !== undefined &&
         ![0, 500000, 1000000].includes(p.allowance)) ||
       (p.remindedOn !== undefined &&
@@ -810,9 +860,9 @@ export function validateRecruitment(w: World) {
       (p.popup && p.popup !== (p.result ? "試鏡結果" : "初步篩選報告")) ||
       !!p.closed !==
         !!(
-          p.result &&
+          (p.result || Object.values(p.entries).some((a) => a.lost)) &&
           Object.values(p.entries).every(
-            (a) => !a.pass || a.waived || a.offer?.reply,
+            (a) => a.lost || a.pass === false || a.waived || a.offer?.reply,
           )
         )
     )
@@ -828,7 +878,7 @@ export function validateRecruitment(w: World) {
     )
       fail();
     if (p.days) {
-      const n = trialDays[e.size];
+      const n = e.source ? 1 : trialDays[e.size];
       if (!p.end || !Array.isArray(p.days) || p.days.length !== n) fail();
       const expected = distribute(e.candidateIds!, n, plusDays(p.end!, -n), []);
       for (const [i, d] of p.days.entries()) {
@@ -839,10 +889,12 @@ export function validateRecruitment(w: World) {
           new Set(d.personal).size !== d.personal.length ||
           d.personal.some((id) => !d.ids.includes(id)) ||
           d.ids.some((id) =>
-            d.date < w.gameDate
-              ? p.entries[id].decided !== d.date
-              : p.entries[id].decided !== undefined &&
-                p.entries[id].decided !== d.date,
+            p.entries[id].lost
+              ? false
+              : d.date < w.gameDate
+                ? p.entries[id].decided !== d.date
+                : p.entries[id].decided !== undefined &&
+                  p.entries[id].decided !== d.date,
           )
         )
           fail();
@@ -854,6 +906,8 @@ export function validateRecruitment(w: World) {
         o = a?.offer;
       if (
         !a ||
+        (a.lost &&
+          (!signed.has(id) || !validDate(a.lost) || a.lost > w.gameDate)) ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
         (a.slip !== undefined && ![0, 1, 2, 5].includes(a.slip)) ||
@@ -896,8 +950,8 @@ export function validateRecruitment(w: World) {
         (o &&
           (p.allowance === undefined ||
             (o.reply && o.reply !== "接受" && o.reply !== "拒絕"))) ||
-        (p.result && a.pass === undefined) ||
-        (p.closed && (!p.result || (a.pass && !a.waived && !o?.reply))) ||
+        (p.result && !a.lost && a.pass === undefined) ||
+        (p.closed && !a.lost && a.pass && !a.waived && !o?.reply) ||
         (o &&
           (!a.pass ||
             a.waived ||
@@ -911,11 +965,23 @@ export function validateRecruitment(w: World) {
             o.sent > p.deadline! ||
             o.id !== e.id + ":offer:" + id ||
             o.due !== plusDays(o.sent, 1) ||
-            !!o.reply !== o.due <= w.gameDate ||
+            (!a.lost && !!o.reply !== o.due <= w.gameDate) ||
             (o.reply === "接受" && !signed.has(id))))
       )
         fail();
     }
+  }
+  for (const l of w.intake?.reports ?? []) {
+    if (
+      !w.companies[l.company] ||
+      !validDate(l.date) ||
+      !["星探發掘", "自主報名"].includes(l.source) ||
+      l.until !== plusDays(l.date, l.source === "自主報名" ? 13 : 6) ||
+      !talentById(w, l.talent) ||
+      (l.event && !events.has(l.event))
+    )
+      fail();
+    if (r.candidates[l.talent]) linked.add(l.talent);
   }
   if (linked.size !== Object.keys(r.candidates).length) fail();
 }
