@@ -60,6 +60,52 @@ export function interactionLines(text: string) {
     return [line];
   });
 }
+// Read only saved lines so later estimates never replace this performance.
+function PerformanceLines({ lines }: { lines: string[] }) {
+  return (
+    <div className="performanceLines">
+      {lines.map((line, i) => {
+        const score = line.match(
+          /^(.*?)(歌唱|舞蹈|Rap|創作) (\d+ 分)(?: · 預估 (\d+–\d+))?$/,
+        );
+        if (score) {
+          const [, prefix, skill, points, range] = score;
+          return (
+            <div key={i}>
+              {prefix && <div>{prefix}</div>}
+              <div className="perfRow">
+                <strong>{skill}</strong>
+                <strong>{points}</strong>
+              </div>
+              {range && (
+                <div className="perfRow">
+                  <span>預估範圍</span>
+                  <strong>{range}</strong>
+                </div>
+              )}
+            </div>
+          );
+        }
+        const estimate = line.match(
+          /^(歌唱|舞蹈|Rap|創作|表現力|魅力)預估(範圍縮窄至| )(\d+–\d+)$/,
+        );
+        if (!estimate) return <div key={i}>{line}</div>;
+        const [, skill, change, range] = estimate;
+        const extra = skill === "表現力" || skill === "魅力";
+        return (
+          <div key={i} className={"perfRow" + (extra ? " perfExtra" : "")}>
+            {extra && <strong>{skill}</strong>}
+            <span>
+              {extra ? "預估" : "預估範圍"}
+              {change !== " " && "縮窄至"}
+            </span>
+            <strong>{range}</strong>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 function Interaction({ t, k }: { t: Applicant; k: string }) {
   const question = questions[actions.提問.indexOf(k)];
   return (
@@ -72,11 +118,15 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
             {t.name}
           </strong>
         )}
-        {interactionLines(t.record!.log[k]).map((line, i) => (
-          <div className="interactionLine" key={i}>
-            {line}
-          </div>
-        ))}
+        {actions.表演.includes(k) ? (
+          <PerformanceLines lines={interactionLines(t.record!.log[k])} />
+        ) : (
+          interactionLines(t.record!.log[k]).map((line, i) => (
+            <div className="interactionLine" key={i}>
+              {line}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

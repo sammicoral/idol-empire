@@ -2056,3 +2056,28 @@ body:has(dialog[open]) {
 .platform .entity.trainee .identity a {
   position: static;
 }
+.performanceLines {
+  line-height: 1.45;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+}
+.perfRow {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.perfRow span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.perfRow strong:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.perfExtra:not(.perfExtra + .perfExtra) {
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+  padding-top: 5px;
+}
