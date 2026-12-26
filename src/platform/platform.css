@@ -2337,3 +2337,23 @@ body:has(dialog[open]) {
   top: 8px;
   color: var(--accent);
 }
+.platform .datebar .offerNotice {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+}
+.platform .datebar .offerNotice .stopActions button {
+  height: 44px;
+  padding: 0 3px;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.platform .datebar .offerNotice .stopActions button:first-child {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}

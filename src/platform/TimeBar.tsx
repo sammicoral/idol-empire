@@ -1,6 +1,11 @@
 import { gameDateText } from "./format";
 import { href } from "./routes";
-import { blockingAudition, daily } from "../engine/audition";
+import {
+  blockingAudition,
+  daily,
+  offerDeadline,
+  decideDeadline,
+} from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
 import { Lock, ChevronsRight } from "lucide-react";
 import { type Advance, begin, resolveDecision, runner } from "../engine/time";
@@ -60,11 +65,23 @@ export function TimeBar({
     }
     explain(undefined);
   }
-  async function run(mode?: Advance) {
+  const due =
+    c?.offerNotice &&
+    !waiting &&
+    !world.recruitment?.events.some(
+      (e) => e.process?.repliesOn === world.gameDate,
+    )
+      ? offerDeadline(world)
+      : undefined;
+  async function run(mode?: Advance, choice?: "skip" | "handle") {
     if (active.current) return;
     let draft: World;
     try {
-      draft = pending ? resolveDecision(world, pending.id) : begin(world, mode);
+      draft = choice
+        ? decideDeadline(world, choice === "skip")
+        : pending
+          ? resolveDecision(world, pending.id)
+          : begin(world, mode);
     } catch {
       fail("無法開始推進，請確認目前的存檔進度。");
       return;
@@ -84,11 +101,22 @@ export function TimeBar({
       checkpoint = await persist(saveId, checkpoint, draft, boundaries);
     }
     try {
-      status(pending ? "儲存決策中" : "儲存推進前進度");
-      await commit();
-      // Never let a failed final write mutate the last successful checkpoint.
-      if (pending) return;
-      const working = begin(checkpoint, mode);
+      // A reminder is already a committed checkpoint. Commit its decision and
+      // any remaining days together, so a failed write leaves the choice intact.
+      if (choice) {
+        status("儲存決定中");
+        if (choice === "handle" || target === world.gameDate) {
+          await commit();
+          if (choice === "handle") location.hash = href("人才招募/" + due!.id);
+          return;
+        }
+        draft.clock!.target = target;
+      } else {
+        status(pending ? "儲存決策中" : "儲存推進前進度");
+        await commit();
+        if (pending) return;
+      }
+      const working = choice ? begin(draft) : begin(checkpoint, mode);
       draft = working;
       const step = runner(working);
       for (;;) {
@@ -210,13 +238,37 @@ export function TimeBar({
           </div>
         </Modal>
       )}
+      {due && !progress && !error && (
+        <Modal locked focusTitle title="簽約期限提醒" close={() => {}}>
+          <section className="offerNotice">
+            <strong>{due.name}</strong>
+            <p>今天是本次選秀的簽約邀約截止日，仍有候選人尚未處理。</p>
+            <p>
+              簽約邀約期限：{gameDateText(due.date)}
+              <br />
+              尚未處理：{due.ids.length} 位
+            </p>
+            <p>
+              若選擇略過，將視為放棄剩餘尚未處理的候選人，並繼續原定的時間推進。
+            </p>
+            <div className="stopActions">
+              <button disabled={busy} onClick={() => run(undefined, "skip")}>
+                略過
+              </button>
+              <button disabled={busy} onClick={() => run(undefined, "handle")}>
+                處理簽約邀約
+              </button>
+            </div>
+          </section>
+        </Modal>
+      )}
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
           <p aria-live="polite">
             {gameDateText(progress.date)} → {gameDateText(progress.target)}
           </p>
           <progress
-            max={total}
+            max={Math.max(1, total)}
             value={daysBetween(world.gameDate, progress.date)}
           />
         </Modal>

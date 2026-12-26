@@ -1,4 +1,4 @@
-import { interrupted } from "./audition";
+import { interrupted, offerDeadline } from "./audition";
 import { recruitmentDay } from "./recruitment";
 import {
   ageReminders,
@@ -29,6 +29,7 @@ export type Reminder = {
 export interface Clock {
   start: string;
   target?: string;
+  offerNotice?: { id: string; target: string };
   // Presentation only. Never used as the destination of a new command.
   interruptedTo?: string;
   // A saved partial day is inside the agenda. All opening hooks have run.
@@ -75,6 +76,13 @@ export function checkClock(w: World) {
     !["opening", "agenda"].includes(c.phase) ||
     !Array.isArray(c.agenda) ||
     !Array.isArray(c.reminders) ||
+    (c.offerNotice !== undefined &&
+      (!c.offerNotice ||
+        c.target !== undefined ||
+        c.offerNotice.id !== offerDeadline(w)?.id ||
+        !validDate(c.offerNotice.target) ||
+        c.offerNotice.target < w.gameDate ||
+        c.offerNotice.target > destination(w, "week"))) ||
     (c.interruptedTo !== undefined &&
       (!validDate(c.interruptedTo) || c.interruptedTo <= w.gameDate)) ||
     (c.target !== undefined &&
@@ -149,7 +157,8 @@ export function begin(w: World, advance?: Advance) {
   const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
   if (advance !== undefined) {
     if (interrupted(w)) throw Error("請先處理選秀報告或試鏡");
-    if (clock.pending || clock.target) throw Error("請先完成原有進度");
+    if (clock.pending || clock.target || clock.offerNotice)
+      throw Error("請先完成原有進度");
     delete clock.interruptedTo;
     clock.target = destination(w, advance);
   }
@@ -215,9 +224,18 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
     delete c.target;
     return "blocked" as const;
   }
+  function pauseForOffers() {
+    if (!c.target) return false;
+    const due = offerDeadline(w);
+    if (!due) return false;
+    c.offerNotice = { id: due.id, target: c.target };
+    delete c.target;
+    return true;
+  }
   return function batch(limit: number, stop = false) {
     if (c.pending || (c.phase === "opening" && interrupted(w)))
       return interrupt();
+    if (pauseForOffers()) return "done";
     for (let i = 0; i < limit && c.target; i++) {
       if (stop && c.phase === "opening") {
         delete c.target;
@@ -281,6 +299,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
+      if (pauseForOffers()) return "done";
       if (
         next === c.target ||
         w.recruitment?.events.some((e) => e.process?.repliesOn === next)

@@ -780,6 +780,8 @@ export function validateRecruitment(w: World) {
     const p = e.process;
     if (!p) continue;
     if (
+      (p.remindedOn !== undefined &&
+        (p.remindedOn !== p.deadline || p.remindedOn > w.gameDate)) ||
       (p.repliesOn !== undefined &&
         (!validDate(p.repliesOn) ||
           p.repliesOn > w.gameDate ||
