@@ -1935,7 +1935,7 @@ test("390px 簽約期限與待辦分頁、試鏡返回、明暗模式及 .13 匯
       }),
     ).toBeCloseTo(0, 0);
     await link.click();
-    await expect(page.locator(".pageTitle h2")).toHaveText("試鏡名單");
+    await expect(page.locator(".pageTitle h2")).toHaveText("試鏡安排");
     await expect(page.locator(".pageTitle")).toContainText("新人培育");
     await page.locator(".pageTitle button").click();
     await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
@@ -1948,6 +1948,8 @@ test("390px 簽約期限與待辦分頁、試鏡返回、明暗模式及 .13 匯
   await expect(page.locator(".datebar time")).toContainText("2020.01.19");
   await week.click();
   const buttons = page.locator(".deadlineActions button");
+  await expect(buttons.first()).toHaveText("略過並繼續推進");
+  await expect(page.getByRole("dialog")).not.toContainText("略過將放棄");
   for (const t of ["dark", "light"]) {
     if (t === "light") await theme(t);
     await expect(buttons).toHaveCount(2);
@@ -1960,6 +1962,7 @@ test("390px 簽約期限與待辦分頁、試鏡返回、明暗模式及 .13 匯
     );
     expect(size[0]).toEqual(size[1]);
     expect(size[0][1]).toBe(44);
+    expect(await buttons.evaluateAll(ns => ns.every(n => n.scrollWidth <= n.clientWidth && getComputedStyle(n).whiteSpace === "nowrap"))).toBe(true);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);

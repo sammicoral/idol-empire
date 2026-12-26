@@ -2256,6 +2256,7 @@ body:has(dialog[open]) {
 .platform .taskCard a.hubAction {display:flex;align-items:center;width:100%}
 .platform .datebar dialog .deadlineActions button {
   height:44px; border:1px solid var(--accent);border-radius:10px;
+  white-space:nowrap; font-size:clamp(11px, 3.5vw, 14px); padding-inline:4px;
   background:var(--accent);color:var(--panel);
 }
 .platform .datebar dialog .deadlineActions button:first-child {

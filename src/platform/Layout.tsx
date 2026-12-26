@@ -194,7 +194,7 @@ export function Layout({
         : event.result
           ? "試鏡結果及簽約邀約"
           : event.end
-            ? "試鏡名單"
+            ? "試鏡安排"
             : event.candidates
               ? "候選人報告"
               : "公開選秀"
