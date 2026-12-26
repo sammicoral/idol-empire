@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { link, Report, type Control } from "./Audition";
 import { useState } from "react";
 import {
@@ -104,7 +105,7 @@ export function Recruitment({
             {active.result
               ? "簽約邀約及回覆"
               : active.end
-                ? "試鏡進行中 · " + active.end + " 公布結果"
+                ? "試鏡進行中 · " + gameDateText(active.end) + " 公布結果"
                 : "初步篩選報告"}{" "}
             · 候選人 {active.candidates.length} 位 · 試鏡完成 {active.completed}{" "}
             / {active.candidates.length}
@@ -120,7 +121,8 @@ export function Recruitment({
           </small>
           <h3>{active.name}</h3>
           <p>
-            {active.start} 開始 · {active.due} 交付報告
+            {gameDateText(active.start)} 開始 · {gameDateText(active.due)}{" "}
+            交付報告
           </p>
           <a href={href("行事曆")}>查看行事曆</a>
         </section>
@@ -136,7 +138,8 @@ export function Recruitment({
           </div>
           <h4>{q.name}</h4>
           <p>
-            {v.date} 開始 · 7 日後於 {q.due} 交付報告
+            {gameDateText(v.date)} 開始 · 7 日後於 {gameDateText(q.due)}{" "}
+            交付報告
           </p>
           <p>
             預計 {rule.min}–{rule.max} 位候選人 · 正式試鏡期 {rule.evaluation}{" "}
@@ -160,7 +163,8 @@ export function Recruitment({
             <Modal title="確認舉辦公開選秀" close={() => ask(false)}>
               <p>{q.name}</p>
               <p>
-                確認後立即扣除 {amount(q.fee)}，於 {q.due} 提供候選人報告。
+                確認後立即扣除 {amount(q.fee)}，於 {gameDateText(q.due)}{" "}
+                提供候選人報告。
               </p>
               <button disabled={busy || !!q.error} onClick={start}>
                 確認扣款
@@ -175,7 +179,7 @@ export function Recruitment({
           <h3>待辦事項</h3>
           {pending.map((t) => (
             <p key={t.id}>
-              <a href={href(t.page)}>{t.title}</a>
+              <a href={href(t.page)}>{gameDateText(t.title)}</a>
             </p>
           ))}
           <a href={href("待辦事項")}>管理待辦事項</a>

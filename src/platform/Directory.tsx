@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { useVisitState, useDisclosure } from "./visit";
 import { companySizes } from "../engine/companySize";
 import {
@@ -218,7 +219,7 @@ export function Directory({
             {!companies && (
               <span role={role}>{id && <Link v={v} id={id} />}</span>
             )}
-            <span role={role}>{e.date}</span>
+            <span role={role}>{gameDateText(e.date)}</span>
           </>
         )}
       </>

@@ -6,6 +6,15 @@ import type { World } from "./model";
 import { validate } from "./summary";
 
 export function migrate(input: World) {
+  const world = upgrade(input);
+  if (!world.clock?.target) return world;
+  const clock = { ...world.clock };
+  if (clock.pending || world.recruitment?.events.some((e) => e.process?.popup))
+    clock.interruptedTo = clock.target;
+  delete clock.target;
+  return { ...world, clock };
+}
+function upgrade(input: World) {
   if (input.dataRevision === 4) {
     validate(input);
     if (input.npc)

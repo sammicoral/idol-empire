@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { useDisclosure, useVisitState } from "./visit";
 import type { ReactNode } from "react";
 import type { View } from "./view";
@@ -86,7 +87,7 @@ export function Finance({ v }: Props) {
           f.upcoming.map((x) => (
             <div className="bookLine" key={x.name}>
               <span>
-                {x.date}　{x.name}
+                {gameDateText(x.date)}　{x.name}
               </span>
               <Money value={x.amount} />
             </div>
@@ -217,13 +218,13 @@ function Lines({
       {rows.slice(0, limit).map((x) => (
         <div className="bookLine" key={x.id}>
           <span>
-            {x.memo}
+            {gameDateText(x.memo)}
             {x.item === "核心員工薪資" && v.byId.has(x.refs[0])
               ? " · " + v.byId.get(x.refs[0])!.name
               : ""}
             <br />
             <small>
-              {x.date} · {x.category} · {x.direction} · {x.status}
+              {gameDateText(x.date)} · {x.category} · {x.direction} · {x.status}
               {x.due && "（當日到期，未扣款）"}
             </small>
           </span>

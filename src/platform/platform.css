@@ -1598,9 +1598,96 @@
   width: 100%;
   font-size: 13px;
 }
-.lockReason a {
+.lockReason button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   color: var(--accent);
+}
+.applicantFacts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  border-top: 1px solid var(--line);
+  margin: 6px 0;
+  padding: 10px 0;
+}
+.applicantFacts dt {
+  color: var(--muted);
+}
+.applicantFacts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.interactionLine + .interactionLine {
+  margin-top: 6px;
+}
+.recruit .applicant.decided {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.decided .candidateBio {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.decided small {
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+.decided .accepted {
+  background: rgba(60, 163, 115, 0.2);
+}
+.decided .rejected {
+  background: rgba(208, 92, 92, 0.2);
+}
+.recruit .channels.auditionSort > :is(button, select) {
+  box-sizing: border-box;
+  margin: 0;
+  padding-block: 0;
+  border-radius: 10px;
+  align-self: center;
+}
+.inviteAll,
+.inviteAll label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.inviteAll {
+  justify-content: space-between;
+}
+.inviteAll input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.stopDates {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.platform .stopActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.platform .stopActions button {
+  margin: 0;
+  min-height: 44px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.platform .stopActions button:last-child {
+  background: var(--accent);
+  color: var(--panel);
 }

@@ -131,7 +131,7 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
   const draft = begin(started, "week");
   runner(draft)(6);
   expect(draft.recruitment!.events[0].candidateIds).toBeUndefined();
-  const resumed = begin(migrate(JSON.parse(JSON.stringify(draft))));
+  const resumed = begin(migrate(JSON.parse(JSON.stringify(draft))), "day");
   runner(resumed)(1);
   runner(draft)(1);
   validate(resumed);
@@ -191,7 +191,7 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
   });
   const published = begin(planned, "week");
   runner(published)(7);
-  let later = begin(command(published, key, { type: "dismiss" }));
+  let later = begin(command(published, key, { type: "dismiss" }), "week");
   runner(later)(7);
   for (let i = 0; i < 2; i++) {
     later = begin(later, "week");
@@ -280,6 +280,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".recruit")).toContainText("進行中");
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(page.getByRole("dialog")).toContainText("查看候選人報告");
+  await expect(page.getByRole("dialog")).not.toContainText("原定推進日期");
+  {
+    const selector = ".stopActions button";
+    const dims = await page
+      .locator(selector)
+      .evaluateAll((ns) => ns.map((n) => [n.clientWidth, n.clientHeight]));
+    expect(dims).toHaveLength(2);
+    expect(dims[0]).toEqual(dims[1]);
+  }
   await page.getByRole("dialog").getByText("稍後處理").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".lockReason")).toContainText("初選報告尚未處理");
@@ -292,6 +301,13 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await task.click();
   const sortControls = page.locator(".auditionSort > *");
   await expect(sortControls).toHaveCount(2);
+  const positions = await sortControls.evaluateAll((ns) =>
+    ns.map((n) => [
+      n.getBoundingClientRect().top,
+      n.getBoundingClientRect().bottom,
+    ]),
+  );
+  expect(positions[0]).toEqual(positions[1]);
   expect(
     await sortControls.evaluateAll((nodes) =>
       nodes.every(
@@ -305,6 +321,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(detail).toContainText("外貌");
   await expect(detail.getByText(/出生日期/)).toBeVisible();
   await expect(detail).not.toContainText(/天賦|潛力|家庭/);
+  await expect(detail.locator(".applicantFacts dd").first()).toHaveText(
+    /^\d{4}\.\d{2}\.\d{2}$/,
+  );
   const first = await detail.innerText();
   await page.setViewportSize({ width: 390, height: 780 });
   await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
@@ -317,7 +336,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
     390,
   );
   await page.getByText("親自試鏡全部候選人").click();
-  await page.getByText("開始試鏡", { exact: true }).first().click();
+  await page.locator(".lockReason").getByText("前往試鏡").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("h2")).toBeFocused();
   await expect(dialog.locator(".trialPhoto")).toHaveCSS("width", "80px");
@@ -433,28 +452,56 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   ).toHaveCount(n - 1);
   await expect(page.getByText(/發出簽約邀約/)).toHaveCount(0);
   await expect(page.locator(".decided details")).toHaveCount(0);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 650 });
+    const fits = await page.locator(".applicant.decided").evaluateAll((cards) =>
+      cards.every((c) => {
+        const info = c.querySelector(".candidateBio")!.getBoundingClientRect();
+        const badge = c.querySelector("small")!.getBoundingClientRect();
+        return (
+          info.right <= badge.left &&
+          badge.top >= info.top &&
+          badge.bottom <= info.bottom &&
+          c.scrollWidth <= c.clientWidth
+        );
+      }),
+    );
+    expect(fits).toBe(true);
+  }
   await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(dialog).toHaveAccessibleName("時間推進已中斷");
   await expect(dialog).toContainText("2020.01.19");
   await expect(dialog).toContainText("2020.01.13");
   await dialog.getByText("稍後處理").click();
   for (const name of ["推進一日", "推進至下週"]) {
-    await page.getByRole("button", { name }).click();
-    await expect(dialog).toHaveAccessibleName("時間推進已鎖定");
-    await dialog.getByText("稍後處理").click();
+    await expect(page.getByRole("button", { name })).toBeDisabled();
+    await expect(dialog).toHaveCount(0);
   }
   await expect(page.locator(".datebar time")).toContainText("2020.01.13");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
   await page.getByRole("button", { name: "推進至下週" }).click();
-  await expect(dialog).toHaveAccessibleName("試鏡結果");
+  await expect(dialog).toHaveAccessibleName("時間推進已中斷");
+  await expect(dialog).toContainText("試鏡結果");
   expect(await dialog.locator("details[open]").count()).toBe(0);
   await expect(dialog.locator("h2")).toBeInViewport({ ratio: 1 });
   expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
-  await dialog.getByText("邀請簽約").click();
+  await dialog.getByLabel("關閉").click();
+  await expect(page.locator(".lockedTime")).toHaveCount(2);
+  await page.locator(".lockReason").getByText("前往選秀報告").click();
+  await expect(page.locator(".lockedTime")).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".recruit")).not.toContainText("預估綜合實力");
+  await expect(page.locator(".datebar")).not.toContainText(/停止|繼續推進/);
+  await expect(page.locator(".datebar time")).toContainText("2020.01.17");
   await page.setViewportSize({ width: 320, height: 640 });
+  await detail.locator("summary").click();
+  await expect(detail.locator(".applicantFacts")).toContainText(
+    "出生地／成長地",
+  );
+  await expect(detail.locator(".assessment")).toBeVisible();
+  await expect(detail.locator("details details,.exchange")).toHaveCount(0);
   await expect(detail.locator(".cardPhoto")).toHaveCSS("width", "80px");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -468,7 +515,11 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(check).toBeChecked();
   await check.uncheck();
   await expect(check).not.toBeChecked();
-  await page.getByText("取消全選").click();
+  const all = page.getByRole("checkbox", { name: "全選" });
+  await expect(all).toHaveJSProperty("indeterminate", true);
+  await all.click();
+  await expect(all).toBeChecked();
+  await all.click();
   await expect(page.getByText("已選擇 0 人")).toBeVisible();
   await check.check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
@@ -481,9 +532,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");
   await page.reload();
   await expect(page.locator(".recruit")).toContainText("待回覆");
-  await page.getByRole("button", { name: "繼續推進" }).click();
+  await page.getByRole("button", { name: "推進至下週" }).click();
   await expect(page.locator(".recruit")).not.toContainText("待回覆");
-  await expect(page.locator(".datebar")).toContainText("2020.01.19");
+  await expect(page.locator(".datebar time")).toContainText("2020.01.19");
 });
 
 test("跨年選秀按開始日計次，月初更新不污染存檔，損毀報告不得匯入", () => {
@@ -843,7 +894,29 @@ test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
   await page.evaluate((h) => (location.hash = h), href("人才招募/" + event.id));
   const card = page.locator(".applicant").filter({ hasText: "等待回覆" });
   await card.locator("summary").first().click();
-  await expect(card).toContainText("跟著影片學舞");
+  await expect(card).not.toContainText("跟著影片學舞");
+  const log = await page.evaluate(
+    (id) =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("idol-empire", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const store = db.transaction("games").objectStore("games");
+          const index = store.get("saves");
+          index.onsuccess = () => {
+            const saved = store.get(index.result[0].current.key);
+            saved.onsuccess = () =>
+              resolve(
+                saved.result.recruitment.events[0].process.entries[id].log,
+              );
+            db.close();
+          };
+        };
+      }),
+    id,
+  );
+  expect(log).toEqual(entries[id].log);
   await expect(card).toContainText("仍在考慮");
 });
 
@@ -1012,15 +1085,21 @@ test("部門僅依觀察資料判斷五種例外，專項限指定方向", () =>
   expect(
     recommend("不限", { ...weak, 5: [75, 85] }, [...base, "低"], 30, 50).pass,
   ).toBe(true);
-  expect(recommend("不限", { ...weak, 4: [60, 70] }, base, 90, 50).pass).toBe(
+  expect(recommend("不限", { ...weak, 4: [65, 75] }, base, 90, 50).pass).toBe(
     true,
   );
   expect(
-    recommend("不限", weak, ["極高", "高", "高", "低", "低"], 30, 50).pass,
+    recommend(
+      "不限",
+      { ...weak, 1: [60, 60] },
+      ["極高", "高", "高", "低", "低"],
+      30,
+      50,
+    ).pass,
   ).toBe(true);
   expect(
     recommend("均衡", weak, ["極高", "極高", "低", "低", "低"], 30, 50).pass,
-  ).toBe(true);
+  ).toBe(false);
   for (const focus of ["Dance", "不限", "均衡"] as const)
     expect(recommend(focus, { ...weak, 1: [75, 85] }, base, 30, 50).pass).toBe(
       focus === "Dance",
@@ -1242,4 +1321,52 @@ test("優勢回答可重現，五項評語各有八段及兩種表達", () => {
   }
   expect(describePerformance(2, 7, 0, 0, 0)).toContain("全程脫拍");
   expect(combine([39, 54], [38, 53], 39, 49)).toEqual([39, 53]);
+});
+
+test("部門 70、65 分及潛力與現有能力雙門檻", () => {
+  const ranges = (...xs: number[]) => xs.map((x): [number, number] => [x, x]);
+  const labels = (g: string) => Array(5).fill(g);
+  const general = (looks: number) =>
+    recommend("不限", ranges(70, 70, 70, 70, 70), labels("良好"), looks, 70);
+  expect(general(62.5).comment).toContain("一般錄取");
+  expect(general(62).pass).toBe(false);
+  const discretionary = (attitude: number) =>
+    recommend("不限", ranges(75, 75, 75, 75, 50), labels("低"), 70, attitude);
+  expect(discretionary(67.5).comment).toContain("酌情錄取");
+  expect(discretionary(67).pass).toBe(false);
+  const future = (best: number, g: string) =>
+    recommend("不限", ranges(best, 59, 59, 59, 70), labels(g), 60, 70);
+  expect(future(60, "高").pass).toBe(true);
+  expect(future(59, "高").pass).toBe(false);
+  expect(future(60, "良好").pass).toBe(false);
+  for (const min of [54, 55])
+    expect(
+      recommend("均衡", ranges(min, 55, 55, 55, 70), labels("良好"), 89, 80)
+        .pass,
+    ).toBe(min === 55);
+  const special = (x: number) =>
+    recommend(
+      "均衡",
+      ranges(x, x, x, x, 10),
+      ["極高", "極高", "低", "低", "低"],
+      10,
+      20,
+    );
+  expect(special(50).comment).toContain("特殊錄取");
+  expect(special(49).pass).toBe(false);
+});
+
+test("試鏡呈現只用當次紀錄，分隔評語與縮窄後的估值", async () => {
+  const { interactionLines } = await import("../src/platform/Audition");
+  expect(
+    interactionLines(
+      "「我來試試。」 Rap 41 分 · 預估 39–48 · 節奏穩定。 · Rap預估範圍已縮窄：38–50 → 39–48 · 表現力預估 57–66 · 表現力預估範圍已縮窄：56–67 → 57–66",
+    ),
+  ).toEqual([
+    "「我來試試。」",
+    "Rap 41 分",
+    "Rap預估範圍縮窄至39–48",
+    "節奏穩定。",
+    "表現力預估範圍縮窄至57–66",
+  ]);
 });

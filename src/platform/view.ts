@@ -352,7 +352,7 @@ export function project(w: World, saveId?: string) {
     songsByCreator,
     lists,
     date: w.gameDate,
-    advanceTarget: w.clock?.target,
+    advanceTarget: w.clock?.interruptedTo,
     week: w.weekIndex + 1,
     ...planner(w, finance),
     name: me.name,

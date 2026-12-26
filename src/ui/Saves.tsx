@@ -1,3 +1,4 @@
+import { gameDateText } from "../platform/format";
 import { Modal } from "../platform/Common";
 import { saveCash, switchSave, type LoadChoice } from "./switchSave";
 import { useEffect, useRef, useState } from "react";
@@ -256,8 +257,8 @@ export function Library({
           <p>
             讀取「{rollback.slot.name}」的
             {rollback.source === "manual" ? "手動存檔" : kinds[rollback.source]}
-            （{reference(rollback.slot, rollback.source)?.date}
-            ）將取代最近自動存檔（{rollback.slot.current.date}
+            （{gameDateText(reference(rollback.slot, rollback.source)?.date)}
+            ）將取代最近自動存檔（{gameDateText(rollback.slot.current.date)}
             ），並移除之後的週、月結算。手動存檔不變。
           </p>
           <button
@@ -307,7 +308,7 @@ export function Library({
                   {c.company} {c.ceo && " · CEO " + c.ceo}
                 </p>
                 <strong>
-                  手動存檔 · {c.date} · {saveCash(c.cash)}
+                  手動存檔 · {gameDateText(c.date)} · {saveCash(c.cash)}
                 </strong>
                 <p>最後手動存檔　{stamp(s.saved)}</p>
                 <fieldset disabled={busy}>
@@ -329,7 +330,7 @@ export function Library({
                           ) : (
                             <>
                               <p>
-                                {b.date} · {saveCash(b.cash)}
+                                {gameDateText(b.date)} · {saveCash(b.cash)}
                               </p>
                               <small style={{ display: "block" }}>
                                 {stamp(b.time)}{" "}
@@ -339,7 +340,10 @@ export function Library({
                                   b.key === s.current.key &&
                                   " · 目前進度"}
                               </small>
-                              <button aria-label={"讀取" + kinds[k]} onClick={() => choose(s, k)}>
+                              <button
+                                aria-label={"讀取" + kinds[k]}
+                                onClick={() => choose(s, k)}
+                              >
                                 讀取
                               </button>
                             </>
@@ -352,7 +356,8 @@ export function Library({
                     <details>
                       <summary>舊版備份待處理</summary>
                       <p>
-                        {s.legacy.date} · {saveCash(s.legacy.cash)}
+                        {gameDateText(s.legacy.date)} ·{" "}
+                        {saveCash(s.legacy.cash)}
                         。請先匯出並確認檔案可用，再清除過渡副本。
                       </p>
                       <button

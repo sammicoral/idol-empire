@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { week, plusDays, plusMonths, weekday } from "../engine/calendar";
@@ -14,13 +15,14 @@ function Lines({ items }: { items: Item[] }) {
       {items.map((x, i) => (
         <div key={i}>
           <small>
-            {x.date} · {x.slot ?? "全天"} · {x.category} · {x.status}
+            {gameDateText(x.date)} · {x.slot ?? "全天"} · {x.category} ·{" "}
+            {x.status}
           </small>
           <div>
             {x.page && x.page !== "行事曆" ? (
-              <a href={href(x.page)}>{x.title}</a>
+              <a href={href(x.page)}>{gameDateText(x.title)}</a>
             ) : (
-              x.title
+              gameDateText(x.title)
             )}{" "}
             {x.amount != null && <Money value={x.amount} />}
           </div>
@@ -128,7 +130,11 @@ export function Calendar({ v }: { v: View }) {
         >
           <ChevronLeft />
         </button>
-        <strong>{isWeek ? from + " ～ " + to : date.slice(0, 7)}</strong>
+        <strong>
+          {isWeek
+            ? gameDateText(from) + " ～ " + gameDateText(to)
+            : date.slice(0, 7)}
+        </strong>
         <button
           aria-label={isWeek ? "下一週" : "下個月"}
           onClick={() => shift(1)}
@@ -169,7 +175,8 @@ export function Calendar({ v }: { v: View }) {
                 aria-pressed={d === date}
                 onClick={() => select(d)}
               >
-                {d} · {d === v.date ? "今天" : d < v.date ? "已過" : "未來"} ·{" "}
+                {gameDateText(d)} ·{" "}
+                {d === v.date ? "今天" : d < v.date ? "已過" : "未來"} ·{" "}
                 {items.filter((x) => x.date === d).length} 項
               </button>
             ))}
@@ -188,7 +195,7 @@ export function Calendar({ v }: { v: View }) {
                 style={
                   i === 0 ? { gridColumnStart: weekday(d) + 1 } : undefined
                 }
-                aria-label={d + "，" + count + " 項"}
+                aria-label={gameDateText(d) + "，" + count + " 項"}
                 aria-current={d === v.date ? "date" : undefined}
                 data-past={d < v.date}
                 aria-pressed={d === date}
@@ -203,7 +210,7 @@ export function Calendar({ v }: { v: View }) {
       )}
       <section className="panel">
         <h3>
-          {date} ·{" "}
+          {gameDateText(date)} ·{" "}
           {date === v.date ? "今天" : date < v.date ? "已過日期" : "未來日期"}
         </h3>
         <Lines items={items.filter((x) => x.date === date)} />
@@ -241,17 +248,17 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
                 : t.level === 1
                   ? "緊急"
                   : "一般"}{" "}
-              · {t.status} · {t.date}
+              · {t.status} · {gameDateText(t.date)}
             </small>
             <h3>
               {t.id.startsWith("audition:") ? (
-                <a href={href(t.page)}>{t.title}</a>
+                <a href={href(t.page)}>{gameDateText(t.title)}</a>
               ) : (
-                t.title
+                gameDateText(t.title)
               )}
             </h3>
             <p>相關對象　{v.byId.get(t.person ?? t.group ?? v.owner)?.name}</p>
-            <p>期限　{t.deadline ?? "無指定期限"}</p>
+            <p>期限　{gameDateText(t.deadline) || "無指定期限"}</p>
             {t.page !== "行事曆" && <a href={href(t.page)}>查看相關資料</a>}
             {t.status === "待處理" &&
               (t.actions.length ? (
@@ -293,7 +300,8 @@ function Report({ r, latest }: { r: Weekly; latest: boolean }) {
   return (
     <details className="panel" {...expand}>
       <summary>
-        {latest ? "最新 · " : ""}第 {r.number} 週　{r.start} ～ {r.end}
+        {latest ? "最新 · " : ""}第 {r.number} 週　{gameDateText(r.start)} ～{" "}
+        {gameDateText(r.end)}
         {r.partial ? "（部分週期）" : ""}
       </summary>
       <Fields
@@ -315,7 +323,7 @@ function Report({ r, latest }: { r: Weekly; latest: boolean }) {
           <div key={name}>
             <h4>{name}</h4>
             {items.map((x, i) => (
-              <p key={i}>{x}</p>
+              <p key={i}>{gameDateText(x)}</p>
             ))}
           </div>
         ) : null,

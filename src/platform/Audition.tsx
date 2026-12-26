@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
 import { useRef, useState } from "react";
@@ -33,6 +34,31 @@ function Bio({ t, trial = false }: { t: Applicant; trial?: boolean }) {
     </span>
   );
 }
+// Saved prose also encodes the score for later observations. Format a copy only.
+export function interactionLines(text: string) {
+  const narrowed = new Map<string, string>();
+  const lines = text
+    .replace(
+      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮窄：\d+–\d+ → (\d+–\d+)/g,
+      (_, skill, range) => {
+        narrowed.set(skill, range);
+        return "";
+      },
+    )
+    .replace(/^（?「([^」]+)」 /, "「$1」\n")
+    .split(/ · (?!預估 )|\n/);
+  return lines.flatMap((line) => {
+    for (const [skill, range] of narrowed) {
+      const score = skill + " ";
+      const suffix = " · 預估 " + range;
+      const message = skill + "預估範圍縮窄至" + range;
+      if (line.endsWith(skill + "預估 " + range)) return [message];
+      if (line.includes(score) && line.endsWith(suffix))
+        return [line.slice(0, -suffix.length), message];
+    }
+    return [line];
+  });
+}
 function Interaction({ t, k }: { t: Applicant; k: string }) {
   const question = questions[actions.提問.indexOf(k)];
   return (
@@ -45,7 +71,11 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
             {t.name}
           </strong>
         )}
-        {t.record!.log[k]}
+        {interactionLines(t.record!.log[k]).map((line, i) => (
+          <div className="interactionLine" key={i}>
+            {line}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -53,7 +83,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
-  const Profile = active || e.result ? "details" : "div";
+  const Profile = active ? "details" : "div";
   return (
     <>
       {a?.overall && active && (
@@ -63,12 +93,17 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
         </div>
       )}
       <Profile>
-        {Profile === "details" && <summary>個人資料</summary>}出生日期　
-        {t.birth}
-        <br />
-        出生地／成長地　{t.born}／{t.raised}
-        <br />
-        原居住地　{t.residence}
+        {Profile === "details" && <summary>個人資料</summary>}
+        <dl className="applicantFacts">
+          <dt>出生日期</dt>
+          <dd>{gameDateText(t.birth)}</dd>
+          <dt>出生地／成長地</dt>
+          <dd>
+            {t.born}／{t.raised}
+          </dd>
+          <dt>原居住地</dt>
+          <dd>{t.residence}</dd>
+        </dl>
       </Profile>
       {a && (active || a.pass !== undefined) && (
         <>
@@ -88,13 +123,10 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
             ))}
           </div>
           {a.insight && <p>人才洞察 · {a.insight}</p>}
-          {!active &&
-            Object.keys(a.log)
-              .reverse()
-              .map((k) => <Interaction key={k} t={t} k={k} />)}
           {a.offer && (
             <small>
-              {a.offer.sent} 邀約 · {a.offer.due} {a.offer.reply ?? "預定回覆"}
+              {gameDateText(a.offer.sent)} 邀約 · {gameDateText(a.offer.due)}{" "}
+              {a.offer.reply ?? "預定回覆"}
             </small>
           )}
         </>
@@ -266,26 +298,32 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
   if (!e) return null;
   if (e.active) return <Trial key={e.active} e={e} {...control} />;
   async function dismiss(open: boolean) {
-    await control.send(e!.id, { type: "dismiss" });
+    if (control.busy) return;
+    await control.send(e!.id, { type: open ? "dismiss" : "later" });
     if (open) location.hash = link(e!.id);
   }
   return (
-    <Modal focusTitle locked close={() => {}} title={e.popup!}>
+    <Modal
+      focusTitle
+      close={() => dismiss(false)}
+      title={v.advanceTarget ? "時間推進已中斷" : e.popup!}
+    >
+      {v.advanceTarget && <strong>{e.popup}</strong>}
       <section className="recruit">
         <StopDates date={v.date} target={v.advanceTarget ?? v.date} />
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
         {e.result && <Report e={e} {...control} preview />}
-        <div className="channels">
+        <div className="stopActions">
+          <button disabled={control.busy} onClick={() => dismiss(false)}>
+            稍後處理
+          </button>
           <button
             className="auditionCTA"
             disabled={control.busy}
             onClick={() => dismiss(true)}
           >
             {e.result ? "邀請簽約" : "查看候選人報告"}
-          </button>
-          <button disabled={control.busy} onClick={() => dismiss(false)}>
-            稍後處理
           </button>
         </div>
       </section>
@@ -338,7 +376,9 @@ export function Report({
       return (
         <div className="applicant decided" key={t.id}>
           <Bio t={t} />
-          <small>
+          <small
+            className={a.awaitingResult ? "" : a.pass ? "accepted" : "rejected"}
+          >
             {a.awaitingResult
               ? "等待統一公布"
               : a.pass
@@ -452,15 +492,17 @@ export function Report({
           <a href={href("人才招募")}>← 招募中心</a>
           <h3>{e.name}</h3>
           <p>
-            {e.start} 開始 · {amount(e.fee)} · {e.focus} · {list.length} 人
+            {gameDateText(e.start)} 開始 · {amount(e.fee)} · {e.focus} ·{" "}
+            {list.length} 人
             <br />
-            {e.due} 初篩報告 {e.result && " · " + e.result + " 試鏡結果"}
-            {e.closedOn && " · " + e.closedOn + " 結案"}
+            {gameDateText(e.due)} 初篩報告{" "}
+            {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
+            {e.closedOn && " · " + gameDateText(e.closedOn) + " 結案"}
           </p>
         </>
       )}
       {!e.candidates ? (
-        <p>初步篩選中 · {e.due} 交付報告</p>
+        <p>初步篩選中 · {gameDateText(e.due)} 交付報告</p>
       ) : e.result ? (
         <>
           <div className="totals">
@@ -482,7 +524,7 @@ export function Report({
                 不保證出道 · 未成年需監護人同意
               </details>
               <small>
-                邀約截至 {e.deadline} · 翌日回覆
+                邀約截至 {gameDateText(e.deadline)} · 翌日回覆
                 {invite && " · 首次邀約後鎖定津貼"}
               </small>
               {invite && e.allowance === undefined ? (
@@ -505,13 +547,21 @@ export function Report({
               )}
               <h4>通過試鏡</h4>
               {ids.length > 0 && (
-                <div className="channels">
-                  <button disabled={busy} onClick={() => select(ids)}>
+                <div className="inviteAll">
+                  <label>
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={selected.length === ids.length}
+                      ref={(node) => {
+                        if (node)
+                          node.indeterminate =
+                            selected.length > 0 && selected.length < ids.length;
+                      }}
+                      onChange={(ev) => select(ev.target.checked ? ids : [])}
+                    />
                     全選
-                  </button>
-                  <button disabled={busy} onClick={() => select([])}>
-                    取消全選
-                  </button>
+                  </label>
                   <small>已選擇 {selected.length} 人</small>
                 </div>
               )}
@@ -542,7 +592,8 @@ export function Report({
             <>
               <p>
                 {e.scheduled ? "試鏡進行中" : "試鏡完成"} {e.completed} /{" "}
-                {list.length} {e.end && " · " + e.end + " 公布結果"}
+                {list.length}{" "}
+                {e.end && " · " + gameDateText(e.end) + " 公布結果"}
               </p>
               {e.daily?.next && (
                 <button
