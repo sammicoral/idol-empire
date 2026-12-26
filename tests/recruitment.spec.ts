@@ -372,7 +372,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   const observation = await open("觀察");
   await expect(
     observation.getByText("個人魅力", { exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await observation.getByLabel("關閉").click();
   const show = await open("要求表演");
   await show.getByText("歌唱表演", { exact: true }).click();
@@ -965,7 +965,7 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   expect(entry().log.自由表演).toContain(skill);
   const free = entry().estimates[prepared];
   expect(entry().estimates[3]).toBeDefined();
-  expect(entry().estimates[4]).toBeUndefined();
+  expect(entry().estimates[4]).toBeDefined();
   const saved = structuredClone(entry());
   w = migrate(JSON.parse(JSON.stringify(w)));
   expect(entry()).toEqual(saved);
@@ -1352,11 +1352,13 @@ test("部門 70、65 分及潛力與現有能力雙門檻", () => {
   const labels = (g: string) => Array(5).fill(g);
   const general = (looks: number) =>
     recommend("不限", ranges(70, 70, 70, 70, 70), labels("良好"), looks, 70);
-  expect(general(62.5).comment).toContain("一般錄取");
+  expect(general(62.5).pass).toBe(true);
+  expect(general(62.5).comment).not.toMatch(/一般錄取|酌情錄取|特殊錄取/);
   expect(general(62).pass).toBe(false);
   const discretionary = (attitude: number) =>
     recommend("不限", ranges(75, 75, 75, 75, 50), labels("低"), 70, attitude);
-  expect(discretionary(67.5).comment).toContain("酌情錄取");
+  expect(discretionary(67.5).pass).toBe(true);
+  expect(discretionary(67.5).comment).not.toMatch(/一般錄取|酌情錄取|特殊錄取/);
   expect(discretionary(67).pass).toBe(false);
   const future = (best: number, g: string) =>
     recommend("不限", ranges(best, 59, 59, 59, 70), labels(g), 60, 70);
@@ -1376,7 +1378,8 @@ test("部門 70、65 分及潛力與現有能力雙門檻", () => {
       10,
       20,
     );
-  expect(special(50).comment).toContain("特殊錄取");
+  expect(special(50).pass).toBe(true);
+  expect(special(50).comment).not.toMatch(/一般錄取|酌情錄取|特殊錄取/);
   expect(special(49).pass).toBe(false);
 });
 
@@ -1492,4 +1495,83 @@ test("新人才能力不超過各項潛力，受訓履歷豁免主管預估下�
     );
     expect(t.potentials[0]).toBe(5);
   }
+});
+
+test("表演與觀察各自提供證據，主管先後順序不改變累積結果", () => {
+  const base = game();
+  base.recruitment!.supervisor = 95;
+  const w = begin(launch(base, { ...opts, focus: "不限" }), "week");
+  runner(w)(7);
+  const e = w.recruitment!.events[0],
+    id = e.candidateIds!.find(
+      (id) => w.recruitment!.candidates[id].creation !== null,
+    )!;
+  const plan = command(command(w, e.id, { type: "dismiss" }), e.id, {
+    type: "plan",
+    personal: [id],
+    accompany: true,
+  });
+  const start = command(plan, e.id, { type: "start", id });
+  function review(...steps: string[]) {
+    let world = start;
+    for (const action of steps)
+      world = command(world, e.id, { type: "act", action });
+    return world.recruitment!.events[0].process!.entries[id].estimates;
+  }
+  for (const action of ["肢體語言", "個人魅力"]) {
+    const a = review(action);
+    expect(a[4]).toBeDefined();
+    expect(a[3]).toBeUndefined();
+  }
+  expect(review("自身優勢", "個性與態度", "展示創作作品", "緊張程度")).toEqual({
+    5: expect.any(Array),
+  });
+  const steps = [
+    "歌唱表演",
+    "舞蹈表演",
+    "Rap表演",
+    "肢體語言",
+    "個人魅力",
+    "實力評估",
+  ];
+  const first = review(...steps),
+    last = review(...steps.reverse());
+  for (const i of [3, 4]) {
+    expect(first[i]).toEqual(last[i]);
+    expect(first[i][1] - first[i][0]).toBeGreaterThanOrEqual(6);
+  }
+});
+test("部門署名僅保存實際指派者，主管更換不改歷史", () => {
+  const base = game(),
+    staff = Object.values(base.contracts).find(
+      (c) =>
+        c.companyId === base.playerCompanyId &&
+        c.kind === "staff" &&
+        c.status === "active",
+    )!;
+  base.recruitment!.supervisor = 80;
+  base.recruitment!.supervisorId = staff.personId;
+  const w = begin(launch(base, opts), "week");
+  runner(w)(7);
+  const key = w.recruitment!.events[0].id;
+  const run = begin(
+    command(command(w, key, { type: "dismiss" }), key, {
+      type: "plan",
+      personal: [],
+      accompany: false,
+    }),
+    "week",
+  );
+  runner(run)(7);
+  const name = run.people[staff.personId].legalName;
+  delete run.recruitment!.supervisorId;
+  const restored = migrate(JSON.parse(JSON.stringify(run)));
+  const event = restored.recruitment!.events[0],
+    t = restored.recruitment!.candidates[event.candidateIds![0]];
+  expect(reportView(event, t, false).record!.evaluator).toEqual({
+    id: staff.personId,
+    name,
+  });
+  delete event.process!.entries[t.id].evaluator;
+  expect(reportView(event, t, false).record!.evaluator).toBeUndefined();
 });

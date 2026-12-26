@@ -66,6 +66,7 @@ export type Audition = Options & {
 export type Talent = ReturnType<typeof talent> & { trainedOn?: string };
 export type Recruitment = {
   supervisor?: number;
+  supervisorId?: keyof World["people"];
   month: string;
   pool: Talent[];
   candidates: Record<string, Talent>;

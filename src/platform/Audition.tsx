@@ -123,7 +123,11 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
               </div>
             ))}
           </div>
-          {a.comment && <p>部門評語 · {a.comment}</p>}
+          {a.comment && (
+            <p>
+              {a.evaluator?.name || "部門"}評語：{a.comment}
+            </p>
+          )}
           {a.insight && <p>人才洞察 · {a.insight}</p>}
           {a.offer && (
             <small>
@@ -268,7 +272,7 @@ function Trial({ e, busy, send }: Props) {
           <section className="recruit trialOptions">
             {tab === "觀察" && (
               <small>
-                請先提問或表演。個人魅力需表演。
+                個人魅力與肢體語言可直接觀察。
                 {!a.mistake && "尚無失誤可供觀察。"}
               </small>
             )}
