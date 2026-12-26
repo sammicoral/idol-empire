@@ -195,10 +195,20 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
   runner(published)(7);
   let later = begin(command(published, key, { type: "dismiss" }), "week");
   runner(later)(7);
-  for (let i = 0; i < 2; i++) {
-    later = begin(later, "week");
-    runner(later)(7);
-  }
+  const deadline = begin(later, "week");
+  runner(deadline)(7);
+  expect(signingDeadline(deadline)?.id).toBe(key);
+  expect(deadline.gameDate).toBe("2020-01-23");
+  expect(deadline.clock.signingTarget).toBe("2020-01-26");
+  expect(() => begin(deadline, "week")).toThrow("請先完成原有進度");
+
+  const continued = begin(resolveSigning(deadline, key, true));
+  runner(continued)(7);
+  expect(continued.gameDate).toBe("2020-01-26");
+  expect(continued.clock.signingTarget).toBeUndefined();
+  later = begin(continued, "week");
+  runner(later)(7);
+  expect(later.gameDate).toBe("2020-02-02");
   validate(later);
   expect(JSON.stringify(resumed.recruitment) === beforeMonth).toBe(true);
   expect(later.recruitment!.serial).toBe(original.serial + 24);
