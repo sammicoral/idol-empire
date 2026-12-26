@@ -1,3 +1,4 @@
+import { resolveSigning, signingDeadline } from "../src/engine/signingDeadline";
 import {
   interview,
   performance as describePerformance,
@@ -786,6 +787,7 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
   }
   days(5);
   expect(state().closed).toBeUndefined();
+  w = resolveSigning(w,key,false);
   run({ type: "invite", ids: [ids.at(-1)!], allowance: 500000 });
   days(1);
   expect(state().entries[ids.at(-2)!].waived).toBe(w.gameDate);

@@ -66,6 +66,7 @@ export type Process = {
   accompany?: boolean;
   result?: string;
   deadline?: string;
+  remindedOn?: string;
   allowance?: number;
   closed?: string;
 };

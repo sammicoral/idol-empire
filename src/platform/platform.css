@@ -2254,3 +2254,10 @@ body:has(dialog[open]) {
 .taskDates {margin-top:4px;padding-top:6px;line-height:1.6}
 .platform .taskPast {margin:0;padding:9px 0;gap:3px}
 .platform .taskCard a.hubAction {display:flex;align-items:center;width:100%}
+.platform .datebar dialog .deadlineActions button {
+  height:44px; border:1px solid var(--accent);border-radius:10px;
+  background:var(--accent);color:var(--panel);
+}
+.platform .datebar dialog .deadlineActions button:first-child {
+  color:var(--accent);background:transparent;
+}
