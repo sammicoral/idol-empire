@@ -1598,7 +1598,7 @@
   width: 100%;
   font-size: 13px;
 }
-.lockReason a {
+.lockReason button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -1667,10 +1667,6 @@
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
-}
-.lockReason button {
-  min-height: 44px;
-  color: var(--accent);
 }
 .stopDates {
   color: var(--muted);

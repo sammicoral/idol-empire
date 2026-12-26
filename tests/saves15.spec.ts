@@ -72,7 +72,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await button(other, "繼續遊戲").click();
   await other.locator(".datebar").waitFor();
   await button(page, "推進至下週").click();
-  await expect(page.locator(".datebar")).toContainText("2020.02.02", {
+  await expect(page.locator(".datebar time")).toContainText("2020.02.02", {
     timeout: 15000,
   });
   const [s] = await index(page);
@@ -95,7 +95,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await route(page, "公司總覽");
   await page.locator(".backhome").waitFor();
   await button(page, "推進一日").click();
-  await expect(page.locator(".datebar")).toContainText("2020.02.03", {
+  await expect(page.locator(".datebar time")).toContainText("2020.02.03", {
     timeout: 15000,
   });
   await page.locator(".backhome").click();
@@ -106,10 +106,10 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await original.getByText("自動存檔", { exact: true }).click();
   await original.getByRole("button", { name: "讀取完整月結算" }).click();
   await button(page, "直接讀取").click();
-  await expect(page.locator(".datebar")).toContainText("2020.02.01");
+  await expect(page.locator(".datebar time")).toContainText("2020.02.01");
   await page.locator(".backhome").click();
   await button(page, "載入遊戲").click();
-  await expect(original.locator("strong")).toContainText("2020-02-02");
+  await expect(original.locator("strong")).toContainText("2020.02.02");
   const restored = (await index(page)).find((x) => x.id === s.id)!;
   expect(restored.backups.week).toBeUndefined();
   expect(restored.manual.key).toBe(s.current.key);
@@ -348,8 +348,8 @@ test("遊戲內跨世界載入、恢復與 V0.1.5 JSON", async ({ page }) => {
   await expect(page.locator(".managed")).toHaveAttribute("data-theme", "dark");
   await manager();
   await old.getByText("自動存檔", { exact: true }).click();
-  await expect(old.locator("strong")).toContainText("2020-01-05");
-  await expect(old).toContainText("2020-01-06");
+  await expect(old.locator("strong")).toContainText("2020.01.05");
+  await expect(old).toContainText("2020.01.06");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
@@ -471,7 +471,7 @@ test("舊索引遷移保留可匯出的上一份世界且可重入", async ({ pa
   await upload(page, world());
   await button(page, "讀取存檔").click();
   await button(page, "推進至下週").click();
-  await expect(page.locator(".datebar")).toContainText("2020.01.12");
+  await expect(page.locator(".datebar time")).toContainText("2020.01.12");
   await page.locator(".backhome").click();
   await expect(button(page, "繼續遊戲")).toBeVisible();
   const [s] = await index(page);
@@ -534,7 +534,7 @@ test("四個實體快照上限及時間線切換交易回滾", async ({ page }) 
   await button(page, "讀取存檔").click();
   for (const day of ["02", "03", "04"]) {
     await button(page, day === "02" ? "推進至下週" : "推進一日").click();
-    await expect(page.locator(".datebar")).toContainText("2020.02." + day);
+    await expect(page.locator(".datebar time")).toContainText("2020.02." + day);
   }
   const [s] = await index(page);
   const keys = () =>
@@ -578,5 +578,5 @@ test("四個實體快照上限及時間線切換交易回滾", async ({ page }) 
   await expect(page.locator(".shelf")).toContainText("空間不足");
   expect(await index(page)).toEqual([s]);
   expect(await keys()).toEqual(expected);
-  await expect(page.locator(".datebar")).toContainText("2020.02.04");
+  await expect(page.locator(".datebar time")).toContainText("2020.02.04");
 });

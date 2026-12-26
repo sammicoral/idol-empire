@@ -74,6 +74,8 @@ export function TimeBar({
 
     fail("");
     const target = draft.clock!.target ?? world.gameDate;
+    // Only the live simulation draft owns a destination, never the preflight save.
+    delete draft.clock!.target;
     const status = (stage: string) =>
       show({ date: draft.gameDate, target, stage });
     let checkpoint = world;
@@ -86,7 +88,7 @@ export function TimeBar({
       await commit();
       // Never let a failed final write mutate the last successful checkpoint.
       if (pending) return;
-      const working = begin(checkpoint);
+      const working = begin(checkpoint, mode);
       draft = working;
       const step = runner(working);
       for (;;) {

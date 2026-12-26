@@ -93,7 +93,7 @@ test("通知清理僅移除已讀一般資訊，閱讀不結案或解除中斷",
   expect(visibleNotices(v.messages, ids, "2020-04-03")).toHaveLength(5);
   expect(draft.clock.pending).toBe("block");
   expect(() => answer(draft, "block", "已完成")).toThrow();
-  const next = resolveDecision(migrate(draft), "block");
+  const next = begin(resolveDecision(migrate(draft), "block"), "day");
   runner(next)(1);
   expect(project(next).tasks.map((t) => t.status)).toEqual([
     "已完成",

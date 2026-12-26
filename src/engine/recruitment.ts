@@ -744,6 +744,8 @@ export function validateRecruitment(w: World) {
         ![0, 500000, 1000000].includes(p.allowance)) ||
       (p.closed && (!validDate(p.closed) || p.closed > w.gameDate)) ||
       (p.active && !p.end) ||
+      (p.reviewDue !== undefined &&
+        (p.reviewDue !== true || !p.result || !!p.popup)) ||
       (p.popup && p.popup !== (p.result ? "試鏡結果" : "初步篩選報告")) ||
       !!p.closed !==
         !!(

@@ -218,7 +218,7 @@ function Lines({
       {rows.slice(0, limit).map((x) => (
         <div className="bookLine" key={x.id}>
           <span>
-            {x.memo}
+            {gameDateText(x.memo)}
             {x.item === "核心員工薪資" && v.byId.has(x.refs[0])
               ? " · " + v.byId.get(x.refs[0])!.name
               : ""}

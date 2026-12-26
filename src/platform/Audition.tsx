@@ -497,7 +497,7 @@ export function Report({
             <br />
             {gameDateText(e.due)} 初篩報告{" "}
             {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
-            {e.closedOn && " · " + e.closedOn + " 結案"}
+            {e.closedOn && " · " + gameDateText(e.closedOn) + " 結案"}
           </p>
         </>
       )}
