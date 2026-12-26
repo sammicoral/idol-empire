@@ -1643,3 +1643,55 @@ test("部門署名僅保存實際指派者，主管更換不改歷史", () => {
   );
   expect(log.主管綜合評語).toContain("一般錄取");
 });
+
+test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", async ({ page }) => {
+  const world = game();
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2.11",
+    schemaVersion: 1,
+    name: "前版",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto("./");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "previous.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+  await page.evaluate((h) => (location.hash = h), href("團體資料庫"));
+  await page.getByLabel("排序", { exact: true }).selectOption("人氣等級");
+  await expect(page.locator(".groupItem .identity a").first()).toHaveText(
+    "BTS",
+  );
+  await expect(page.locator(".groupItem .avatar,.filters .pair")).toHaveCount(
+    0,
+  );
+  await page.locator(".groupFilters summary").click();
+  await page.getByLabel("團體性別").selectOption("女團");
+  await page.getByLabel("展開功能選單").click();
+  const menu = page.locator("dialog .sideLinks");
+  const trigger = menu.locator("summary").filter({ hasText: "新人培育" });
+  await trigger.press("Enter");
+  await expect(menu.locator("details[open]")).toHaveCount(1);
+  await expect(menu.getByText("招募中心")).toBeVisible();
+  await trigger.press("Enter");
+  await expect(menu.locator("details[open]")).toHaveCount(0);
+  await trigger.click();
+  await menu.getByText("招募中心").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
+  await page.getByLabel("返回上一頁").click();
+  await expect(page.getByLabel("團體性別")).toBeVisible();
+  await expect(page.getByLabel("團體性別")).toHaveValue("女團");
+  await expect(page.getByLabel("排序", { exact: true })).toHaveValue(
+    "人氣等級",
+  );
+});
