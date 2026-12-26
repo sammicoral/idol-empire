@@ -336,6 +336,9 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                       <b>{t.name}</b>
                       <br />
                       {t.gender} · {age(t.birth, v.date)} 歲 · {t.nationality}
+                      {t.background &&
+                        t.background !== t.nationality &&
+                        " · " + t.background}
                       <br />
                       外貌 {t.appearance}
                       {o.reason && <small>{o.reason}</small>}

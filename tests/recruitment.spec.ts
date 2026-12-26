@@ -1600,4 +1600,10 @@ test("部門署名僅保存實際指派者，主管更換不改歷史", () => {
   });
   delete event.process!.entries[t.id].evaluator;
   expect(reportView(event, t, false).record!.evaluator).toBeUndefined();
+  const log = event.process!.entries[t.id].log;
+  log.主管綜合評語 = "整體評估符合培育條件，一般錄取。";
+  expect(reportView(event, t, false).record!.comment).toBe(
+    "整體評估符合培育條件，建議培養。",
+  );
+  expect(log.主管綜合評語).toContain("一般錄取");
 });

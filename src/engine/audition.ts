@@ -1155,7 +1155,10 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
         p?.result && a.personal === false
           ? (
               a.log.主管綜合評語 ?? a.log["部門基礎代辦（潛力僅供粗估）"]
-            )?.replace(/，(?:一般|酌情|特殊)錄取。/g, "，建議培養。")
+            )?.replace(
+              /，(?:一般|酌情|特殊|強烈推薦|推薦)錄取。/g,
+              "，建議培養。",
+            )
           : undefined,
       hasCreation:
         awaitingResult || p?.active === t.id || a.pass !== undefined
