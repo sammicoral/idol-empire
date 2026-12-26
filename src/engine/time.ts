@@ -281,7 +281,11 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
-      if (next === c.target) delete c.target;
+      if (
+        next === c.target ||
+        w.recruitment?.events.some((e) => e.process?.repliesOn === next)
+      )
+        delete c.target;
       if (interrupted(w) && c.target) return interrupt();
     }
     return c.target ? "running" : "done";
