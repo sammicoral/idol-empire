@@ -378,6 +378,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   const show = await open("要求表演");
   await show.getByText("歌唱表演", { exact: true }).click();
   await expect(dialog.locator(".latest")).toContainText("歌唱表演");
+  await expect(dialog.locator(".latest .perfRow").first()).toContainText(
+    /歌唱.*分/,
+  );
   await open("提問");
   await questions.getByText("自身優勢", { exact: true }).click();
   const latest = dialog.locator(".latest");
