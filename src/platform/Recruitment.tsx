@@ -45,11 +45,16 @@ export function Recruitment({
     return (
       <Report today={v.date} key={event.id} e={event} busy={busy} send={send} />
     );
-  const ongoing = events.filter((e) => !e.closed);
+  const ongoing = events.filter((e) => !e.closed && !e.source);
   const active = ongoing[0];
-  const reports = events.filter((e) => e.closed);
+  const reports = events.filter(
+    (e) =>
+      e.closed &&
+      (!e.source ||
+        e.candidates?.some((c) => c.record?.offer?.reply === "接受")),
+  );
   const pending = v.tasks.filter(
-    (t) => t.id.startsWith("audition:") && t.status === "待處理",
+    (t) => /^(audition|direct|intake):/.test(t.id) && t.status === "待處理",
   );
   const q = preview(options),
     rule = sizes[options.size];
@@ -104,7 +109,24 @@ export function Recruitment({
         >
           公開選秀{active && <Lock size={16} aria-hidden />}
         </button>
-        {["星探發掘", "自主報名", "自由練習生市場"].map((x) => (
+        {["星探發掘", "自主報名"].map((x) => (
+          <button key={x} onClick={() => (location.hash = link(x))}>
+            {x}
+            <small>
+              待辦{" "}
+              {
+                pending.filter(
+                  (t) =>
+                    t.page === "人才招募/" + x ||
+                    events.some(
+                      (e) => e.source === x && t.page === "人才招募/" + e.id,
+                    ),
+                ).length
+              }
+            </small>
+          </button>
+        ))}
+        {["自由練習生市場"].map((x) => (
           <button disabled key={x}>
             {x}
             <small>尚未開放</small>

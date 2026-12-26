@@ -1,0 +1,383 @@
+import type { World, Person } from "./model";
+import type { Options, Talent, Audition } from "./recruitment";
+import {
+  screen,
+  distribute,
+  updateDays,
+  draw,
+  estimate,
+  command,
+} from "./audition";
+import { age, plusDays, weekday } from "./calendar";
+import { talentLooks } from "./physique";
+
+export type Channel = "星探發掘" | "自主報名";
+type Company = World["playerCompanyId"];
+export type Lead = {
+  id: string;
+  company: Company;
+  source: Channel;
+  talent: Talent["id"];
+  date: string;
+  until: string;
+  method: string;
+  estimates: Record<number, [number, number]>;
+  description: string;
+  motives: string[];
+  chance: number;
+  status:
+    | "待處理"
+    | "待回覆"
+    | "待安排"
+    | "已安排"
+    | "已到期"
+    | "已放棄"
+    | "拒絕試鏡"
+    | "另簽他社"
+    | "已失效";
+  auto?: boolean;
+  reply?: string;
+  coolUntil?: string;
+  event?: string;
+};
+export type Scout = {
+  person: Person["id"];
+  ability: number;
+  region: Options["region"];
+  gender: Options["gender"];
+  paused: boolean;
+  company: Company;
+};
+export type Intake = {
+  reports: Lead[];
+  scouts: Scout[];
+  last?: string;
+  auto?: { gender: Options["gender"]; focus: Options["focus"] };
+  alerts: { title: string; page: string; count: number }[];
+  serial: number;
+};
+export type Input =
+  | { op: "invite" | "drop"; ids: string[] }
+  | {
+      op: "schedule";
+      id: string;
+      days: number;
+      personal: boolean;
+      accompany?: boolean;
+    }
+  | { op: "seen" }
+  | { op: "auto"; value: Intake["auto"] }
+  | {
+      op: "hire" | "fire" | "assign";
+      id: string;
+      region?: Options["region"];
+      gender?: Options["gender"];
+      paused?: boolean;
+    };
+export const newIntake = (): Intake => ({
+  reports: [],
+  scouts: [],
+  alerts: [],
+  serial: 0,
+});
+export const talentById = (w: World, id: string) =>
+  w.recruitment!.candidates[id] ?? w.recruitment!.pool.find((t) => t.id === id);
+export function lockLead(w: World) {
+  return w.intake?.reports.find(
+    (l) => l.company === w.playerCompanyId && l.status === "待安排",
+  );
+}
+export function notify(
+  w: World,
+  source: Channel,
+  title: string,
+  page: string = source,
+) {
+  const list = w.intake!.alerts;
+  const item = list.find((a) => a.title === title);
+  if (item) item.count++;
+  else list.push({ title, page, count: 1 });
+}
+export function agenda(
+  w: World,
+  source: Channel,
+  key: string,
+  title: string,
+  level: 2 | 3 | 4,
+  deadline?: string,
+) {
+  const id = "intake:" + source + ":" + key;
+  if (!w.clock!.agenda.some((a) => a.id === id))
+    w.clock!.agenda.push({
+      id,
+      title,
+      level,
+      deadline,
+      date: w.gameDate,
+      companyId: w.playerCompanyId,
+      kind: "招募",
+      source: "系統",
+    });
+}
+const live = (l: Lead) =>
+  l.status === "待處理" || l.status === "待回覆" || l.status === "待安排";
+export function seats(w: World, id: string) {
+  const companies = new Set(
+    w
+      .recruitment!.events.filter(
+        (e) => !e.process?.closed && e.candidateIds?.includes(id) && !e.legacy,
+      )
+      .map((e) => e.companyId),
+  );
+  for (const l of w.intake?.reports ?? [])
+    if (l.talent === id && (l.status === "待安排" || l.status === "待回覆"))
+      companies.add(l.company);
+  return companies;
+}
+export function canInvite(w: World, l: Lead) {
+  const taken = seats(w, l.talent);
+  return (
+    l.status === "待處理" &&
+    l.until >= w.gameDate &&
+    !w.people[l.talent] &&
+    taken.size < 3 &&
+    !taken.has(l.company)
+  );
+}
+export function invite(w: World, l: Lead, auto = false) {
+  if (!canInvite(w, l)) throw Error("邀請資格已變更");
+  l.status = "待回覆";
+  l.reply = plusDays(w.gameDate, 1);
+  l.auto = auto;
+}
+function arrange(
+  w: World,
+  l: Lead,
+  days: number,
+  personal: boolean,
+  accompany = false,
+) {
+  if (
+    l.status !== "待安排" ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 7 ||
+    w.people[l.talent]
+  )
+    throw Error("試鏡安排無效");
+  const r = w.recruitment!,
+    t = talentById(w, l.talent)!;
+  const id = "direct:" + l.company + ":" + l.id;
+  const date = plusDays(w.gameDate, days);
+  const e: Audition = {
+    id,
+    source: l.source,
+    companyId: l.company,
+    name: l.source + " · " + t.legal,
+    start: l.date,
+    due: w.gameDate,
+    fee: 0,
+    size: "小型",
+    region: t.residence === "韓國" ? "國內" : "海外",
+    gender: t.identity.gender,
+    focus: "不限",
+    candidateIds: [t.id],
+  };
+  r.candidates = { ...r.candidates, [t.id]: t };
+  r.pool = r.pool.filter((x) => x.id !== t.id);
+  const p = (e.process = screen(w, r, e));
+  delete p.popup;
+  if (l.company !== w.playerCompanyId) {
+    delete p.manager;
+    delete p.managerId;
+  }
+  if (accompany && personal && p.manager !== undefined) p.accompany = true;
+  p.days = distribute([t.id], 1, date, personal ? [t.id] : []);
+  p.end = plusDays(date, 1);
+  p.entries[t.id].estimates = structuredClone(l.estimates);
+  if (l.estimates[4]) p.entries[t.id].reviewBounds = { 4: l.estimates[4] };
+  w.clock!.agenda.push({
+    id: id + ":report",
+    date: w.gameDate,
+    companyId: l.company,
+    kind: "招募",
+    level: 2,
+    title: e.name,
+  });
+  updateDays(w, e);
+  r.events = [...r.events, e];
+  l.status = "已安排";
+  l.event = id;
+}
+function finishTasks(w: World) {
+  for (const a of w.clock!.agenda) {
+    if (!a.id.startsWith("intake:") || a.level !== 2 || a.outcome) continue;
+    const [, source, kind, date] = a.id.split(":");
+    if (
+      !w.intake!.reports.some(
+        (l) =>
+          l.company === w.playerCompanyId &&
+          l.source === source &&
+          (kind === "batch"
+            ? l.date === date && l.status === "待處理"
+            : l.reply === date && l.status === "待安排"),
+      )
+    )
+      a.outcome = "已完成";
+  }
+}
+export function intakeCommand(w: World, input: Input) {
+  if (
+    !w.intake ||
+    w.clock?.pending ||
+    w.clock?.target ||
+    w.recruitment?.events.some((e) => e.process?.active)
+  )
+    throw Error("目前無法處理");
+  const state = structuredClone(w.intake);
+  const next = {
+    ...w,
+    clock: structuredClone(w.clock!),
+    recruitment: { ...w.recruitment! },
+    intake: state,
+  };
+  const owned = state.reports.filter((l) => l.company === w.playerCompanyId);
+  if (input.op === "seen") state.alerts.shift();
+  else if (input.op === "auto") {
+    if (input.value && w.recruitment?.supervisor === undefined)
+      throw Error("需要培育部門主管");
+    state.auto = input.value;
+  } else if (input.op === "schedule") {
+    const l = owned.find((l) => l.id === input.id);
+    if (!l) throw Error("無此報告");
+    arrange(next, l, input.days, input.personal, input.accompany);
+  } else if ("ids" in input) {
+    for (const id of input.ids) {
+      const l = owned.find((l) => l.id === id);
+      if (!l || l.status !== "待處理") throw Error("報告已結束");
+      if (input.op === "invite") invite(next, l);
+      else {
+        l.status = "已放棄";
+        l.coolUntil = plusDays(w.gameDate, 90);
+      }
+    }
+  } else manageScout(next, input);
+  finishTasks(next);
+  return next;
+}
+export function processIntake(w: World) {
+  if (!w.intake || !w.recruitment) return;
+  w.intake = structuredClone(w.intake);
+  w.recruitment = { ...w.recruitment };
+  const date = w.gameDate,
+    s = w.intake,
+    r = w.recruitment;
+  for (const l of s.reports) {
+    const own = l.company === w.playerCompanyId;
+    const e = l.event ? r.events.find((e) => e.id === l.event) : undefined;
+    if (e?.process?.closed && !l.coolUntil) {
+      const a = e.process.entries[l.talent];
+      if (a.offer?.reply !== "接受")
+        l.coolUntil = plusDays(e.process.closed, a.waived ? 90 : 180);
+    }
+    if (!live(l)) continue;
+    if (w.people[l.talent]) {
+      l.status = "另簽他社";
+      if (own)
+        agenda(
+          w,
+          l.source,
+          l.id,
+          talentById(w, l.talent)!.legal + " 已簽約，招募結束",
+          3,
+        );
+    } else if (l.status === "待處理" && date > l.until) {
+      l.status = "已到期";
+      l.coolUntil = plusDays(date, 90);
+    } else if (l.status === "待回覆" && l.reply === date) {
+      if (draw(w, l.id + "/accept")(1, 10000) > l.chance * 100) {
+        l.status = "拒絕試鏡";
+        l.coolUntil = plusDays(date, 180);
+        if (own)
+          agenda(
+            w,
+            l.source,
+            l.id,
+            talentById(w, l.talent)!.legal + " 婉拒試鏡",
+            4,
+          );
+      } else {
+        l.status = "待安排";
+        if (l.auto) arrange(w, l, draw(w, l.id + "/day")(1, 7), false);
+        else if (own) {
+          agenda(
+            w,
+            l.source,
+            "arrange:" + date,
+            "安排" + l.source + "試鏡",
+            2,
+            date,
+          );
+          notify(w, l.source, "試鏡邀請已接受");
+        }
+      }
+    }
+  }
+  if (weekday(date) === 0 && s.last !== date) {
+    s.last = date;
+    receive(w);
+  }
+  finishTasks(w);
+}
+import { manageScout } from "./scouts";
+import { receive } from "./intakeSelection";
+
+import { initialScouts } from "./scouts";
+export function initializeIntake(w: World, fresh: boolean) {
+  if (w.intake) return;
+  w.intake = newIntake();
+  initialScouts(w);
+  if (fresh) processIntake(w);
+}
+// Resolve competing processes on the same draft, before exposing results.
+export function closeRivals(w: World) {
+  const r = w.recruitment!;
+  for (const original of r.events) {
+    if (!original.process || original.process.closed) continue;
+    const lost = Object.keys(original.process.entries).filter(
+      (id) =>
+        Object.hasOwn(w.people, id) &&
+        !original.process!.entries[id].lost &&
+        original.process!.entries[id].offer?.reply !== "接受" &&
+        !original.process!.entries[id].waived &&
+        original.process!.entries[id].pass !== false,
+    );
+    if (!lost.length) continue;
+    const e = structuredClone(original),
+      p = e.process!;
+    for (const id of lost) {
+      const a = p.entries[id];
+      a.lost = w.gameDate;
+      if (e.companyId === w.playerCompanyId)
+        agenda(
+          w,
+          e.source ?? "星探發掘",
+          "lost-" + id,
+          r.candidates[id].legal + " 已與其他公司簽約",
+          3,
+        );
+    }
+    if (
+      Object.values(p.entries).every(
+        (a) => a.lost || a.pass === false || a.waived || a.offer?.reply,
+      )
+    ) {
+      p.closed = w.gameDate;
+      delete p.popup;
+      delete p.reviewDue;
+      for (const a of w.clock!.agenda)
+        if (a.id.startsWith(e.id + ":") && !a.outcome) a.outcome = "已完成";
+    }
+    r.events = r.events.map((x) => (x === original ? e : x));
+  }
+}

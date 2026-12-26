@@ -2267,3 +2267,20 @@ body:has(dialog[open]) {
 .platform .taskCard .taskPair{width:100%;line-height:1.5}
 .platform .taskCard .hubAction{box-sizing:border-box}
 .platform .datebar dialog:has(.deadlineActions){white-space:normal;line-height:1.55;font-size:15px;overflow-wrap:anywhere}
+
+.intake {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.intake .chips {flex-wrap:nowrap;overflow-x:auto}
+.intake .chips button {flex:none}
+.platform .intake button[aria-pressed=true] {color:var(--accent);border-bottom:2px solid currentColor}
+.intake .panel {padding:12px;margin:0 0 8px}
+.platform .intake :is(select,button,label,a,summary) {min-width:0;min-height:44px}
+.intake small {display:block;color:var(--muted);line-height:1.55}
+.intake .leadSort {display:grid;grid-template-columns:1fr auto 1.3fr;gap:6px}
+.intake .candidateBio>span:last-child {min-width:0}
+.intake .panel summary {display:block;padding:6px 22px 6px 0;position:relative}
+.intake .panel summary:after {position:absolute;right:0;top:16px;content:"▸"}
+.intake .panel details[open]>summary:after {content:"▾"}
+.intake .panel label {display:flex;align-items:center;gap:6px}
+.intake .panel .channels {margin-top:6px}
+.intake .panel p {margin:6px 0}
+.intake .panel select {max-width:100%}

@@ -199,3 +199,6 @@ initialSongCount 為新世界生成時的基準，不是容量上限。schemaVer
 ### V0.2.1.2.14 簽約期限提醒
 
 選秀 process.remindedOn 僅在明確選擇後記錄該次期限日期。clock.signingTarget 僅在等待選擇時保存合法目標，不與執行中的 target 並存。讀檔保留未決提醒，不自動放棄。兩欄皆可省略，舊檔無紀錄視為尚未提醒，只檢查當日有效邀約，已結案不回補。
+
+### V0.2.1.3
+World.bodies 依人物 ID 保存成年身高與曲線，或指數、自然傾向、穩定性、正式分類、pending（上月首次進入新分類）及 month。World.intake 保存 scouts、reports、auto、serial、last 與 alerts。Lead 連結公司、人才、來源、估值、回覆、冷卻及試鏡 event。Audition.source 缺省為公開選秀，另兩管道使用 direct 事件，lost 記錄失效日。員工聘解與月薪沿用人物及合約。舊檔缺欄位時確定性補全，保留原始技能及歷史。

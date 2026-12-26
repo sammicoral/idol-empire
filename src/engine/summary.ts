@@ -56,7 +56,10 @@ export function validate(w: World) {
         Object.values(w.contracts).filter(
           (c) => c.terms && c.companyId === w.playerCompanyId,
         ).length ||
-    staff !== mode.staff
+    staff !==
+      mode.staff +
+        Object.values(w.people).filter((p) => p.scoutHire).length -
+        Object.values(w.people).filter((p) => p.scoutLeft).length
   )
     throw Error();
   const people = new Set<string>();

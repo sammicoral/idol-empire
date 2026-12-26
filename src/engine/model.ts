@@ -35,6 +35,8 @@ export type Company = Entity<"company"> & {
 };
 export type Role = "idol" | "soloist" | "trainee" | "staff";
 export type Person = (Entity<"person"> | Entity<"talent">) & {
+  scoutHire?: string;
+  scoutLeft?: string;
   trainedBy?: Company["id"];
   debutCompanyId?: Company["id"];
   legalName: string;
@@ -117,6 +119,8 @@ export type Song = Entity<"song"> & {
 };
 type Table<T extends { id: string }> = Record<T["id"], T>;
 export interface World {
+  intake?: import("./intake").Intake;
+  bodies?: Record<string, import("./physique").Body>;
   recruitment?: import("./recruitment").Recruitment;
   office?: import("./office").Office;
   npc?: import("./npc").Management;

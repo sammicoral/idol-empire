@@ -286,11 +286,13 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
               : e.end
                 ? "查看試鏡安排"
                 : "查看候選人報告"
-          : t.page === "收入及支出"
-            ? "查看收入及支出"
-            : subject
-              ? "查看" + subject
-              : "";
+          : t.id.startsWith("intake:")
+            ? "前往" + t.page.split("/")[1]
+            : t.page === "收入及支出"
+              ? "查看收入及支出"
+              : subject
+                ? "查看" + subject
+                : "";
         const link = action && (
           <a className={history ? "" : "hubAction"} href={href(t.page)}>
             {action}

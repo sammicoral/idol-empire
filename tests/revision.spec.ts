@@ -167,6 +167,11 @@ for (const width of [320, 768, 1440])
     );
     await page.goto("./" + href(id));
     await page.reload();
+    // A large company can receive real scouting reports on opening Sunday.
+    const reports = page.getByRole("dialog", { name: "新星探報告" });
+    await page.addLocatorHandler(reports, async () => {
+      await reports.getByRole("button", { name: "稍後處理" }).click();
+    });
     const edit = page.getByRole("button", { name: "編輯本名" }),
       d = page.getByRole("dialog");
     await edit.click();

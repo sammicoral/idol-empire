@@ -262,11 +262,14 @@ export function validateContent(w: World) {
         p.birthDate < c.startOn &&
         c.startOn <= w.gameDate &&
         !!group === grouped.has(p.id) &&
-        c.status === (p.archived || p.retired ? "ended" : "active") &&
+        c.status ===
+          (p.archived || p.retired || p.scoutLeft ? "ended" : "active") &&
         c.endOn ===
           (c.terms
             ? plusMonths(c.startOn, 36)
-            : (group?.brand?.disbandedOn ?? p.retirement?.end)) &&
+            : (group?.brand?.disbandedOn ??
+              p.retirement?.end ??
+              p.scoutLeft)) &&
         (!p.retired ||
           (c.kind === "solo" &&
             !!c.endOn &&

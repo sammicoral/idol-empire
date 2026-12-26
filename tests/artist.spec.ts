@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { bodyView } from "../src/engine/physique";
 import { generate } from "../src/engine/world";
 import { generate as legacy } from "./legacyWorld";
 import { validate } from "../src/engine/summary";
@@ -217,6 +218,22 @@ test("練習生年資、年齡、國籍、性別及能力雙向排序", () => {
   expect(
     traineeRows(items, { ...filters, 最短月數: "6" }, "名稱", false),
   ).toHaveLength(0);
+  for (const item of items) {
+    const person = w.people[item.id as keyof typeof w.people];
+    const profile = person.profile!;
+    const looks = bodyView(
+      w.bodies![item.id],
+      person.birthDate,
+      w.gameDate,
+      profile.skills[4],
+    );
+    expect(item.skills!.外貌).toBe(profile.skills[4]);
+    expect(item.appearanceText).toBe(String(looks.text));
+    expect(item.actualLooks).toBe(looks.actual);
+    expect(item.average).toBe(
+      strength(profile.skills, { ...profile, actualLooks: looks.actual }),
+    );
+  }
   for (const k of numeric) {
     const a = traineeRows(items, defaults, k, false),
       b = traineeRows(items, defaults, k, true);
@@ -227,7 +244,9 @@ test("練習生年資、年齡、國籍、性別及能力雙向排序", () => {
           ? x.trainingMonths
           : k === "綜合實力"
             ? x.average
-            : x.skills![k];
+            : k === "外貌"
+              ? x.actualLooks
+              : x.skills![k];
     expect(a.map(value)).toEqual(b.reverse().map(value));
     expect(a.map(value)).toEqual(
       a.map(value).sort((x, y) => Number(x) - Number(y)),
@@ -238,6 +257,11 @@ for (const width of [320, 768, 1440])
   test("CEO、練習生比較、公司名單與作品 " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await page.goto("./");
+    // A large company can receive real scouting reports on opening Sunday.
+    const reports = page.getByRole("dialog", { name: "新星探報告" });
+    await page.addLocatorHandler(reports, async () => {
+      await reports.getByRole("button", { name: "稍後處理" }).click();
+    });
     await page.getByText("開始新遊戲").click();
     await page.getByRole("button", { name: /大型娛樂集團/ }).click();
     const next = () => page.getByText("下一步").click();

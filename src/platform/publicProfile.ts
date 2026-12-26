@@ -1,3 +1,4 @@
+import { bodyView } from "../engine/physique";
 import { effective, relativePopularity, strength } from "../engine/ability";
 import type { World, Group, Person } from "../engine/model";
 import { rank } from "../data/content/core";
@@ -24,6 +25,14 @@ export function publicProfile(
       ? relativePopularity(profile.share, shares)
       : undefined;
   const facts: Facts = {};
+  const body = bodyView(
+    w.bodies?.[p.id],
+    p.birthDate,
+    w.gameDate,
+    profile?.skills[4] ?? 0,
+  );
+  if (body.detail && (own || body.label === "身高"))
+    facts[body.label] = body.detail;
   if (id) {
     Object.assign(facts, {
       性別: id.gender,
@@ -64,8 +73,13 @@ export function publicProfile(
     nationality: id?.nationality,
     grade,
     relative,
-    average: own && profile ? strength(profile.skills, profile) : undefined,
+    average:
+      own && profile
+        ? strength(profile.skills, { ...profile, actualLooks: body.actual })
+        : undefined,
     skills: profile ? effective(profile.skills, profile) : undefined,
+    appearanceText: profile ? String(body.text) : undefined,
+    actualLooks: profile ? body.actual : undefined,
     keywords: [
       p.legalName,
       id?.local,

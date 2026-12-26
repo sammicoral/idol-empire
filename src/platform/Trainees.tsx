@@ -39,7 +39,9 @@ export function traineeRows(
         ? e.trainingMonths
         : order === "綜合實力"
           ? e.average
-          : e.skills?.[order];
+          : order === "外貌"
+            ? e.actualLooks
+            : e.skills?.[order];
   }
   if (numeric.includes(order))
     rows.sort((a, b) => {
@@ -142,7 +144,12 @@ export function Summary({
               {e.skills
                 ? Object.keys(e.skills).map((k) => (
                     <span key={k}>
-                      {k} <b>{e.skills![k]}</b>
+                      {k}{" "}
+                      <b>
+                        {k === "外貌"
+                          ? (e.appearanceText ?? e.skills![k])
+                          : e.skills![k]}
+                      </b>
                     </span>
                   ))
                 : "此存檔沒有能力資料"}

@@ -323,6 +323,7 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
         <Fields
           values={{
             ...e.skills,
+            外貌: e.appearanceText ?? e.skills.外貌,
             ...(e.average == null ? {} : { 綜合實力: e.average.toFixed(1) }),
           }}
         />

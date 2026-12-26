@@ -1,3 +1,5 @@
+import { initializeIntake } from "./intake";
+import { refreshBodies } from "./physique";
 import { upgradeReports, initializeRecruitment } from "./recruitment";
 import { initializeNPC } from "./npc";
 import { activity, assignCareers } from "./careers";
@@ -6,7 +8,15 @@ import type { World } from "./model";
 import { validate } from "./summary";
 
 export function migrate(input: World) {
-  const world = upgrade(input);
+  let world = upgrade(input);
+  if (!world.bodies) {
+    world = { ...world };
+    refreshBodies(world);
+  }
+  if (!world.intake) {
+    world = { ...world };
+    initializeIntake(world, false);
+  }
   if (!world.clock?.target) return world;
   const clock = { ...world.clock };
   if (clock.pending || world.recruitment?.events.some((e) => e.process?.popup))

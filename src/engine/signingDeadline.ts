@@ -14,7 +14,7 @@ export function signingDeadline(w: World) {
     )
       continue;
     const ids = Object.entries(p.entries)
-      .filter(([, a]) => a.pass && !a.offer && !a.waived)
+      .filter(([, a]) => a.pass && !a.lost && !a.offer && !a.waived)
       .map(([id]) => id);
     if (ids.length)
       return { id: event.id, name: event.name, deadline: p.deadline, ids };

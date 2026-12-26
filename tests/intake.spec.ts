@@ -1,0 +1,488 @@
+import { test, expect } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { generate } from "../src/engine/world";
+import { validate } from "../src/engine/summary";
+import { migrate } from "../src/engine/migration";
+import {
+  bodyView,
+  figureNoise,
+  refreshBodies,
+  updateFigure,
+  type Figure,
+} from "../src/engine/physique";
+import { begin, runner } from "../src/engine/time";
+import { command, blockingAudition } from "../src/engine/audition";
+import {
+  intakeCommand,
+  canInvite,
+  processIntake,
+  lockLead,
+  seats,
+  talentById,
+} from "../src/engine/intake";
+import { automatic } from "../src/engine/intakeSelection";
+import { staffOffers } from "../src/engine/scouts";
+import { project } from "../src/platform/view";
+import { href } from "../src/platform/routes";
+import { plusDays } from "../src/engine/calendar";
+const game = (seed = 42, mode = 1) =>
+  generate(
+    { name: "晨星", ceo: "青", difficulty: "normal", mode, color: "#128578" },
+    seed,
+  );
+type W = ReturnType<typeof game>;
+const own = (w: W) =>
+  w.intake!.reports.filter((l) => l.company === w.playerCompanyId);
+function advance(w: W, mode: "day" | "week" = "day"): W {
+  const d = begin(w, mode);
+  runner(d)(7);
+  validate(d);
+  return d;
+}
+test("生日修正、分類緩衝、隱藏資料與舊檔補全", () => {
+  const b = { kind: "height", adult: 199, curve: 2 } as const;
+  expect(bodyView(b, "2002-05-05", "2020-05-04", 100).actual).toBe(100);
+  expect(bodyView(b, "2002-05-05", "2020-05-05", 100)).toMatchObject({
+    detail: "199 cm",
+    actual: 103,
+  });
+  const f: Figure = {
+    kind: "figure",
+    index: 39.99,
+    category: 1,
+    build: 4,
+    stability: 0,
+    month: "2020-01",
+  };
+  const m = updateFigure(f, "2020-02");
+  expect(m.index - f.index).toBeLessThanOrEqual(5.4);
+  expect(m.pending).toBe(2);
+  expect(m.category).toBe(1);
+  expect(updateFigure(m, "2020-02")).toBe(m);
+  expect(updateFigure(JSON.parse(JSON.stringify(m)), "2020-03").category).toBe(
+    2,
+  );
+  expect(bodyView(f, "2004-05-05", "2020-05-04", 98).actual).toBe(98);
+  expect(bodyView(f, "2004-05-05", "2020-05-05", 98).actual).toBe(103);
+  const old = game();
+  delete old.intake;
+  delete old.bodies;
+  old.clock!.agenda = old.clock!.agenda.filter(
+    (a) => !a.id.startsWith("intake:"),
+  );
+  const updated = migrate(old);
+  expect(updated.people).toBe(old.people);
+  expect(updated.rngState).toBe(old.rngState);
+  expect(migrate(structuredClone(updated)).bodies).toEqual(updated.bodies);
+  expect(updated.intake!.reports).toEqual([]);
+  const view = project(updated);
+  for (const a of view.lists.藝人資料庫)
+    if (a.company !== view.owner) expect(a.facts?.身材).toBeUndefined();
+});
+test("自主報名翌日接受、同日合併、試鏡證據與期限", () => {
+  let w = game(42, 3);
+  const applications = own(w).filter(
+    (l) => l.source === "自主報名" && canInvite(w, l),
+  );
+  expect(applications.length).toBeGreaterThan(1);
+  const ids = applications.slice(0, 2).map((l) => l.id);
+  for (const l of applications) {
+    const t = talentById(w, l.talent)!;
+    expect(l.until).toBe("2020-01-18");
+    expect(l.chance).toBe(100);
+    expect(Object.values(l.estimates)).toHaveLength(
+      t.creation === null ? 1 : 2,
+    );
+    expect(Object.values(l.estimates).every(([lo, hi]) => hi - lo === 35)).toBe(
+      true,
+    );
+  }
+  expect(() =>
+    intakeCommand(w, { op: "invite", ids: [ids[0], ids[0]] }),
+  ).toThrow();
+  w = intakeCommand(w, { op: "invite", ids });
+  w = advance(w, "week");
+  expect(w.gameDate).toBe("2020-01-06");
+  expect(
+    w.intake!.alerts.find((x) => x.title === "試鏡邀請已接受")?.count,
+  ).toBe(2);
+  expect(() => begin(w, "day")).toThrow();
+  w = migrate(structuredClone(w));
+  for (const id of ids)
+    w = intakeCommand(w, {
+      op: "schedule",
+      id,
+      days: 1,
+      personal: id === ids[0],
+    });
+  expect(lockLead(w)).toBeUndefined();
+  w = advance(w, "week");
+  const e = blockingAudition(w)!;
+  expect(w.gameDate).toBe("2020-01-07");
+  const id = applications[0].talent;
+  expect(e.process!.entries[id].estimates).toEqual(applications[0].estimates);
+  w = command(w, e.id, { type: "start", id });
+  w = command(w, e.id, { type: "act", action: "歌唱表演" });
+  w = command(w, e.id, { type: "decide", pass: true });
+  w = advance(w, "week");
+  expect(w.gameDate).toBe("2020-01-08");
+  expect(blockingAudition(w)).toBeUndefined();
+  expect(w.intake!.alerts.find((x) => x.title === "試鏡結果公布")?.count).toBe(
+    2,
+  );
+  w = command(w, e.id, { type: "invite", ids: [id], allowance: 500000 });
+  w = advance(w, "week");
+  expect(w.gameDate).toBe("2020-01-09");
+  expect(
+    w.recruitment!.events.find((x) => x.id === e.id)!.process!.entries[id].offer
+      ?.reply,
+  ).toBeTruthy();
+});
+test("星探聘用、地區、暫停與每月首個週日", () => {
+  let w = game(43);
+  const initial = own(w).length;
+  const offers = staffOffers(w);
+  for (const o of offers.slice(0, 2))
+    w = intakeCommand(w, { op: "hire", id: o.id });
+  validate(w);
+  const [s, s2] = w.intake!.scouts.filter(
+    (s) => s.company === w.playerCompanyId,
+  );
+  expect(() =>
+    intakeCommand(w, { op: "assign", id: s.person, region: s2.region }),
+  ).toThrow();
+  expect(() => intakeCommand(w, { op: "hire", id: offers[2].id })).toThrow();
+  w = intakeCommand(w, { op: "assign", id: s.person, paused: true });
+  w = intakeCommand(w, { op: "fire", id: s2.person });
+  validate(w);
+  const count = w.intake!.reports.length;
+  processIntake(w);
+  expect(w.intake!.reports.length).toBe(count);
+  w.recruitment!.supervisor = 95;
+  w = intakeCommand(w, {
+    op: "auto",
+    value: { gender: "不限", focus: "不限" },
+  });
+  expect(own(w).filter((l) => l.auto)).toHaveLength(0);
+  for (let n = 0; n < 3; n++) w = advance(w, "week");
+  for (let day = 0; day < 6; day++) w = advance(w);
+  for (const t of [
+    ...w.recruitment!.pool,
+    ...Object.values(w.recruitment!.candidates),
+  ]) {
+    t.skills.fill(80, 0, 3);
+    if (t.creation !== null) t.creation = 80;
+  }
+  w = advance(w, "week");
+  expect(w.gameDate).toBe("2020-02-02");
+  expect(own(w).filter((l) => l.source === "星探發掘")).toHaveLength(0);
+  expect(
+    own(w)
+      .slice(0, initial)
+      .every((l) => l.status === "已到期" || l.status === "另簽他社"),
+  ).toBe(true);
+  const feb = own(w).filter((l) => l.date === w.gameDate);
+  expect(feb.length).toBe(2);
+  expect(feb.some((l) => l.auto)).toBe(true);
+  expect(feb.every((l) => l.until === "2020-02-15")).toBe(true);
+  expect(
+    automatic({ estimates: { 0: [70, 80] } }, "女", {
+      gender: "不限",
+      focus: "Dance",
+    }),
+  ).toBe(false);
+  w = advance(w);
+  expect(lockLead(w)).toBeUndefined();
+  expect(
+    own(w)
+      .filter((l) => l.auto)
+      .every((l) => l.status === "已安排"),
+  ).toBe(true);
+});
+test("390px 星探發掘及自主報名實際渲染", async ({ page }, info) => {
+  const world = game(42, 3);
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.3",
+    schemaVersion: 1,
+    name: "招募",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "channel.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(
+      (t) => localStorage.setItem("idol-empire.theme", t),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator(".managed")).toHaveAttribute("data-theme", theme);
+    const dialog = page.getByRole("dialog", { name: "新星探報告" });
+    if (await dialog.count()) await dialog.getByText("稍後處理").click();
+    for (const channel of ["星探發掘", "自主報名"]) {
+      await page.evaluate(
+        (h) => (location.hash = h),
+        href("人才招募/" + channel),
+      );
+      await expect(page.locator(".pageTitle h2")).toHaveText(channel);
+      if (channel === "星探發掘")
+        await page.getByRole("button", { name: "星探管理" }).click();
+      else await page.locator(".intake article input").first().check();
+      await expect(page.locator(".intake article").first()).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(390);
+      expect(
+        await page
+          .locator(".intake article button")
+          .evaluateAll((ns) =>
+            ns.every(
+              (n) => n.scrollWidth <= n.clientWidth && n.clientHeight >= 42,
+            ),
+          ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(theme + channel + ".png"),
+      });
+    }
+  }
+});
+test("十個固定種子開局及身材一年變化、共享名額", () => {
+  test.setTimeout(75000);
+  const stats = [0, 0, 0, 0, 0],
+    after = stats.slice();
+  const volumes = [0, 0],
+    reports = [0, 0],
+    quality = [0, 0],
+    sample = [0, 0];
+  let men = 0;
+  for (let seed = 41; seed <= 50; seed++) {
+    const group = seed % 2;
+    const w = game(seed, group ? 4 : 1);
+    validate(w);
+    for (const [id, b] of Object.entries(w.bodies!)) {
+      if (b.kind === "height") {
+        men++;
+        if (
+          b.adult > 199 ||
+          (w.people[id as keyof W["people"]]?.debutOn && b.adult < 165)
+        )
+          throw Error("height");
+      } else {
+        stats[b.category]++;
+        let f = b;
+        for (let m = 1; m <= 12; m++)
+          f = updateFigure(
+            f,
+            "2021-" + String(m).padStart(2, "0"),
+            undefined,
+            figureNoise(seed, id, "2021-" + String(m).padStart(2, "0")),
+          );
+        after[f.category]++;
+      }
+    }
+    const head = own(w).filter((l) => l.source === "自主報名");
+    volumes[group] += head.length;
+    if (seed === 42) expect(head).toHaveLength(0);
+    if (head.length) {
+      const l = head[0];
+      const a = w.intake!.reports;
+      const original = a.length;
+      for (const company of ["company-1", "company-2", "company-3"] as const)
+        a.push({ ...l, company, status: "待安排" });
+      expect(seats(w, l.talent).size).toBeGreaterThanOrEqual(3);
+      expect(canInvite(w, l)).toBe(false);
+      a.length = original;
+    }
+    for (const ability of [20, 95]) {
+      const i = Number(ability === 95);
+      const d = {
+        ...w,
+        intake: {
+          ...w.intake!,
+          last: undefined,
+          reports: [],
+          scouts: [
+            {
+              person: "person-1" as const,
+              ability,
+              region: "國內" as const,
+              gender: "不限" as const,
+              paused: false,
+              company: w.playerCompanyId,
+            },
+          ],
+        },
+        clock: structuredClone(w.clock!),
+      };
+      processIntake(d);
+      const l = own(d).find((l) => l.source === "星探發掘");
+      if (l) {
+        expect(l.until).toBe("2020-01-11");
+        reports[i]++;
+        const t = talentById(d, l.talent)!;
+        quality[i] += t.skills.slice(0, 4).reduce((a, b) => a + b, 0) / 4;
+        const dropped = intakeCommand(d, { op: "drop", ids: [l.id] });
+        expect(own(dropped).find((x) => x.id === l.id)?.coolUntil).toBe(
+          plusDays(w.gameDate, 90),
+        );
+      }
+      const apps = own(d).filter((l) => l.source === "自主報名");
+      if (i === 0)
+        for (const a of apps)
+          sample[group] += Math.max(
+            ...talentById(d, a.talent)!.skills.slice(0, 3),
+          );
+    }
+  }
+  console.log({ men, stats, after, volumes, reports, quality, sample });
+  expect(men).toBeGreaterThan(0);
+  expect(reports[1]).toBeGreaterThanOrEqual(reports[0]);
+});
+
+test("同日競爭邀約只簽一次，其他流程終止且身分不重抽", () => {
+  let w = game(42, 3);
+  const lead = own(w).find((l) => l.source === "自主報名" && canInvite(w, l))!;
+  const id = lead.talent;
+  const t = talentById(w, id)!;
+  t.support = 4;
+  w = advance(intakeCommand(w, { op: "invite", ids: [lead.id] }));
+  w = intakeCommand(w, {
+    op: "schedule",
+    id: lead.id,
+    days: 1,
+    personal: true,
+  });
+  w = advance(w);
+  const key = blockingAudition(w)!.id;
+  w = command(w, key, { type: "start", id });
+  w = advance(command(w, key, { type: "decide", pass: true }));
+  w = command(w, key, { type: "invite", ids: [id], allowance: 500000 });
+  const event = w.recruitment!.events.find((x) => x.id === key)!;
+  event.process!.entries[id].interest![1] = 100;
+  // Mirror a concurrent offer, preserving separate employer, agenda and lead IDs.
+  const rival = structuredClone(event);
+  const copy = structuredClone(own(w).find((l) => l.id === lead.id)!);
+  copy.id = "lead-" + ++w.intake!.serial;
+  copy.company = rival.companyId = "company-1";
+  copy.event = rival.id = "direct:company-1:" + copy.id;
+  rival.process!.entries[id].offer!.id = rival.id + ":offer:" + id;
+  w.intake!.reports.push(copy);
+  w.recruitment!.events.push(rival);
+  for (const a of w.clock!.agenda.filter((a) => a.id.startsWith(key + ":")))
+    w.clock!.agenda.push({
+      ...a,
+      id: a.id.replace(key, rival.id),
+      companyId: copy.company,
+    });
+  const next = advance(w);
+  expect(
+    Object.values(next.contracts).filter((c) => c.personId === id),
+  ).toHaveLength(1);
+  expect(next.people[id].legalName).toBe(t.legal);
+  expect(next.bodies![id]).toEqual(w.bodies![id]);
+  expect(
+    next.recruitment!.events.find((e) => e.id === rival.id)?.process?.entries[
+      id
+    ].lost,
+  ).toBe(next.gameDate);
+  expect(migrate(structuredClone(next)).intake).toEqual(next.intake);
+});
+
+test("自主報名按批通知、待辦及讀檔去重", () => {
+  const w = game(42, 3);
+  const batch = own(w).filter((l) => l.source === "自主報名");
+  expect(batch.length).toBeGreaterThan(1);
+  const key = "intake:自主報名:batch:" + w.gameDate;
+  const check = (d: W, status: string) => {
+    const v = project(d);
+    expect(v.messages.filter((n) => n.id === "agenda:" + key)).toMatchObject([
+      {
+        title: `收到 ${batch.length} 份自主報名`,
+        level: 3,
+        page: "人才招募/自主報名",
+      },
+    ]);
+    expect(v.tasks.filter((t) => t.id === key)).toMatchObject([{ status }]);
+    expect(lockLead(d)).toBeUndefined();
+    expect(d.intake!.alerts.some((a) => a.page === "自主報名")).toBe(false);
+  };
+  check(w, "待處理");
+  const restored = migrate(structuredClone(w));
+  processIntake(restored);
+  check(restored, "待處理");
+  expect(restored.intake!.alerts).toEqual(w.intake!.alerts);
+  check(
+    intakeCommand(restored, { op: "drop", ids: batch.map((l) => l.id) }),
+    "已完成",
+  );
+  const expired = advance(advance(w, "week"), "week");
+  expect(expired.gameDate).toBe("2020-01-19");
+  check(expired, "已完成");
+  const empty = project(game(42, 1));
+  expect(empty.tasks.some((t) => t.id === key)).toBe(false);
+  expect(empty.messages.some((n) => n.id === "agenda:" + key)).toBe(false);
+});
+test("身材每月獨立雙向波動、限幅及12與36月比較", () => {
+  const stats = Array.from({ length: 2 }, () =>
+    [12, 36].map((month) => ({ month, bands: [0, 0, 0, 0, 0], changes: 0 })),
+  );
+  let sum = 0,
+    n = 0,
+    positive = 0;
+  for (const seed of [41, 42, 43]) {
+    const w = game(seed);
+    const copy = migrate(structuredClone(w));
+    w.gameDate = copy.gameDate = "2020-02-01";
+    refreshBodies(copy, true);
+    const first = structuredClone(copy.bodies);
+    refreshBodies(copy, true);
+    expect(copy.bodies).toEqual(first);
+    for (const [id, b] of Object.entries(w.bodies!)) {
+      if (b.kind !== "figure") continue;
+      let pair = [b, b];
+      for (let m = 1; m <= 36; m++) {
+        const month = new Date(Date.UTC(2020, m, 1)).toISOString().slice(0, 7);
+        const noise = figureNoise(seed, id, month);
+        sum += noise;
+        n++;
+        if (noise > 0) positive++;
+        pair = pair.map((f, i) => {
+          const next = updateFigure(f, month, undefined, i ? noise : 0);
+          if (
+            i &&
+            m === 1 &&
+            JSON.stringify(first![id]) !== JSON.stringify(next)
+          )
+            throw Error("monthly integration");
+          if (
+            Math.abs(next.index - f.index) >
+            [5.4, 4.2, 3, 1.8, 0.9][f.stability] + 1e-9
+          )
+            throw Error("monthly cap");
+          if (next.category !== f.category && next.category !== f.pending)
+            throw Error("confirmation");
+          for (const s of stats[i]) {
+            if (m <= s.month && next.category !== f.category) s.changes++;
+            if (m === s.month) s.bands[next.category]++;
+          }
+          return next;
+        });
+      }
+    }
+  }
+  console.log(JSON.stringify({ stats, mean: sum / n, positive: positive / n }));
+  expect(Math.abs(sum / n)).toBeLessThan(0.005);
+  expect(positive / n).toBeGreaterThan(0.45);
+  expect(positive / n).toBeLessThan(0.55);
+});
