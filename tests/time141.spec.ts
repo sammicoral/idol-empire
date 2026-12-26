@@ -874,9 +874,11 @@ test("辦公室手機日曆、通知、待辦與週報導覽", async ({ page }) 
   await go("待辦事項");
   await expect(main).toContainText("待處理");
   await main.getByText("確認完成").click();
-  await expect(main).toContainText("已完成");
+  await main.locator(".taskTabs").getByText("已完成").click();
+  await expect(main.locator(".taskPast").first()).toContainText("已完成");
   await page.reload();
-  await expect(main).toContainText("已完成");
+  await main.locator(".taskTabs").getByText("已完成").click();
+  await expect(main.locator(".taskPast").first()).toContainText("已完成");
   await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.locator(".datebar time")).toContainText("2020.01.12", {
     timeout: 15000,

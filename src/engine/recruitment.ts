@@ -796,6 +796,8 @@ export function validateRecruitment(w: World) {
           !!p.result !== p.end <= w.gameDate)) ||
       (p.allowance !== undefined &&
         ![0, 500000, 1000000].includes(p.allowance)) ||
+      (p.remindedOn !== undefined &&
+        (p.remindedOn !== p.deadline || p.remindedOn > w.gameDate)) ||
       (p.closed && (!validDate(p.closed) || p.closed > w.gameDate)) ||
       (p.active && !p.end) ||
       (p.reviewDue !== undefined &&

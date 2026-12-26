@@ -66,6 +66,7 @@ export type Process = {
   accompany?: boolean;
   result?: string;
   deadline?: string;
+  remindedOn?: string;
   allowance?: number;
   closed?: string;
 };
@@ -912,6 +913,7 @@ export function command(w: World, key: string, c: Command): World {
     !old?.process ||
     w.clock?.pending ||
     (w.clock?.phase === "agenda" &&
+      !(w.clock.signingTarget && c.type === "waive") &&
       c.type !== "dismiss" &&
       c.type !== "closeReplies")
   )

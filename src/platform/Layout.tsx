@@ -132,7 +132,9 @@ export function Layout({
     );
   }, [route]);
   function back() {
-    if (history.state?.inside) history.back();
+    if (event && history.state?.from !== href("人才招募"))
+      location.replace(href("人才招募"));
+    else if (history.state?.inside) history.back();
     else
       location.replace(
         href(
@@ -180,7 +182,25 @@ export function Layout({
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
-  const title = item?.name ?? (page === "人才招募" ? "招募中心" : page);
+  const event =
+    page === "人才招募"
+      ? v.recruitment.events.find((e) => e.id === route.split("/")[1])
+      : undefined;
+  const title =
+    item?.name ??
+    (event
+      ? event.closed
+        ? "招募歷史"
+        : event.result
+          ? "試鏡結果及簽約邀約"
+          : event.end
+            ? "試鏡名單"
+            : event.candidates
+              ? "候選人報告"
+              : "公開選秀"
+      : page === "人才招募"
+        ? "招募中心"
+        : page);
   const profile = item?.kind === "藝人" || item?.kind === "練習生";
   const previousPage = useRef("");
   useLayoutEffect(() => {
@@ -330,7 +350,8 @@ export function Layout({
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
-            {(settings ||
+            {(event ||
+              settings ||
               item ||
               [
                 "人才招募",

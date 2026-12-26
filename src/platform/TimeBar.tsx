@@ -1,3 +1,4 @@
+import { signingDeadline, resolveSigning } from "../engine/signingDeadline";
 import { gameDateText } from "./format";
 import { href } from "./routes";
 import { blockingAudition, daily } from "../engine/audition";
@@ -60,11 +61,23 @@ export function TimeBar({
     }
     explain(undefined);
   }
-  async function run(mode?: Advance) {
+  const due =
+    c?.signingTarget &&
+    !world.recruitment?.events.some(
+      (e) => e.process?.repliesOn === world.gameDate,
+    )
+      ? signingDeadline(world)
+      : undefined;
+  async function run(mode?: Advance, choice?: "skip" | "handle") {
     if (active.current) return;
     let draft: World;
     try {
-      draft = pending ? resolveDecision(world, pending.id) : begin(world, mode);
+      draft =
+        choice && due
+          ? resolveSigning(world, due.id, choice === "skip")
+          : pending
+            ? resolveDecision(world, pending.id)
+            : begin(world, mode);
     } catch {
       fail("無法開始推進，請確認目前的存檔進度。");
       return;
@@ -75,7 +88,7 @@ export function TimeBar({
     fail("");
     const target = draft.clock!.target ?? world.gameDate;
     // Only the live simulation draft owns a destination, never the preflight save.
-    delete draft.clock!.target;
+    if (!choice) delete draft.clock!.target;
     const status = (stage: string) =>
       show({ date: draft.gameDate, target, stage });
     let checkpoint = world;
@@ -84,11 +97,21 @@ export function TimeBar({
       checkpoint = await persist(saveId, checkpoint, draft, boundaries);
     }
     try {
-      status(pending ? "儲存決策中" : "儲存推進前進度");
-      await commit();
-      // Never let a failed final write mutate the last successful checkpoint.
-      if (pending) return;
-      const working = begin(checkpoint, mode);
+      if (choice && !draft.clock!.target) {
+        status("儲存簽約安排");
+        await commit();
+        if (choice === "handle" && due && mounted.current)
+          location.hash = href("人才招募/" + due.id);
+        return;
+      }
+      // The paused date is already durable. Commit the waiver and remaining days together.
+      if (!choice) {
+        status(pending ? "儲存決策中" : "儲存推進前進度");
+        await commit();
+        // Never let a failed final write mutate the last successful checkpoint.
+        if (pending) return;
+      }
+      const working = choice ? begin(draft) : begin(checkpoint, mode);
       draft = working;
       const step = runner(working);
       for (;;) {
@@ -210,13 +233,39 @@ export function TimeBar({
           </div>
         </Modal>
       )}
+      {due && !progress && !error && !waiting && (
+        <Modal locked focusTitle title="簽約期限提醒" close={() => {}}>
+          <strong>{due.name}</strong>
+          <p>今天是本次選秀的簽約邀約截止日，仍有候選人尚未處理。</p>
+          <p>
+            簽約邀約期限：{gameDateText(due.deadline)}
+            <br />
+            尚未處理：{due.ids.length} 位
+          </p>
+          <p>
+            略過將放棄剩餘尚未處理的候選人
+            {c!.signingTarget! > world.gameDate
+              ? "，並繼續推進至 " + gameDateText(c!.signingTarget)
+              : ""}
+            。
+          </p>
+          <div className="stopActions deadlineActions">
+            <button disabled={busy} onClick={() => run(undefined, "skip")}>
+              略過
+            </button>
+            <button disabled={busy} onClick={() => run(undefined, "handle")}>
+              處理簽約邀約
+            </button>
+          </div>
+        </Modal>
+      )}
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
           <p aria-live="polite">
             {gameDateText(progress.date)} → {gameDateText(progress.target)}
           </p>
           <progress
-            max={total}
+            max={Math.max(1, total)}
             value={daysBetween(world.gameDate, progress.date)}
           />
         </Modal>
