@@ -381,10 +381,44 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
   const e = v.recruitment.events.find((x) => x.popup || x.active);
   if (!e) {
     const batch = v.recruitment.events.find((x) => x.repliesOn);
-    if (!batch) return null;
-    const replies = batch.candidates!.filter(
-      (t) => t.record?.offer?.due === batch.repliesOn && t.record?.offer?.reply,
-    );
+    if (!batch) {
+      const alert = v.intake.alert;
+      if (!alert) return null;
+      async function dismiss(open: boolean) {
+        if (control.busy || !alert) return;
+        await control.send("", { type: "intake", input: { op: "seen" } });
+        if (open) location.hash = link(alert.page);
+      }
+      return (
+        <Modal focusTitle title={alert.title} close={() => dismiss(false)}>
+          <p>
+            {alert.count} 位候選人
+            {alert.title === "試鏡邀請已接受"
+              ? "已接受邀請，請於今日安排試鏡。"
+              : ""}
+          </p>
+          <div className="stopActions">
+            <button disabled={control.busy} onClick={() => dismiss(false)}>
+              稍後處理
+            </button>
+            <button disabled={control.busy} onClick={() => dismiss(true)}>
+              {alert.title === "新星探報告"
+                ? "查看星探報告"
+                : alert.title === "試鏡結果公布"
+                  ? "查看試鏡結果"
+                  : "安排試鏡"}
+            </button>
+          </div>
+        </Modal>
+      );
+    }
+    const batches = v.recruitment.events.filter((x) => x.repliesOn);
+    const replies = batches
+      .flatMap((x) => x.candidates!)
+      .filter(
+        (t) =>
+          t.record?.offer?.due === batch.repliesOn && t.record?.offer?.reply,
+      );
     const accepted = replies.filter(
       (t) => t.record!.offer!.reply === "接受",
     ).length;
@@ -396,7 +430,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     return (
       <Modal focusTitle title="練習生簽約結果" close={() => close(false)}>
         <section className="recruit rosterDialog">
-          <h3>{batch.name}</h3>
+          <h3>{batches.map((x) => x.name).join("、")}</h3>
           <div className="replyTotals">
             <b className="accepted">{accepted} 人接受</b>
             <b className="declined">{replies.length - accepted} 人拒絕</b>
@@ -535,12 +569,19 @@ export function Report({
   const start = (personal: string[]) =>
     run({ type: "plan", personal, accompany });
   const eligible = (t: Applicant) =>
-    !!(invite && t.record?.pass && !t.record.offer && !t.record.waived);
+    !!(
+      invite &&
+      !t.record?.lost &&
+      t.record?.pass &&
+      !t.record.offer &&
+      !t.record.waived
+    );
   const ids = list.filter(eligible).map((t) => t.id);
   const selected = ids.filter((id) => chosen.includes(id));
   function row(t: Applicant) {
     const a = t.record,
       waiting = eligible(t);
+    if (a?.lost) return <div key={t.id}>{t.name} · 已與其他公司簽約</div>;
     if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
       return (
         <div data-disclosure-row="" className="applicant decided" key={t.id}>
@@ -677,14 +718,20 @@ export function Report({
       {!preview && (
         <>
           <h3>{e.name}</h3>
-          <p>
-            {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}
-            {focusName(e.focus)} · {list.length} 人
-            <br />
-            {gameDateText(e.due)} 初篩報告{" "}
-            {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
-            {e.closedOn && " · " + gameDateText(e.closedOn) + " 結案"}
-          </p>
+          {e.source ? (
+            <p>
+              {gameDateText(e.daysDate)} 試鏡 · {gameDateText(e.end)} 公布結果
+            </p>
+          ) : (
+            <p>
+              {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}
+              {focusName(e.focus)} · {list.length} 人
+              <br />
+              {gameDateText(e.due)} 初篩報告{" "}
+              {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
+              {e.closedOn && " · " + gameDateText(e.closedOn) + " 結案"}
+            </p>
+          )}
         </>
       )}
       {!e.candidates ? (

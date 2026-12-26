@@ -156,7 +156,7 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       title: a.title,
       category:
         a.kind ?? (a.id.startsWith("payment:") ? "財務" : labels[a.level]),
-      level: a.level,
+      level: a.id.startsWith("intake:自主報名:batch:")?3:a.level,
       page: a.level === 2 && a.kind !== "招募" ? "待辦事項" : target(a).page,
     });
   }

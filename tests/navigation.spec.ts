@@ -24,7 +24,7 @@ test("最窄手機逐頁檢查功能入口、未開放提示及固定工具列",
     if (name === "返回主選單") continue;
     await page.evaluate((hash) => (location.hash = hash), href(name));
     await expect(page.locator(".pageTitle h2")).toHaveText(
-      name === "人才招募" ? "招募中心" : name,
+      name === "人才招募" ? "招募中心" : name==="星探"?"星探發掘":name,
     );
     if (upcoming[name]) {
       await expect(page.getByRole("main")).toContainText(upcoming[name]);

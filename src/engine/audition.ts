@@ -975,7 +975,19 @@ export function command(w: World, key: string, c: Command): World {
   if (p.active && c.type !== "act" && c.type !== "decide") fail();
   if (c.type === "closeReplies") {
     if (p.repliesOn !== w.gameDate) fail();
-    delete p.repliesOn;
+    for (const x of next.recruitment.events)
+      if (
+        x.companyId === w.playerCompanyId &&
+        x.process?.repliesOn === w.gameDate
+      ) {
+        if (x === e) delete p.repliesOn;
+        else
+          next.recruitment.events = next.recruitment.events.map((y) =>
+            y === x
+              ? { ...y, process: { ...x.process!, repliesOn: undefined } }
+              : y,
+          );
+      }
   } else if (c.type === "dismiss" || c.type === "later") {
     if (!p.popup && !p.reviewDue) fail();
     if (c.type === "later" && p.result) p.reviewDue = true;

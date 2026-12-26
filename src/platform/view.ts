@@ -1,3 +1,4 @@
+import {intakeView} from "./intakeView"
 import { insight } from "../engine/audition";
 import { ownedInsight, recruitmentView } from "../engine/recruitment";
 import { planner } from "./officeView";
@@ -358,6 +359,7 @@ export function project(w: World, saveId?: string) {
   return {
     owner,
     recruitment: recruitmentView(w),
+    intake:intakeView(w),
     byId,
     releasesByArtist,
     songsByCreator,

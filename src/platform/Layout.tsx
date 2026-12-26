@@ -1,3 +1,4 @@
+import { Channels } from "./Channels";
 import { Disclosure } from "./Disclosure";
 import { Prompt, type Control } from "./Audition";
 import { Recruitment } from "./Recruitment";
@@ -132,7 +133,8 @@ export function Layout({
     );
   }, [route]);
   function back() {
-    if (event && history.state?.from !== href("人才招募"))
+    if (event?.source && history.state?.inside) history.back();
+    else if ((event || channel) && history.state?.from !== href("人才招募"))
       location.replace(href("人才招募"));
     else if (history.state?.inside) history.back();
     else
@@ -186,7 +188,14 @@ export function Layout({
     page === "人才招募"
       ? v.recruitment.events.find((e) => e.id === route.split("/")[1])
       : undefined;
+  const channel =
+    route === "星探" || route === "人才招募/星探發掘"
+      ? "星探發掘"
+      : route === "人才招募/自主報名"
+        ? "自主報名"
+        : undefined;
   const title =
+    channel ??
     item?.name ??
     (event
       ? event.closed
@@ -211,6 +220,8 @@ export function Layout({
   function render(page: string) {
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
+    if (channel)
+      return <Channels source={channel} v={v} busy={busy} send={send} />;
     if (page === "人才招募")
       return (
         <Recruitment
@@ -350,7 +361,8 @@ export function Layout({
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
-            {(event ||
+            {(channel ||
+              event ||
               settings ||
               item ||
               [

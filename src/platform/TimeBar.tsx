@@ -1,3 +1,4 @@
+import { lockLead } from "../engine/intake";
 import { signingDeadline, resolveSigning } from "../engine/signingDeadline";
 import { gameDateText } from "./format";
 import { href } from "./routes";
@@ -38,20 +39,27 @@ export function TimeBar({
   const [notice, explain] = useState<{ target?: string }>();
   const block = blockingAudition(world);
   const day = daily(block?.process, world.gameDate);
-  const waiting = !!block || !!world.clock?.pending;
+  const lead = lockLead(world);
+  const waiting = !!lead || !!block || !!world.clock?.pending;
   const reason = world.clock?.pending
     ? "緊急決策待處理"
-    : !block?.process?.end
-      ? "初選報告尚未處理"
-      : block.process.result
-        ? "試鏡結果待確認"
-        : "今日試鏡尚未完成";
+    : lead && !block
+      ? "請先安排今日接受邀請的試鏡"
+      : !block?.process?.end
+        ? "初選報告尚未處理"
+        : block.process.result
+          ? "試鏡結果待確認"
+          : "今日試鏡尚未完成";
   const destination = block && href("人才招募/" + block.id);
   const go = day?.next ? "前往試鏡" : "前往選秀報告";
   const c = world.clock,
     pending = c?.agenda.find((a) => a.id === c.pending);
   const [hidden, hide] = useState<string>();
   async function handleBlock() {
+    if (!block && lead) {
+      location.hash = href("人才招募/" + lead.source);
+      return;
+    }
     if (!block || busy || pending) return;
     if (day?.next && !block.process?.active)
       await send(block.id, { type: "start", id: day.next });
@@ -200,58 +208,71 @@ export function TimeBar({
             </button>
           ) : (
             <button disabled={busy} onClick={handleBlock}>
-              {go}
+              {lead && !block ? "安排試鏡" : go}
             </button>
           )}
         </div>
       )}
-      {notice && block && !pending && !block.process?.popup && !progress && (
-        <Modal
-          title={
-            notice.target && notice.target > world.gameDate
-              ? "時間推進已中斷"
-              : "今日試鏡"
-          }
-          close={() => explain(undefined)}
-        >
-          <strong>{reason}</strong>
-          <p>{block.name}</p>
-          {day && (
+      {!world.intake?.alerts.length &&
+        !world.recruitment?.events.some(
+          (e) => e.process?.repliesOn === world.gameDate,
+        ) &&
+        notice &&
+        block &&
+        !pending &&
+        !block.process?.popup &&
+        !progress && (
+          <Modal
+            title={
+              notice.target && notice.target > world.gameDate
+                ? "時間推進已中斷"
+                : "今日試鏡"
+            }
+            close={() => explain(undefined)}
+          >
+            <strong>{reason}</strong>
+            <p>{block.name}</p>
+            {day && (
+              <p>
+                試鏡第 {day.index} / {day.count} 日 · 今日共 {day.total}{" "}
+                位候選人
+              </p>
+            )}
+            <StopDates
+              date={world.gameDate}
+              target={notice.target ?? world.gameDate}
+            />
+            <div className="stopActions">
+              <button onClick={() => explain(undefined)}>稍後處理</button>
+              <button disabled={busy} onClick={handleBlock}>
+                {lead && !block ? "安排試鏡" : go}
+              </button>
+            </div>
+          </Modal>
+        )}
+      {!world.intake?.alerts.length &&
+        due &&
+        !progress &&
+        !error &&
+        !waiting && (
+          <Modal locked focusTitle title="簽約期限提醒" close={() => {}}>
+            <strong>{due.name}</strong>
+            <p>今天是本次選秀的簽約邀約截止日，仍有候選人尚未處理。</p>
             <p>
-              試鏡第 {day.index} / {day.count} 日 · 今日共 {day.total} 位候選人
+              簽約邀約期限：{gameDateText(due.deadline)}
+              <br />
+              尚未處理：{due.ids.length} 位
             </p>
-          )}
-          <StopDates
-            date={world.gameDate}
-            target={notice.target ?? world.gameDate}
-          />
-          <div className="stopActions">
-            <button onClick={() => explain(undefined)}>稍後處理</button>
-            <button disabled={busy} onClick={handleBlock}>
-              {go}
-            </button>
-          </div>
-        </Modal>
-      )}
-      {due && !progress && !error && !waiting && (
-        <Modal locked focusTitle title="簽約期限提醒" close={() => {}}>
-          <strong>{due.name}</strong>
-          <p>今天是本次選秀的簽約邀約截止日，仍有候選人尚未處理。</p>
-          <p>
-            簽約邀約期限：{gameDateText(due.deadline)}
-            <br />
-            尚未處理：{due.ids.length} 位
-          </p>
-          <div className="stopActions deadlineActions">
-            <button disabled={busy} onClick={() => run(undefined, "skip")}>
-              略過並繼續推進
-            </button>
-            <button disabled={busy} onClick={() => run(undefined, "handle")}>
-              處理簽約邀約
-            </button>
-          </div>
-        </Modal>
-      )}
+            <div className="stopActions deadlineActions">
+              <button disabled={busy} onClick={() => run(undefined, "skip")}>
+                略過並繼續推進
+              </button>
+              <button disabled={busy} onClick={() => run(undefined, "handle")}>
+                處理簽約邀約
+              </button>
+            </div>
+          </Modal>
+        )}
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
           <p aria-live="polite">

@@ -568,6 +568,7 @@ export function recruitmentView(w: World) {
         .map((e) => ({
           id: e.id,
           source: e.source,
+          daysDate:e.source?e.process?.days?.[0]?.date:undefined,
           legacy: e.legacy,
           closedOn: e.process?.closed,
           closed: e.legacy || !!e.process?.closed,
