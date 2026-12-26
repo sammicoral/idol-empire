@@ -298,26 +298,32 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
   if (!e) return null;
   if (e.active) return <Trial key={e.active} e={e} {...control} />;
   async function dismiss(open: boolean) {
-    await control.send(e!.id, { type: "dismiss" });
+    if (control.busy) return;
+    await control.send(e!.id, { type: open ? "dismiss" : "later" });
     if (open) location.hash = link(e!.id);
   }
   return (
-    <Modal focusTitle locked close={() => {}} title={e.popup!}>
+    <Modal
+      focusTitle
+      close={() => dismiss(false)}
+      title={v.advanceTarget ? "時間推進已中斷" : e.popup!}
+    >
+      {v.advanceTarget && <strong>{e.popup}</strong>}
       <section className="recruit">
         <StopDates date={v.date} target={v.advanceTarget ?? v.date} />
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
         {e.result && <Report e={e} {...control} preview />}
-        <div className="channels">
+        <div className="stopActions">
+          <button disabled={control.busy} onClick={() => dismiss(false)}>
+            稍後處理
+          </button>
           <button
             className="auditionCTA"
             disabled={control.busy}
             onClick={() => dismiss(true)}
           >
             {e.result ? "邀請簽約" : "查看候選人報告"}
-          </button>
-          <button disabled={control.busy} onClick={() => dismiss(false)}>
-            稍後處理
           </button>
         </div>
       </section>

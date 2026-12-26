@@ -1668,3 +1668,30 @@
   height: 18px;
   accent-color: var(--accent);
 }
+.lockReason button {
+  min-height: 44px;
+  color: var(--accent);
+}
+.stopDates {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.platform .stopActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.platform .stopActions button {
+  margin: 0;
+  min-height: 44px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.platform .stopActions button:last-child {
+  background: var(--accent);
+  color: var(--panel);
+}

@@ -113,23 +113,10 @@ export function Fields({ values }: { values: Record<string, ReactNode> }) {
   );
 }
 
-export function StopDates({
-  date,
-  target,
-  datesOnly,
-}: {
-  date: string;
-  target: string;
-  datesOnly?: boolean;
-}) {
+export function StopDates({ date, target }: { date: string; target: string }) {
+  if (date >= target) return null;
   return (
-    <p>
-      {!datesOnly && (
-        <>
-          {date < target ? "時間推進已中斷" : "已抵達目標日期，請處理待辦事項"}
-          <br />
-        </>
-      )}
+    <p className="stopDates">
       原定推進日期：{gameDateText(target)}
       <br />
       目前遊戲日期：{gameDateText(date)}

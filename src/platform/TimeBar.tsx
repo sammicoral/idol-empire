@@ -3,13 +3,7 @@ import { href } from "./routes";
 import { blockingAudition, daily } from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
 import { Lock, ChevronsRight } from "lucide-react";
-import {
-  type Advance,
-  begin,
-  hasLongTarget,
-  resolveDecision,
-  runner,
-} from "../engine/time";
+import { type Advance, begin, resolveDecision, runner } from "../engine/time";
 import { weekday, daysBetween } from "../engine/calendar";
 import type { World } from "../engine/model";
 import { commit as persist, message } from "../save";
@@ -17,12 +11,14 @@ import { Modal, StopDates } from "./Common";
 type Progress = { date: string; target: string; stage: string };
 export function TimeBar({
   world,
+  send,
   saveId,
   busy,
   lock,
   update,
 }: {
   world: World;
+  send: import("./Audition").Control["send"];
   saveId: string;
   busy: boolean;
   lock: (value: boolean) => boolean;
@@ -31,13 +27,11 @@ export function TimeBar({
   const [error, fail] = useState("");
   const [progress, show] = useState<Progress>();
   const active = useRef(false),
-    stop = useRef(false),
     mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      stop.current = true;
     };
   }, []);
   const [notice, explain] = useState<{ target?: string }>();
@@ -52,14 +46,23 @@ export function TimeBar({
         ? "試鏡結果待確認"
         : "今日試鏡尚未完成";
   const destination = block && href("人才招募/" + block.id);
-  const go = day ? "前往試鏡" : "前往選秀報告";
-  const legacy = hasLongTarget(world);
+  const go = day?.next ? "前往試鏡" : "前往選秀報告";
   const c = world.clock,
-    pending = c?.agenda.find((a) => a.id === c.pending),
-    resumeLabel = legacy ? "完成當日" : "繼續推進";
-  async function run(mode?: Advance, cancel = false) {
+    pending = c?.agenda.find((a) => a.id === c.pending);
+  const [hidden, hide] = useState<string>();
+  async function handleBlock() {
+    if (!block || busy || pending) return;
+    if (day?.next && !block.process?.active)
+      await send(block.id, { type: "start", id: day.next });
+    else {
+      if (block.process?.reviewDue) await send(block.id, { type: "dismiss" });
+      location.hash = destination!;
+    }
+    explain(undefined);
+  }
+  async function run(mode?: Advance) {
     if (active.current) return;
-    let draft: ReturnType<typeof begin>;
+    let draft: World;
     try {
       draft = pending ? resolveDecision(world, pending.id) : begin(world, mode);
     } catch {
@@ -68,10 +71,9 @@ export function TimeBar({
     }
     if (!lock(true)) return;
     active.current = true;
-    stop.current = cancel;
 
     fail("");
-    const target = draft.clock.target!;
+    const target = draft.clock!.target ?? world.gameDate;
     const status = (stage: string) =>
       show({ date: draft.gameDate, target, stage });
     let checkpoint = world;
@@ -83,16 +85,18 @@ export function TimeBar({
       status(pending ? "儲存決策中" : "儲存推進前進度");
       await commit();
       // Never let a failed final write mutate the last successful checkpoint.
-      draft = begin(checkpoint);
-      const step = runner(draft);
+      if (pending) return;
+      const working = begin(checkpoint);
+      draft = working;
+      const step = runner(working);
       for (;;) {
         const before = draft.gameDate;
-        const result = step(1, stop.current);
+        const result = step(1);
         if (before !== draft.gameDate) {
           const week = weekday(draft.gameDate) === 0,
             month = draft.gameDate.endsWith("-01");
           if (week || month) {
-            const boundary = draft.clock.target ? begin(draft) : draft;
+            const boundary = working.clock.target ? begin(working) : working;
             delete boundary.clock.target;
             if (week) boundaries.week = boundary;
             if (month) boundaries.month = boundary;
@@ -141,89 +145,68 @@ export function TimeBar({
       <div className="timeActions">
         {waiting ? (
           ["推進一日", "推進至下週"].map((label) => (
-            <button
-              key={label}
-              className="lockedTime"
-              onClick={() => explain({})}
-            >
+            <button key={label} className="lockedTime" disabled>
               <Lock size={14} />
               {label}
             </button>
           ))
         ) : (
           <>
-            {c?.target ? (
-              !pending && (
-                <button
-                  disabled={busy || !!progress}
-                  onClick={() => run(undefined, true)}
-                >
-                  停止
-                </button>
-              )
-            ) : (
-              <button disabled={busy || !!progress} onClick={() => run("day")}>
-                推進一日
-              </button>
-            )}
+            <button disabled={busy || !!progress} onClick={() => run("day")}>
+              推進一日
+            </button>
             <button
               className="advancePrimary"
               disabled={busy || !!progress}
-              onClick={() => run(c?.target ? undefined : "week")}
+              onClick={() => run("week")}
             >
               <ChevronsRight size={16} />
-              {c?.target ? resumeLabel : "推進至下週"}
+              推進至下週
             </button>
           </>
         )}
       </div>
       {waiting && (
         <div className="lockReason">
-          {reason} {destination && !pending && <a href={destination}>{go}</a>}
+          {reason}{" "}
+          {pending ? (
+            <button disabled={busy} onClick={() => hide(undefined)}>
+              前往處理
+            </button>
+          ) : (
+            <button disabled={busy} onClick={handleBlock}>
+              {go}
+            </button>
+          )}
         </div>
       )}
       {notice && block && !pending && !block.process?.popup && !progress && (
         <Modal
           title={
-            notice.target
-              ? notice.target > world.gameDate
-                ? "時間推進已中斷"
-                : "今日待處理事項"
-              : "時間推進已鎖定"
+            notice.target && notice.target > world.gameDate
+              ? "時間推進已中斷"
+              : "今日試鏡"
           }
           close={() => explain(undefined)}
         >
-          <p>
-            {world.gameDate} 星期{"日一二三四五六"[weekday(world.gameDate)]} ·{" "}
-            {reason}
-          </p>
-          <strong>{block.name}</strong>
+          <strong>{reason}</strong>
+          <p>{block.name}</p>
           {day && (
             <p>
-              試鏡第{day.index}/{day.count}日 · 今日共{day.total}位候選人
+              試鏡第 {day.index} / {day.count} 日 · 今日共 {day.total} 位候選人
             </p>
           )}
-          <p>
-            {block.process?.end
-              ? "請完成今日試鏡後再推進時間。"
-              : "請先確認選秀報告及試鏡安排。"}
-          </p>
-          {notice.target && (
-            <StopDates datesOnly date={world.gameDate} target={notice.target} />
-          )}
-          <button
-            onClick={() => {
-              explain(undefined);
-              location.hash = destination!;
-            }}
-          >
-            {go}
-          </button>
-          <button onClick={() => explain(undefined)}>稍後處理</button>
+          <StopDates
+            date={world.gameDate}
+            target={notice.target ?? world.gameDate}
+          />
+          <div className="stopActions">
+            <button onClick={() => explain(undefined)}>稍後處理</button>
+            <button disabled={busy} onClick={handleBlock}>
+              {go}
+            </button>
+          </div>
         </Modal>
-      )}
-      {legacy && !pending && (
-        <small>舊存檔目標超過七天，續行只完成當日結算。</small>
       )}
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
@@ -234,14 +217,6 @@ export function TimeBar({
             max={total}
             value={daysBetween(world.gameDate, progress.date)}
           />
-          <button
-            disabled={progress.stage === "儲存進度中"}
-            onClick={() => {
-              stop.current = true;
-            }}
-          >
-            停止推進
-          </button>
         </Modal>
       )}
       {!progress && error && (
@@ -249,14 +224,23 @@ export function TimeBar({
           <p role="alert">{error}</p>
         </Modal>
       )}
-      {!progress && !error && pending && (
-        <Modal title="緊急決策" locked close={() => {}}>
+      {!progress && !error && pending && hidden !== pending.id && (
+        <Modal
+          title={c?.interruptedTo ? "時間推進已中斷" : "緊急決策"}
+          close={() => hide(pending.id)}
+        >
+          <strong>緊急決策待處理</strong>
           <p>{gameDateText(pending.title)}</p>
-          <p>{legacy && "舊存檔目標超過七天，處理後只完成當日結算。"}</p>
-          <StopDates date={world.gameDate} target={c!.target!} />
-          <button onClick={() => run()}>
-            {legacy ? "確認處理並完成當日" : "確認處理並繼續"}
-          </button>
+          <StopDates
+            date={world.gameDate}
+            target={c?.interruptedTo ?? world.gameDate}
+          />
+          <div className="stopActions">
+            <button onClick={() => hide(pending.id)}>稍後處理</button>
+            <button disabled={busy} onClick={() => run()}>
+              確認處理
+            </button>
+          </div>
         </Modal>
       )}
     </div>

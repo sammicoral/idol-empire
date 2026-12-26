@@ -288,6 +288,7 @@ export function Home() {
                 decide={(id, value) => change(answer(saved!, id, value))}
                 dateBar={
                   <TimeBar
+                    send={(key, c) => change(command(saved!, key, c))}
                     saveId={id}
                     world={saved!}
                     update={save}

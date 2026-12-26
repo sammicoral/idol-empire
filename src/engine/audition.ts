@@ -54,6 +54,7 @@ type Entry = {
 export type Process = {
   entries: Record<string, Entry>;
   days?: { date: string; ids: string[]; personal: string[] }[];
+  reviewDue?: boolean;
   popup?: "初步篩選報告" | "試鏡結果";
   active?: string;
   end?: string;
@@ -65,7 +66,7 @@ export type Process = {
   closed?: string;
 };
 export type Command =
-  | { type: "dismiss" | "delegate" }
+  | { type: "dismiss" | "delegate" | "later" }
   | { type: "plan"; personal: string[]; accompany: boolean }
   | { type: "start"; id: string }
   | { type: "waive"; id: string }
@@ -784,7 +785,6 @@ export function progress(w: World, e: Audition) {
         ),
         day.date,
       );
-    if (daily(p, today)?.next) delete w.clock!.target;
   }
   if (p.end > today) return;
   if (
@@ -859,12 +859,16 @@ export function command(w: World, key: string, c: Command): World {
     clock: structuredClone(w.clock!),
     recruitment: { ...r, events: r.events.map((x) => (x === old ? e : x)) },
   };
+  if (c.type === "invite" || c.type === "waive") delete p.reviewDue;
   const fail = () => {
     throw Error("試鏡狀態已變更");
   };
   if (p.active && c.type !== "act" && c.type !== "decide") fail();
-  if (c.type === "dismiss") {
-    if (!p.popup) fail();
+  if (c.type === "dismiss" || c.type === "later") {
+    if (!p.popup && !p.reviewDue) fail();
+    if (c.type === "later" && p.result) p.reviewDue = true;
+    else delete p.reviewDue;
+    delete next.clock.interruptedTo;
     delete p.popup;
   } else if (p.closed || p.popup) fail();
   else if (c.type === "plan") {
@@ -982,6 +986,7 @@ export function blockingAudition(w: World) {
       e.companyId === w.playerCompanyId &&
       e.process &&
       (e.process.popup ||
+        e.process.reviewDue ||
         (!e.process.end && !e.process.closed) ||
         (!e.process.result &&
           e.process.end &&

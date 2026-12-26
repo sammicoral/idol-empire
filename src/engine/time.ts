@@ -29,6 +29,8 @@ export type Reminder = {
 export interface Clock {
   start: string;
   target?: string;
+  // Presentation only. Never used as the destination of a new command.
+  interruptedTo?: string;
   // A saved partial day is inside the agenda. All opening hooks have run.
   phase: "opening" | "agenda";
   pending?: string;
@@ -73,14 +75,15 @@ export function checkClock(w: World) {
     !["opening", "agenda"].includes(c.phase) ||
     !Array.isArray(c.agenda) ||
     !Array.isArray(c.reminders) ||
+    (c.interruptedTo !== undefined &&
+      (!validDate(c.interruptedTo) || c.interruptedTo <= w.gameDate)) ||
     (c.target !== undefined &&
       (!validDate(c.target) || c.target <= w.gameDate)) ||
     (c.phase === "agenda" &&
-      (!c.target ||
-        (!c.pending &&
-          !c.agenda.some(
-            (a) => a.level === 1 && a.completed && a.date === w.gameDate,
-          )))) ||
+      !c.pending &&
+      !c.agenda.some(
+        (a) => a.level === 1 && a.completed && a.date === w.gameDate,
+      )) ||
     (c.pending !== undefined &&
       (c.phase !== "agenda" ||
         !c.agenda.some(
@@ -146,7 +149,8 @@ export function begin(w: World, advance?: Advance) {
   const clock = structuredClone(w.clock ?? initialClock(w.gameDate));
   if (advance !== undefined) {
     if (interrupted(w)) throw Error("請先處理選秀報告或試鏡");
-    if (clock.target) throw Error("請先完成原有進度");
+    if (clock.pending || clock.target) throw Error("請先完成原有進度");
+    delete clock.interruptedTo;
     clock.target = destination(w, advance);
   }
   if (!clock.target) throw Error("沒有待續進度");
@@ -166,11 +170,13 @@ export function begin(w: World, advance?: Advance) {
   return copy;
 }
 export function resolveDecision(w: World, id: string) {
-  const next = begin(w),
+  const next = { ...w, clock: structuredClone(w.clock!) },
     c = next.clock;
   if (!id || c.pending !== id) throw Error("決策狀態已變更");
   c.agenda.find((a) => a.id === id)!.completed = true;
   delete c.pending;
+  delete c.target;
+  delete c.interruptedTo;
   return next;
 }
 export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
@@ -199,9 +205,19 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       }
     }
   }
+  function interrupt() {
+    if (
+      c.target &&
+      c.target > w.gameDate &&
+      (c.pending || w.recruitment?.events.some((e) => e.process?.popup))
+    )
+      c.interruptedTo = c.target;
+    delete c.target;
+    return "blocked" as const;
+  }
   return function batch(limit: number, stop = false) {
     if (c.pending || (c.phase === "opening" && interrupted(w)))
-      return "blocked";
+      return interrupt();
     for (let i = 0; i < limit && c.target; i++) {
       if (stop && c.phase === "opening") {
         delete c.target;
@@ -227,7 +243,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         if (!own(w, a) || a.outcome || a.completed || a.date !== d) continue;
         if (a.level === 1) {
           c.pending = a.id;
-          return "blocked";
+          return interrupt();
         }
         if (!a.response && a.source !== "備忘" && a.source !== "規劃")
           hook?.(w, "appointment", a);
@@ -240,7 +256,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       );
       if (warning) {
         c.pending = warning.id;
-        return "blocked";
+        return interrupt();
       }
       review();
       hook?.(w, "day:end");
@@ -266,12 +282,8 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       c.phase = "opening";
       remind();
       if (next === c.target) delete c.target;
-      if (interrupted(w)) break;
+      if (interrupted(w) && c.target) return interrupt();
     }
-    return interrupted(w) && c.target
-      ? "blocked"
-      : c.target
-        ? "running"
-        : "done";
+    return c.target ? "running" : "done";
   };
 }

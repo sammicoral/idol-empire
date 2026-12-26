@@ -195,7 +195,7 @@ export function Calendar({ v }: { v: View }) {
                 style={
                   i === 0 ? { gridColumnStart: weekday(d) + 1 } : undefined
                 }
-                aria-label={d + "，" + count + " 項"}
+                aria-label={gameDateText(d) + "，" + count + " 項"}
                 aria-current={d === v.date ? "date" : undefined}
                 data-past={d < v.date}
                 aria-pressed={d === date}
