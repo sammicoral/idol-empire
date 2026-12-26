@@ -11,7 +11,7 @@ import {
 import { activities } from "../engine/careers";
 import { useMemo } from "react";
 import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
-import { type Entry, type View } from "./view";
+import { compareGradeSteps, type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
 import { normalize } from "./format";
 import { pages, href, upcoming } from "./routes";
@@ -94,7 +94,8 @@ export function directoryRows(
     )
     .sort((a, b) =>
       order === "人氣等級"
-        ? (b.grade ? rank(b.grade) : -1) - (a.grade ? rank(a.grade) : -1)
+        ? (b.grade ? rank(b.grade) : -1) - (a.grade ? rank(a.grade) : -1) ||
+          compareGradeSteps(a, b)
         : order === "名稱"
           ? collator.compare(a.name, b.name)
           : order === "年齡"

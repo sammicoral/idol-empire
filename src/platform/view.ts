@@ -18,6 +18,11 @@ const formats: Record<string, string> = {
   "Full Album": "Album",
   Repackage: "改版專輯",
 };
+// Internal tie-breaker, omitted from public records.
+const steps = new WeakMap<Entry, number>();
+export function compareGradeSteps(a: Entry, b: Entry) {
+  return (steps.get(b) ?? 0) - (steps.get(a) ?? 0);
+}
 export interface Entry {
   hitYear?: number;
   credits?: Record<string, string[]>;
@@ -134,6 +139,10 @@ export function project(w: World, saveId?: string) {
       : undefined,
     tag: g.membershipIds.length + " 人團體",
   }));
+  for (const entry of groups) {
+    const step = w.groups[entry.id as keyof World["groups"]].brand?.gradeStep;
+    if (step !== undefined) steps.set(entry, step);
+  }
   const leaders = new Set(
     Object.values(w.memberships)
       .filter((m) => m.leaderFlag)

@@ -81,6 +81,8 @@ export type Group = Entity<"group"> & {
     gender: Gender;
     concepts: string[];
     grade: Grade;
+    /** Optional ordinal within the grade, 0–99. Missing means 0. */
+    gradeStep?: number;
     fandom: string;
     activity: import("./careers").Activity;
     market: string;

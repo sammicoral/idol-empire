@@ -1,3 +1,4 @@
+import { directoryRows } from "../src/platform/Directory";
 import { titleShape } from "../src/engine/titleDeck";
 import { historicalLevel } from "../src/engine/marketHistory";
 import { test, expect } from "@playwright/test";
@@ -35,7 +36,20 @@ test("指定世界、核心身份、歷史陣容及頭像門檻", () => {
   const groups = Object.values(w.groups);
   expect(
     groups.filter((g) => g.brand?.grade === "SSS").map((g) => g.name),
-  ).toEqual(["BTS"]);
+  ).toEqual([]);
+  const bts = groups.find((g) => g.name === "BTS")!;
+  expect(bts.brand).toMatchObject({ grade: "SS", gradeStep: 99 });
+  expect(
+    groups.every(
+      (g) =>
+        g === bts ||
+        rank(g.brand!.grade) < rank("SS") ||
+        (g.brand!.gradeStep ?? 0) < 99,
+    ),
+  ).toBe(true);
+  expect(directoryRows(v.lists.團體資料庫, "", "", "人氣等級")[0].name).toBe(
+    "BTS",
+  );
   for (const [name, grade] of Object.entries({
     BIGBANG: "SS",
     "Red Velvet": "S",
