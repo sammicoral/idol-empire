@@ -29,3 +29,7 @@ export { months, week } from "../engine/calendar";
 export function gameDateText(value?: string) {
   return value?.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$1.$2.$3") ?? "";
 }
+
+export function focusName(x: string) {
+  return x === "Vocal" ? "歌唱" : x === "Dance" ? "舞蹈" : x;
+}

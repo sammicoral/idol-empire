@@ -1,4 +1,5 @@
-import { gameDateText } from "./format";
+import { age } from "../engine/calendar";
+import { focusName, gameDateText } from "./format";
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
 import { useRef, useState } from "react";
@@ -89,7 +90,7 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
       {a?.overall && active && (
         <div>
           預估綜合實力 {a.overall.join("–")}
-          {a.focus && " · 預估" + e.focus + " " + a.focus.join("–")}
+          {a.focus && " · 預估" + focusName(e.focus) + " " + a.focus.join("–")}
         </div>
       )}
       <Profile>
@@ -105,7 +106,7 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
           <dd>{t.residence}</dd>
         </dl>
       </Profile>
-      {a && (active || a.pass !== undefined) && (
+      {a && (active || a.awaitingResult || a.pass !== undefined || a.focus) && (
         <>
           <div className="assessment">
             {skills.map((s, i) => (
@@ -118,10 +119,11 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
                     (a.estimates[i]?.join("–") ?? <span>未知</span>)
                   )}
                 </div>
-                {a.grades[i] && <small>潛力 · {a.grades[i]}</small>}
+                {a.grades[i] && <small>潛力預估 · {a.grades[i]}</small>}
               </div>
             ))}
           </div>
+          {a.comment && <p>部門評語 · {a.comment}</p>}
           {a.insight && <p>人才洞察 · {a.insight}</p>}
           {a.offer && (
             <small>
@@ -153,7 +155,8 @@ function Trial({ e, busy, send }: Props) {
   }
   function decide(pass: boolean) {
     const unfinished = a.available.some(
-      (k) => !a.log[k] && !actions.徵詢意見.includes(k),
+      (k) =>
+        !a.log[k] && (actions.表演.includes(k) || actions.觀察.includes(k)),
     );
     if (unfinished) confirmDecision(pass);
     else void submit(pass);
@@ -295,7 +298,53 @@ function Trial({ e, busy, send }: Props) {
 }
 export function Prompt({ v, ...control }: Control & { v: View }) {
   const e = v.recruitment.events.find((x) => x.popup || x.active);
-  if (!e) return null;
+  if (!e) {
+    const batch = v.recruitment.events.find((x) => x.repliesOn);
+    if (!batch) return null;
+    const replies = batch.candidates!.filter(
+      (t) => t.record?.offer?.due === batch.repliesOn && t.record?.offer?.reply,
+    );
+    const accepted = replies.filter(
+      (t) => t.record!.offer!.reply === "接受",
+    ).length;
+    const close = async (open: boolean) => {
+      if (control.busy) return;
+      await control.send(batch.id, { type: "closeReplies" });
+      if (open) location.hash = link(batch.id);
+    };
+    return (
+      <Modal focusTitle title="練習生簽約結果" close={() => close(false)}>
+        <section className="recruit">
+          <h3>{batch.name}</h3>
+          <p>
+            {accepted} 人接受 · {replies.length - accepted} 人拒絕
+          </p>
+          {replies.map((t) => {
+            const o = t.record!.offer!;
+            return (
+              <div className="applicant" key={t.id}>
+                <Bio t={{ ...t, age: age(t.birth, v.date) }} />
+                <b>{o.reply === "接受" ? "已正式簽約" : "已拒絕邀約"}</b>
+                {o.reason && <small>{o.reason}</small>}
+              </div>
+            );
+          })}
+          <div className="stopActions">
+            <button disabled={control.busy} onClick={() => close(false)}>
+              關閉
+            </button>
+            <button
+              disabled={control.busy}
+              className="auditionCTA"
+              onClick={() => close(true)}
+            >
+              查看詳細結果
+            </button>
+          </div>
+        </section>
+      </Modal>
+    );
+  }
   if (e.active) return <Trial key={e.active} e={e} {...control} />;
   async function dismiss(open: boolean) {
     if (control.busy) return;
@@ -342,8 +391,10 @@ export function Report({
   const [chosen, select] = useState<string[]>([]),
     [accompany, set] = useState(false);
   const [limit, more] = useVisitState("reportLimit", 12);
+  const [take, pick] = useState<string[]>([]);
   const [pay, change] = useState(500000);
   const allowance = e.allowance ?? pay;
+  const adjusting = e.assignable.filter((x) => take.includes(x.id));
   const list = e.candidates ?? [],
     left = list.filter((t) => t.record?.pass === undefined);
   const plan = !e.end && !e.legacy,
@@ -375,16 +426,23 @@ export function Report({
     if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
       return (
         <div className="applicant decided" key={t.id}>
-          <Bio t={t} />
-          <small
-            className={a.awaitingResult ? "" : a.pass ? "accepted" : "rejected"}
-          >
-            {a.awaitingResult
-              ? "等待統一公布"
-              : a.pass
-                ? "通過試鏡"
-                : "未通過試鏡"}
-          </small>
+          <details>
+            <summary>
+              <Bio t={t} />
+              <small
+                className={
+                  a.awaitingResult ? "" : a.pass ? "accepted" : "rejected"
+                }
+              >
+                {a.awaitingResult
+                  ? "等待統一公布"
+                  : a.pass
+                    ? "通過試鏡"
+                    : "未通過試鏡"}
+              </small>
+            </summary>
+            <Details e={e} t={t} />
+          </details>
         </div>
       );
     return (
@@ -413,7 +471,7 @@ export function Report({
                   : " · 已放棄錄取"
                 : a?.offer
                   ? a.offer.reply === "接受"
-                    ? " · 已接受邀約／正式簽約"
+                    ? " · 已正式簽約"
                     : a.offer.reply === "拒絕"
                       ? " · 已拒絕邀約"
                       : " · 等待回覆"
@@ -492,8 +550,8 @@ export function Report({
           <a href={href("人才招募")}>← 招募中心</a>
           <h3>{e.name}</h3>
           <p>
-            {gameDateText(e.start)} 開始 · {amount(e.fee)} · {e.focus} ·{" "}
-            {list.length} 人
+            {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}
+            {focusName(e.focus)} · {list.length} 人
             <br />
             {gameDateText(e.due)} 初篩報告{" "}
             {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
@@ -615,7 +673,7 @@ export function Report({
                     "外貌",
                     "預估綜合實力",
                     ...(list.some((t) => t.record?.focus)
-                      ? ["預估" + e.focus]
+                      ? ["預估" + focusName(e.focus)]
                       : []),
                   ].map((k) => (
                     <option key={k}>{k}</option>
@@ -642,21 +700,21 @@ export function Report({
                   <p>
                     勾選親自試鏡的人選，其餘交由部門。親自試鏡期間暫停時間。
                   </p>
-                  <div className="channels">
+                  <div className="planActions">
                     <button
                       disabled={busy}
                       onClick={() => start(list.map((t) => t.id))}
                     >
-                      親自試鏡全部候選人
+                      全部親自試鏡
                     </button>
                     <button
                       disabled={busy || !chosen.length}
                       onClick={() => start(chosen)}
                     >
-                      親自試鏡部分候選人（{chosen.length}）
+                      部分親自試鏡（{chosen.length}）
                     </button>
                     <button disabled={busy} onClick={() => start([])}>
-                      全權委派培育部門
+                      全權委派
                     </button>
                   </div>
                 </>
@@ -671,6 +729,36 @@ export function Report({
                 )
               )}
             </>
+          )}
+          {!preview && !!e.assignable.length && (
+            <details className="adjustTrial">
+              <summary>調整試鏡安排</summary>
+              {e.assignable.map(({ id, date }) => (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={take.includes(id)}
+                    onChange={(x) =>
+                      pick(
+                        x.target.checked
+                          ? [...take, id]
+                          : take.filter((i) => i !== id),
+                      )
+                    }
+                  />
+                  {list.find((t) => t.id === id)?.name} · {gameDateText(date)}
+                </label>
+              ))}
+              <button
+                disabled={busy || !adjusting.length}
+                onClick={async () => {
+                  await run({ type: "take", ids: adjusting.map((x) => x.id) });
+                  pick([]);
+                }}
+              >
+                改為親自試鏡（{adjusting.length}）
+              </button>
+            </details>
           )}
           {rows(sorted)}
         </>

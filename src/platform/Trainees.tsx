@@ -118,7 +118,7 @@ export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
       </span>
       <div role={role} className="skillToggle">
         <button aria-expanded={open} onClick={() => set(!open)}>
-          能力值 {open ? "−" : "＋"}
+          能力值 <span aria-hidden>{open ? "⌃" : "⌄"}</span>
         </button>
         {open && (
           <>

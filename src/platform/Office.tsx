@@ -290,26 +290,53 @@ export function Dashboard({
             </DashboardCard>
           ))}
         <DashboardCard name="待辦事項及重要提醒" to="待辦事項">
-          <p>
-            {pending.length ? pending.length + " 項待處理" : "目前無待辦事項"}
-          </p>
-          {pending.slice(0, 3).map((t) => (
-            <p key={t.id}>
-              {t.id.startsWith("audition:") ? (
-                <a href={href(t.page)}>{gameDateText(t.title)}</a>
-              ) : (
-                gameDateText(t.title)
-              )}{" "}
-              {t.deadline && " · " + gameDateText(t.deadline)}
-            </p>
-          ))}
-          {notices.slice(0, 2).map((n) => (
-            <p key={n.id}>{gameDateText(n.title)}</p>
-          ))}
-          <a href={href("通知中心")}>
-            通知中心 ·{" "}
-            {box.messages.filter((n) => !box.read.includes(n.id)).length} 則未讀
-          </a>
+          <div className="officeDigest">
+            <div>
+              <b>待辦事項</b>
+              <small>{pending.length} 項待處理</small>
+            </div>
+            {pending.slice(0, 3).map((t) => {
+              const [name, ...rest] = gameDateText(t.title).split(" · ");
+              return (
+                <a key={t.id} href={href(t.page)}>
+                  <b>{name}</b>
+                  {rest.length > 0 && <small>{rest.join(" · ")}</small>}
+                  {t.deadline && (
+                    <small>處理期限：{gameDateText(t.deadline)}</small>
+                  )}
+                </a>
+              );
+            })}
+            {!!notices.length && <b>重要提醒</b>}
+            {notices.slice(0, 2).map((n) => {
+              const [title, ...body] = gameDateText(n.title).split(" · ");
+              const counts = n.title.match(/(\d+) 人接受、(\d+) 人拒絕/);
+              return (
+                <a key={n.id} href={href(n.page)}>
+                  <b>{title}</b>
+                  <small>
+                    {counts
+                      ? body[0]
+                      : body.join(" · ").replace("。查看詳細結果", "")}
+                  </small>
+                  {counts && (
+                    <small>
+                      {counts[1]} 人接受 · {counts[2]} 人拒絕
+                    </small>
+                  )}
+                </a>
+              );
+            })}
+            <a href={href("通知中心")}>
+              <div>
+                通知中心
+                <small>
+                  {box.messages.filter((n) => !box.read.includes(n.id)).length}{" "}
+                  則未讀 〉
+                </small>
+              </div>
+            </a>
+          </div>
         </DashboardCard>
         <DashboardCard name="本週行事曆" to="行事曆">
           <ThisWeek v={v} />

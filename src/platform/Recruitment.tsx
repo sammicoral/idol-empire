@@ -1,6 +1,7 @@
-import { gameDateText } from "./format";
+import { Lock } from "lucide-react";
+import { focusName, gameDateText } from "./format";
 import { link, Report, type Control } from "./Audition";
-import { useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import {
   sizes,
   genders,
@@ -32,6 +33,9 @@ export function Recruitment({
     gender: "不限",
     focus: "不限",
   });
+  const [toast, show] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const [planning, plan] = useState(false);
   const [confirm, ask] = useState(false);
   const [notice, say] = useState("");
@@ -58,7 +62,9 @@ export function Recruitment({
           onChange={(e) => set({ ...options, [key]: e.target.value })}
         >
           {choices.map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>
+              {key === "focus" ? focusName(x) : x}
+            </option>
           ))}
         </select>
       </label>
@@ -79,15 +85,21 @@ export function Recruitment({
       <h3>招募中心</h3>
       <div className="channels">
         <button
-          className="auditionCTA"
-          disabled={!!active || busy}
+          className={active ? "lockedAudition" : "auditionCTA"}
+          disabled={busy}
           aria-expanded={planning}
           onClick={() => {
+            if (active) {
+              clearTimeout(timer.current);
+              show(true);
+              timer.current = window.setTimeout(() => show(false), 3000);
+              return;
+            }
             plan(!planning);
             say("");
           }}
         >
-          公開選秀
+          公開選秀{active && <Lock size={16} aria-hidden />}
         </button>
         {["星探發掘", "自主報名", "自由練習生市場"].map((x) => (
           <button disabled key={x}>
@@ -96,6 +108,11 @@ export function Recruitment({
           </button>
         ))}
       </div>
+      {toast && active && (
+        <div className="auditionToast" role="status">
+          目前的選秀試鏡流程尚未結束，暫時無法舉辦下一場公開選秀。
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
       {active?.candidates && (
         <section className="panel">
@@ -117,7 +134,7 @@ export function Recruitment({
         <section className="panel">
           <small>
             進行中 · {active.gender === "不限" ? "性別不限" : active.gender} ·
-            方向{active.focus}
+            方向{focusName(active.focus)}
           </small>
           <h3>{active.name}</h3>
           <p>
