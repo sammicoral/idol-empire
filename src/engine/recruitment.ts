@@ -2,6 +2,7 @@ import {
   draw,
   reveal,
   trialDays,
+  assignable,
   daily,
   distribute,
   screen,
@@ -62,7 +63,7 @@ export type Audition = Options & {
   legacy?: boolean;
   candidateIds?: string[];
 };
-export type Talent = ReturnType<typeof talent>;
+export type Talent = ReturnType<typeof talent> & { trainedOn?: string };
 export type Recruitment = {
   supervisor?: number;
   month: string;
@@ -169,11 +170,46 @@ function talent(
     until: plusMonths(date.slice(0, 7) + "-01", months),
   };
 }
+// Only pair newly drawn values within one intake and one skill. Never
+// move a core gift below its qualifying grade or consume the identity RNG.
+function pairPotential(batch: Talent[], int: Draw) {
+  for (const [i, slot] of [0, 1, 2, 3, 5, null].entries()) {
+    const value = (t: Talent) => (slot === null ? t.creation! : t.skills[slot]);
+    const get = (t: Talent) =>
+      slot === null ? t.creationPotential! : t.potentials[i];
+    function set(t: Talent, v: number) {
+      if (slot === null) t.creationPotential = v;
+      else t.potentials[i] = v;
+    }
+    const group = batch.filter((t) => value(t) != null);
+    for (const t of group
+      .filter((t) => value(t) > get(t))
+      .sort((a, b) => value(b) - value(a))) {
+      const old = get(t);
+      const donor = group.find(
+        (d) =>
+          get(d) >= value(t) &&
+          value(d) <= old &&
+          (d.coreGift !== i || old >= 90),
+      );
+      if (donor) {
+        set(t, get(donor));
+        set(donor, old);
+      } else {
+        // Conditional draw from the original distribution for unmatched tails.
+        let v = potential(int);
+        while (v < value(t)) v = potential(int);
+        set(t, v);
+      }
+    }
+  }
+}
 // Monthly cohorts have their own seeded stream. Selection never triggers replenishment.
 function arrivals(r: Recruitment, date: string, first = false) {
   const rng = random(r.state),
     names = identityFactory(rng.int(1, 0x7fffffff));
   const pool = r.pool.filter((t) => t.until > date && age(t.birth, date) <= 18);
+  const start = pool.length;
   let serial = r.serial;
   for (let i = 0; i < (first ? 576 : 24); i++)
     pool.push(
@@ -185,6 +221,7 @@ function arrivals(r: Recruitment, date: string, first = false) {
         first ? 1 + Math.floor(i / 24) : 24,
       ),
     );
+  pairPotential(pool.slice(start), random(rng.state() ^ 0x239).int);
   return { ...r, serial, month: date.slice(0, 7), pool, state: rng.state() };
 }
 export function initializeRecruitment(w: World) {
@@ -505,6 +542,11 @@ export function recruitmentView(w: World) {
           legacy: e.legacy,
           closedOn: e.process?.closed,
           closed: e.legacy || !!e.process?.closed,
+          repliesOn:
+            !w.clock?.pending && e.process?.repliesOn === w.gameDate
+              ? e.process.repliesOn
+              : undefined,
+          assignable: e.process ? assignable(e.process, w.gameDate) : [],
           popup: w.clock?.pending ? undefined : e.process?.popup,
           active: e.process?.active,
           daily: daily(e.process, w.gameDate),
@@ -574,6 +616,10 @@ export function validateRecruitment(w: World) {
     events = new Set<string>();
   for (const t of [...r.pool, ...Object.values(r.candidates)]) {
     if (
+      (t.trainedOn !== undefined &&
+        (!validDate(t.trainedOn) ||
+          t.trainedOn < t.birth ||
+          t.trainedOn > w.gameDate)) ||
       typeof t.languageGift !== "boolean" ||
       (t.coreGift !== null &&
         (!Number.isInteger(t.coreGift) ||
@@ -732,6 +778,12 @@ export function validateRecruitment(w: World) {
     const p = e.process;
     if (!p) continue;
     if (
+      (p.repliesOn !== undefined &&
+        (!validDate(p.repliesOn) ||
+          p.repliesOn > w.gameDate ||
+          !Object.values(p.entries).some(
+            (a) => a.offer?.reply && a.offer.due === p.repliesOn,
+          ))) ||
       e.legacy ||
       (p.manager !== undefined &&
         (!Number.isFinite(p.manager) || p.manager < 0 || p.manager > 100)) ||
