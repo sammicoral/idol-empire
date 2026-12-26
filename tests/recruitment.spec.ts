@@ -1695,3 +1695,94 @@ test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", as
     "人氣等級",
   );
 });
+
+test("390px 招募中心卡片全寬、垂直排列與單線分隔", async ({ page }, info) => {
+  const initial = begin(launch(game(), opts), "week");
+  runner(initial)(7);
+  const event = initial.recruitment!.events[0];
+  const id = event.candidateIds![0];
+  let world = command(initial, event.id, { type: "dismiss" });
+  const run = (c: Parameters<typeof command>[2]) =>
+    (world = command(world, event.id, c));
+  run({ type: "plan", personal: [id], accompany: false });
+  run({ type: "start", id });
+  run({ type: "act", action: "團隊合作觀念" });
+  run({ type: "decide", pass: true });
+  for (let i = 0; i < 5; i++) {
+    const draft = begin(world, "day");
+    runner(draft)(1);
+    world = draft;
+  }
+  run({ type: "dismiss" });
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2.12",
+    schemaVersion: 1,
+    name: "前版",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto("./");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "previous.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+
+  await page.evaluate((h) => (location.hash = h), href("人才招募"));
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(
+      (t) => localStorage.setItem("idol-empire.theme", t),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator(".managed")).toHaveAttribute("data-theme", theme);
+    const hub = page.locator(".recruitHub");
+    await expect(hub.locator(".hubTask")).toContainText("期限");
+    await hub.screenshot({ path: info.outputPath(theme + ".png") });
+    for (const panel of await hub.locator(".hubPanel").all()) {
+      const metrics = await panel.evaluate((el) => {
+        const header = el.querySelector("header")!;
+        const rows = [...el.querySelectorAll("a")];
+        return {
+          headerBorder: getComputedStyle(header).borderBottomWidth,
+          lines: [...el.children]
+            .slice(1)
+            .map((row) => getComputedStyle(row).borderTopWidth),
+          full: rows.every(
+            (a) =>
+              Math.abs(
+                a.getBoundingClientRect().width -
+                  header.getBoundingClientRect().width,
+              ) < 1,
+          ),
+          stacked: rows.every(
+            (a, i) =>
+              !i ||
+              a.getBoundingClientRect().top >=
+                rows[i - 1].getBoundingClientRect().bottom,
+          ),
+          fits: el.scrollWidth <= el.clientWidth,
+        };
+      });
+      expect(metrics).toEqual({
+        headerBorder: "0px",
+        lines: Array(metrics.lines.length).fill("1px"),
+        full: true,
+        stacked: true,
+        fits: true,
+      });
+    }
+    await expect(hub.locator(".hubPanel")).toHaveCount(2);
+    await expect(hub.locator(".hubAction")).toHaveCSS("height", "44px");
+    await expect(hub.locator(".hubManage")).toHaveCSS(
+      "justify-content",
+      "center",
+    );
+  }
+});
