@@ -318,21 +318,36 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     };
     return (
       <Modal focusTitle title="練習生簽約結果" close={() => close(false)}>
-        <section className="recruit">
+        <section className="recruit rosterDialog">
           <h3>{batch.name}</h3>
-          <p>
-            {accepted} 人接受 · {replies.length - accepted} 人拒絕
-          </p>
-          {replies.map((t) => {
-            const o = t.record!.offer!;
-            return (
-              <div className="applicant" key={t.id}>
-                <Bio t={{ ...t, age: age(t.birth, v.date) }} />
-                <b>{o.reply === "接受" ? "已正式簽約" : "已拒絕邀約"}</b>
-                {o.reason && <small>{o.reason}</small>}
-              </div>
-            );
-          })}
+          <div className="replyTotals">
+            <b className="accepted">{accepted} 人接受</b>
+            <b className="declined">{replies.length - accepted} 人拒絕</b>
+          </div>
+          <div className="rosterScroll">
+            {replies.map((t) => {
+              const o = t.record!.offer!,
+                yes = o.reply === "接受";
+              return (
+                <div className="replyRow" key={t.id}>
+                  <Portrait id={t.portrait} />
+                  <div className="replyInfo">
+                    <div>
+                      <b>{t.name}</b>
+                      <br />
+                      {t.gender} · {age(t.birth, v.date)} 歲 · {t.nationality}
+                      <br />
+                      外貌 {t.appearance}
+                      {o.reason && <small>{o.reason}</small>}
+                    </div>
+                    <b className={yes ? "accepted" : "declined"}>
+                      {yes ? "已正式簽約" : "已拒絕邀約"}
+                    </b>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
           <div className="stopActions">
             <button disabled={control.busy} onClick={() => close(false)}>
               關閉
@@ -389,12 +404,31 @@ export function Report({
   busy,
   send,
   preview,
-}: Props & { preview?: boolean }) {
+  today,
+}: Props & { preview?: boolean; today?: string }) {
   const [sort, order] = useVisitState("reportSort", "預估綜合實力"),
     [asc, flip] = useVisitState("reportAsc", false);
   const [chosen, select] = useState<string[]>([]),
     [accompany, set] = useState(false);
   const [limit, more] = useVisitState("reportLimit", 12);
+  const [editing, edit] = useState(false);
+  const [waiver, waive] = useState<Applicant>();
+  const submitting = useRef(false);
+  function closeEdit() {
+    edit(false);
+    pick([]);
+  }
+  async function confirmChange(c: Command) {
+    if (busy || submitting.current) return;
+    submitting.current = true;
+    try {
+      await run(c);
+      closeEdit();
+      waive(undefined);
+    } finally {
+      submitting.current = false;
+    }
+  }
   const [take, pick] = useState<string[]>([]);
   const [pay, change] = useState(500000);
   const allowance = e.allowance ?? pay;
@@ -511,13 +545,7 @@ export function Report({
             </label>
           )}
           {waiting && (
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (confirm("確定放棄錄取 " + t.name + "？此操作無法復原。"))
-                  run({ type: "waive", id: t.id });
-              }}
-            >
+            <button disabled={busy} onClick={() => waive(t)}>
               放棄錄取
             </button>
           )}
@@ -549,6 +577,23 @@ export function Report({
     failed = list.filter((t) => t.record?.pass === false);
   return (
     <section className="recruit">
+      {waiver && (
+        <Modal focusTitle title="確認放棄錄取" close={() => waive(undefined)}>
+          <p>確定要放棄錄取{waiver.name}嗎？</p>
+          <p>確認後，將無法再向此候選人發送本次選秀的簽約邀請。</p>
+          <div className="stopActions">
+            <button disabled={busy} onClick={() => waive(undefined)}>
+              取消
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => confirmChange({ type: "waive", id: waiver.id })}
+            >
+              確認放棄
+            </button>
+          </div>
+        </Modal>
+      )}
       {!preview && (
         <>
           <a href={href("人才招募")}>← 招募中心</a>
@@ -735,34 +780,63 @@ export function Report({
             </>
           )}
           {!preview && !!e.assignable.length && (
-            <details className="adjustTrial">
-              <summary>調整試鏡安排</summary>
-              {e.assignable.map(({ id, date }) => (
-                <label key={id}>
-                  <input
-                    type="checkbox"
-                    checked={take.includes(id)}
-                    onChange={(x) =>
-                      pick(
-                        x.target.checked
-                          ? [...take, id]
-                          : take.filter((i) => i !== id),
-                      )
+            <button className="adjustButton" onClick={() => edit(true)}>
+              調整試鏡安排
+            </button>
+          )}
+          {editing && (
+            <Modal title="調整試鏡安排" focusTitle close={closeEdit}>
+              <section className="rosterDialog">
+                <p>選擇欲改為親自試鏡的候選人。</p>
+                <div className="rosterScroll adjustTrial">
+                  {Array.from(new Set(e.assignable.map((x) => x.date))).map(
+                    (date) => (
+                      <section key={date}>
+                        <h4>
+                          {gameDateText(date)}
+                          {today === date && " · 今日"}
+                        </h4>
+                        {e.assignable
+                          .filter((x) => x.date === date)
+                          .map(({ id }) => (
+                            <label key={id}>
+                              <input
+                                type="checkbox"
+                                checked={take.includes(id)}
+                                onChange={(x) =>
+                                  pick(
+                                    x.target.checked
+                                      ? [...take, id]
+                                      : take.filter((i) => i !== id),
+                                  )
+                                }
+                              />
+                              {list.find((t) => t.id === id)?.name}
+                            </label>
+                          ))}
+                      </section>
+                    ),
+                  )}
+                </div>
+                <small>已選擇 {adjusting.length} 人</small>
+                <div className="stopActions">
+                  <button disabled={busy} onClick={closeEdit}>
+                    取消
+                  </button>
+                  <button
+                    disabled={busy || !adjusting.length}
+                    onClick={() =>
+                      confirmChange({
+                        type: "take",
+                        ids: adjusting.map((x) => x.id),
+                      })
                     }
-                  />
-                  {list.find((t) => t.id === id)?.name} · {gameDateText(date)}
-                </label>
-              ))}
-              <button
-                disabled={busy || !adjusting.length}
-                onClick={async () => {
-                  await run({ type: "take", ids: adjusting.map((x) => x.id) });
-                  pick([]);
-                }}
-              >
-                改為親自試鏡（{adjusting.length}）
-              </button>
-            </details>
+                  >
+                    改為親自試鏡（{adjusting.length}）
+                  </button>
+                </div>
+              </section>
+            </Modal>
           )}
           {rows(sorted)}
         </>

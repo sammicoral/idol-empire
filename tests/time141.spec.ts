@@ -41,7 +41,7 @@ test("五種開局及三種難度使用同一星期日", () => {
     expect(Object.keys(w.songs)).toHaveLength(3500);
   }
 });
-test("推進至下週只結算到週六，跨月及跨年仍抵達星期日", () => {
+test("推進至下週日只結算到週六，跨月及跨年仍抵達星期日", () => {
   const w = game();
   let current = w;
   for (let i = 0; i < 7; i++) {
@@ -119,7 +119,7 @@ function advanceUntil(w: World, end: string, steps?: string[]) {
   }
   return current;
 }
-test("星期日逐日推進七次等同推進至下週，跨年結算不重複", () => {
+test("星期日逐日推進七次等同推進至下週日，跨年結算不重複", () => {
   const w = game(),
     weekly = begin(w, "week");
   runner(weekly)(7);
@@ -293,10 +293,10 @@ test("手機明暗模式日期列只有兩個操作且不溢出", async ({ page 
         theme,
       );
       await expect(
-        page.getByRole("button", { name: "推進至下週" }),
+        page.getByRole("button", { name: "推進至下週日" }),
       ).toBeVisible();
       const actions = page.locator(".timeActions button");
-      await expect(actions).toHaveText(["推進一日", "推進至下週"]);
+      await expect(actions).toHaveText(["推進一日", "推進至下週日"]);
       expect(
         await actions.evaluateAll(
           (buttons) =>
@@ -324,7 +324,7 @@ test("390px 推進一日、雙擊防護、重載及寫入失敗", async ({ page 
   await expect(bar).toContainText("2020.01.05");
   await button("推進一日").click();
   await expect(bar).toContainText("2020.01.06", { timeout: 15000 });
-  await button("推進至下週").evaluate((el) => {
+  await button("推進至下週日").evaluate((el) => {
     (el as HTMLButtonElement).click();
     (el as HTMLButtonElement).click();
   });
@@ -338,7 +338,7 @@ test("390px 推進一日、雙擊防護、重載及寫入失敗", async ({ page 
       throw Error("test");
     };
   });
-  await button("推進至下週").click();
+  await button("推進至下週日").click();
   await expect(page.getByRole("alert")).toContainText("未開始推進");
   expect(await bar.innerText()).toBe(stopped);
 });
@@ -349,7 +349,7 @@ test("緊急事件在 IndexedDB 重載後保留事件並重新選擇目標", asy
     { id: "preview", title: "測試決策", date: "2020-01-08", level: 1 },
   ];
   await loadMobile(page, w);
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   const dialog = page.getByRole("dialog", { name: "時間推進已中斷" });
   await expect(dialog).toContainText("2020.01.12", { timeout: 15000 });
   await page.reload();
@@ -357,7 +357,7 @@ test("緊急事件在 IndexedDB 重載後保留事件並重新選擇目標", asy
   await page.getByText("確認處理", { exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".datebar time")).toContainText("2020.01.08");
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   const bar = page.locator(".datebar time");
   await expect(bar).toContainText("2020.01.12", { timeout: 15000 });
   await page.reload();
@@ -598,7 +598,7 @@ test("支付危機不重複扣款，讀檔確認後只結算一次", () => {
 });
 test("手機財務頁、付款危機與欠款重載", async ({ page }) => {
   await loadMobile(page, lowCash());
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.getByRole("dialog")).toContainText("支付危機", {
     timeout: 15000,
   });
@@ -668,7 +668,7 @@ test("結算後寫入失敗，重新載入保留原有現金且清除待續目�
         }),
     );
   await failSecondWrite(page);
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.getByRole("alert")).toContainText("最近一次成功存檔", {
     timeout: 15000,
   });
@@ -677,7 +677,7 @@ test("結算後寫入失敗，重新載入保留原有現金且清除待續目�
   await expect(page.locator(".datebar time")).toContainText("2020.01.05");
   await page.evaluate((hash) => (location.hash = hash), href("收入及支出"));
   await expect(page.getByRole("main")).toContainText("目前沒有符合條件的紀錄");
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.locator(".bookLine")).toHaveCount(1, { timeout: 15000 });
   const expected = begin(w, "week");
   runner(expected)(7);
@@ -877,7 +877,7 @@ test("辦公室手機日曆、通知、待辦與週報導覽", async ({ page }) 
   await expect(main).toContainText("已完成");
   await page.reload();
   await expect(main).toContainText("已完成");
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.locator(".datebar time")).toContainText("2020.01.12", {
     timeout: 15000,
   });

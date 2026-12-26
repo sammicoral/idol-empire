@@ -1,3 +1,4 @@
+import { Modal } from "../platform/Common";
 import { command } from "../engine/audition";
 import { launch } from "../engine/recruitment";
 import { answer } from "../engine/office";
@@ -41,6 +42,7 @@ import { Layout } from "../platform/Layout";
 import { current, href } from "../platform/routes";
 import { project } from "../platform/view";
 export function Home() {
+  const [warning, showWarning] = useState<{ text: string; leave?: boolean }>();
   const { theme, choose, temporary } = useTheme();
   const dark = theme === "dark";
   const [saved, setWorld] = useState<World>();
@@ -206,7 +208,7 @@ export function Home() {
     try {
       save(await commit(activeId, saved!, update));
     } catch (e) {
-      alert(message(e));
+      showWarning({ text: message(e) });
       throw e;
     } finally {
       lock(false);
@@ -241,21 +243,44 @@ export function Home() {
           try {
             const entry = (await listSaves()).find((s) => s.id === id);
             if (
-              (!entry ||
-                entry.current.revision !== (saved!.saveRevision ?? 0)) &&
-              !confirm(
-                "此進度已由其他分頁變更或刪除，無法儲存。確定離開目前畫面並返回主選單？",
-              )
-            )
+              !entry ||
+              entry.current.revision !== (saved!.saveRevision ?? 0)
+            ) {
+              showWarning({
+                leave: true,
+                text: "此進度已由其他分頁變更或刪除，無法儲存。確定離開目前畫面並返回主選單？",
+              });
               return;
+            }
             location.hash = "#/";
           } catch (e) {
-            alert(message(e));
+            showWarning({ text: message(e) });
           }
         }}
         data-theme={theme}
         style={palette(color, dark)}
       >
+        {warning && (
+          <Modal
+            title={warning.leave ? "確認離開" : "存檔提示"}
+            close={() => showWarning(undefined)}
+          >
+            <p role="alert">{warning.text}</p>
+            <div className="stopActions">
+              {warning.leave && (
+                <button onClick={() => showWarning(undefined)}>取消</button>
+              )}
+              <button
+                onClick={() => {
+                  showWarning(undefined);
+                  if (warning.leave) location.hash = "#/";
+                }}
+              >
+                {warning.leave ? "確認離開" : "知道了"}
+              </button>
+            </div>
+          </Modal>
+        )}
         <NameWriter.Provider value={(id, name) => change({ id, name })}>
           <CEOContext.Provider value={(ceo) => change({ ceo })}>
             <ColorContext.Provider value={(color) => change({ color })}>

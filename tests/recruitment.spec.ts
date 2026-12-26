@@ -280,7 +280,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".recruit")).toContainText("進行中");
   await page.locator(".lockedAudition").click();
   await expect(page.locator(".auditionToast")).toBeVisible();
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.getByRole("dialog")).toContainText("查看候選人報告");
   await expect(page.getByRole("dialog")).not.toContainText("原定推進日期");
   {
@@ -481,12 +481,12 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
     );
     expect(fits).toBe(true);
   }
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(dialog).toHaveAccessibleName("時間推進已中斷");
   await expect(dialog).toContainText("2020.01.19");
   await expect(dialog).toContainText("2020.01.13");
   await dialog.getByText("稍後處理").click();
-  for (const name of ["推進一日", "推進至下週"]) {
+  for (const name of ["推進一日", "推進至下週日"]) {
     await expect(page.getByRole("button", { name })).toBeDisabled();
     await expect(dialog).toHaveCount(0);
   }
@@ -494,7 +494,19 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  const adjust = page.getByText("調整試鏡安排", { exact:true });
+  await adjust.click();
+  await expect(dialog.locator("h4").first()).toContainText("今日");
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByText("取消").click();
+  await expect(page.locator(".lockedTime")).toHaveCount(0);
+  await adjust.click();
+  await expect(dialog.getByText("改為親自試鏡（0）")).toBeDisabled();
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByText("改為親自試鏡（1）").click();
+  await expect(page.locator(".lockedTime")).toHaveCount(2);
+  await page.getByText("委派剩餘候選人").click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(dialog).toHaveAccessibleName("時間推進已中斷");
   await expect(dialog).toContainText("試鏡結果");
   expect(await dialog.locator("details[open]").count()).toBe(0);
@@ -534,7 +546,14 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(all).toBeChecked();
   await all.click();
   await expect(page.getByText("已選擇 0 人")).toBeVisible();
-  await check.check();
+  const lastWaive = page.getByRole("button",{name:"放棄錄取"}).last();
+  await lastWaive.click();
+  await dialog.getByText("取消").click();
+  await lastWaive.click();
+  await dialog.getByRole("button",{name:"確認放棄"}).click();
+  await expect(dialog).toHaveCount(0);
+  const choices = page.locator(".applicant input[type=checkbox]");
+  for (let i=0;i<Math.max(1,await choices.count()-1);i++) await choices.nth(i).check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await page.getByText("全選", { exact: true }).click();
@@ -545,15 +564,18 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");
   await page.reload();
   await expect(page.locator(".recruit")).toContainText("待回覆");
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(dialog).toHaveAccessibleName("練習生簽約結果");
+  await expect(dialog.locator(".replyRow .avatar").first()).toHaveCSS("width","64px");
+  await dialog.locator(".replyRow").last().scrollIntoViewIfNeeded();
+  await expect(dialog.getByText("查看詳細結果")).toBeInViewport();
   await expect(page.locator(".datebar time")).toContainText("2020.01.18");
   await dialog.getByText("關閉", { exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".datebar time")).toContainText("2020.01.18");
   await expect(dialog).toHaveCount(0);
-  await page.getByRole("button", { name: "推進至下週" }).click();
+  await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(page.locator(".recruit")).not.toContainText("待回覆");
   await expect(page.locator(".datebar time")).toContainText("2020.01.19");
 });
@@ -1250,7 +1272,7 @@ test("舊版進行中試鏡保留紀錄，無創作或未徵詢主管不阻擋�
   const file = {
     format: "idol-empire/save",
     version: 1,
-    gameVersion: "0.2.1.2.8",
+    gameVersion: "0.2.1.2.9",
     schemaVersion: 1,
     name: "試鏡中",
     world,
