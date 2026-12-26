@@ -187,7 +187,13 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
         "，這次想讓大家看看我的" +
         skills[best] +
         "練習。" +
-        (t.trainedOn ? "曾接受練習生培訓。" : "過往學習經歷未提供。");
+        (t.trainedOn
+          ? "曾接受練習生培訓。"
+          : [
+              "平常會錄下自己唱歌，再回聽練習。",
+              "我會對著鏡子分段練習舞步。",
+              "我平常會跟著伴奏練習咬字。",
+            ][best]);
     const l: Lead = {
       id: "lead-" + ++s.serial,
       source,

@@ -58,7 +58,13 @@ export type Intake = {
 };
 export type Input =
   | { op: "invite" | "drop"; ids: string[] }
-  | { op: "schedule"; id: string; days: number; personal: boolean }
+  | {
+      op: "schedule";
+      id: string;
+      days: number;
+      personal: boolean;
+      accompany?: boolean;
+    }
   | { op: "seen" }
   | { op: "auto"; value: Intake["auto"] }
   | {
@@ -144,7 +150,13 @@ export function invite(w: World, l: Lead, auto = false) {
   l.reply = plusDays(w.gameDate, 1);
   l.auto = auto;
 }
-function arrange(w: World, l: Lead, days: number, personal: boolean) {
+function arrange(
+  w: World,
+  l: Lead,
+  days: number,
+  personal: boolean,
+  accompany = false,
+) {
   if (
     l.status !== "待安排" ||
     !Number.isInteger(days) ||
@@ -179,6 +191,7 @@ function arrange(w: World, l: Lead, days: number, personal: boolean) {
     delete p.manager;
     delete p.managerId;
   }
+  if (accompany && personal && p.manager !== undefined) p.accompany = true;
   p.days = distribute([t.id], 1, date, personal ? [t.id] : []);
   p.end = plusDays(date, 1);
   p.entries[t.id].estimates = structuredClone(l.estimates);
@@ -237,7 +250,7 @@ export function intakeCommand(w: World, input: Input) {
   } else if (input.op === "schedule") {
     const l = owned.find((l) => l.id === input.id);
     if (!l) throw Error("無此報告");
-    arrange(next, l, input.days, input.personal);
+    arrange(next, l, input.days, input.personal, input.accompany);
   } else if ("ids" in input) {
     for (const id of input.ids) {
       const l = owned.find((l) => l.id === id);

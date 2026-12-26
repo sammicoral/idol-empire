@@ -253,10 +253,12 @@ function eligible(t: Talent, o: Options, date: string) {
     (o.gender === "不限" || t.identity.gender === o.gender)
   );
 }
-function available(r: Recruitment, w: World) {
+function available(r: Recruitment, w: World, company = w.playerCompanyId) {
   const reserved = new Set(
     r.events.flatMap((e) =>
-      e.process && !e.process.closed ? e.candidateIds! : [],
+      e.companyId === company && e.process && !e.process.closed
+        ? e.candidateIds!
+        : [],
     ),
   );
   return [
@@ -470,7 +472,7 @@ export function recruitmentDay(w: World) {
     const rng = random(r.state),
       rule = sizes[e.size];
     const candidates: Recruitment["candidates"] = { ...r.candidates };
-    const pool = available(r, w).filter(
+    const pool = available(r, w, e.companyId).filter(
       (t) =>
         eligible(t, e, date) &&
         !seats(w, t.id).has(e.companyId) &&
@@ -568,7 +570,7 @@ export function recruitmentView(w: World) {
         .map((e) => ({
           id: e.id,
           source: e.source,
-          daysDate:e.source?e.process?.days?.[0]?.date:undefined,
+          daysDate: e.source ? e.process?.days?.[0]?.date : undefined,
           legacy: e.legacy,
           closedOn: e.process?.closed,
           closed: e.legacy || !!e.process?.closed,
@@ -972,7 +974,74 @@ export function validateRecruitment(w: World) {
         fail();
     }
   }
+  const regions = new Set<string>(),
+    staff = new Set<string>(),
+    leads = new Set<string>();
+  for (const s of w.intake?.scouts ?? []) {
+    const region = s.company + "/" + s.region;
+    if (
+      !["國內", "海外"].includes(s.region) ||
+      regions.has(region) ||
+      staff.has(s.person) ||
+      !Number.isInteger(s.ability) ||
+      s.ability < 0 ||
+      s.ability > 100 ||
+      !Object.values(w.contracts).some(
+        (c) =>
+          c.kind === "staff" &&
+          c.status === "active" &&
+          c.personId === s.person &&
+          c.companyId === s.company,
+      )
+    )
+      fail();
+    staff.add(s.person);
+    regions.add(region);
+  }
+  for (const b of Object.values(w.bodies ?? {})) {
+    if (b.kind === "height") {
+      if (
+        !Number.isFinite(b.adult) ||
+        b.adult <= 0 ||
+        b.adult > 199 ||
+        ![0, 1, 2].includes(b.curve)
+      )
+        fail();
+    } else if (
+      b.kind !== "figure" ||
+      !Number.isFinite(b.index) ||
+      b.index < 0 ||
+      b.index > 100 ||
+      !validDate(b.month + "-01") ||
+      [b.category, b.build, b.stability, b.pending ?? 0].some(
+        (i) => !Number.isInteger(i) || i < 0 || i > 4,
+      )
+    )
+      fail();
+  }
   for (const l of w.intake?.reports ?? []) {
+    if (
+      leads.has(l.id) ||
+      !Number.isFinite(l.chance) ||
+      l.chance < 0 ||
+      l.chance > 100 ||
+      ![
+        "待處理",
+        "待回覆",
+        "待安排",
+        "已安排",
+        "已到期",
+        "已放棄",
+        "拒絕試鏡",
+        "另簽他社",
+        "已失效",
+      ].includes(l.status) ||
+      (l.status === "已安排") !== !!l.event ||
+      (l.status === "待回覆" && l.reply !== plusDays(w.gameDate, 1)) ||
+      (l.status === "待安排" && l.reply !== w.gameDate)
+    )
+      fail();
+    leads.add(l.id);
     if (
       !w.companies[l.company] ||
       !validDate(l.date) ||

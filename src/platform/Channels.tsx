@@ -38,6 +38,7 @@ export function Channels({
   const [selected, choose] = useVisitState<string[]>("batch", []);
   const [error, fail] = useState("");
   const [confirm, ask] = useState<Input>();
+  const [escort, setEscort] = useState<Record<string, boolean>>({});
   const [days, setDays] = useState<Record<string, number>>({});
   const history = tab === "歷史紀錄",
     trials = tab === "試鏡與簽約";
@@ -412,6 +413,18 @@ export function Channels({
                         </option>
                       ))}
                     </select>
+                    {manager && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!escort[l.id]}
+                          onChange={(e) =>
+                            setEscort({ ...escort, [l.id]: e.target.checked })
+                          }
+                        />
+                        親自試鏡時由主管陪同
+                      </label>
+                    )}
                     <div className="channels">
                       {[true, false].map((personal) => (
                         <button
@@ -422,6 +435,7 @@ export function Channels({
                               op: "schedule",
                               id: l.id,
                               personal,
+                              accompany: escort[l.id],
                               days: days[l.id] ?? 1,
                             })
                           }

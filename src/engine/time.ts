@@ -228,7 +228,11 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
     if (!c.target || !signingDeadline(w)) return false;
     // A reply batch already ends the advance, even on the same deadline.
     c.signingTarget = w.recruitment?.events.some(
-      (e) => e.process?.repliesOn === w.gameDate,
+      (e) =>
+        e.process?.repliesOn === w.gameDate ||
+        (e.source &&
+          e.companyId === w.playerCompanyId &&
+          e.process?.result === w.gameDate),
     )
       ? w.gameDate
       : c.target;
@@ -302,6 +306,7 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
       if (next.endsWith("-01")) archiveFinance(w);
       c.phase = "opening";
       remind();
+      if (!interrupted(w) && pauseSigning()) return "done";
       if (
         w.recruitment?.events.some(
           (e) =>
@@ -311,7 +316,6 @@ export function runner(w: ReturnType<typeof begin>, hook?: Hook) {
         )
       )
         delete c.target;
-      if (!interrupted(w) && pauseSigning()) return "done";
       if (
         next === c.target ||
         w.recruitment?.events.some((e) => e.process?.repliesOn === next)
