@@ -639,7 +639,7 @@ export function Report({
   const passed = list.filter((t) => t.record?.pass),
     failed = list.filter((t) => t.record?.pass === false);
   return (
-    <section className="recruit">
+    <section className="recruit eventReport">
       {waiver && (
         <Modal focusTitle title="確認放棄錄取" close={() => waive(undefined)}>
           <p>確定要放棄錄取{waiver.name}嗎？</p>
@@ -659,23 +659,6 @@ export function Report({
       )}
       {!preview && (
         <>
-          <a
-            href={href("人才招募")}
-            onClick={(event) => {
-              if (
-                history.state?.from === href("人才招募") &&
-                !event.metaKey &&
-                !event.ctrlKey &&
-                !event.shiftKey &&
-                !event.altKey
-              ) {
-                event.preventDefault();
-                history.back();
-              }
-            }}
-          >
-            ← 招募中心
-          </a>
           <h3>{e.name}</h3>
           <p>
             {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}

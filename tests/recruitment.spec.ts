@@ -302,7 +302,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await expect(page.getByText("待處理選秀")).toBeVisible();
   await page.locator(".hubAction").click();
-  await page.getByText("← 招募中心").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("候選人報告");
+  await page.locator(".pageTitle button").click();
   await expect(page.locator(".hubTask").first()).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });

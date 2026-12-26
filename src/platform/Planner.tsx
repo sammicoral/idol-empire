@@ -228,74 +228,144 @@ export function Calendar({ v }: { v: View }) {
 export function Tasks({ v, decide }: { v: View; decide: Decide }) {
   const [busy, set] = useState(false),
     [error, fail] = useState(false);
+  const [history, tab] = useVisitState("taskHistory", false);
+  const [oldest, sort] = useVisitState("taskOrder", false);
+  const count = v.tasks.filter((t) => t.status === "待處理").length;
+  const rows = v.tasks
+    .filter((t) => (t.status !== "待處理") === history)
+    .sort(
+      (a, b) =>
+        (oldest ? 1 : -1) * a.date.localeCompare(b.date) || a.level - b.level,
+    );
   return (
-    <div className="planner">
-      {!v.tasks.length && <Empty>目前沒有待辦事項</Empty>}
-      {error && <p role="alert">未能儲存決定，請重新載入後再試。</p>}
-      {v.tasks
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.status === "待處理") - Number(a.status === "待處理") ||
-            a.level - b.level ||
-            b.date.localeCompare(a.date),
-        )
-        .map((t) => (
-          <article className="panel" key={t.id}>
-            <small>
-              {labels[t.level]} ·{" "}
-              {t.priority != null
-                ? "優先序 " + t.priority
-                : t.level === 1
-                  ? "緊急"
-                  : "一般"}{" "}
-              · {t.status} · {gameDateText(t.date)}
-            </small>
-            <h3>
-              {t.id.startsWith("audition:") ? (
-                <a href={href(t.page)}>{gameDateText(t.title)}</a>
-              ) : (
-                gameDateText(t.title)
-              )}
-            </h3>
-            <p>相關對象　{v.byId.get(t.person ?? t.group ?? v.owner)?.name}</p>
-            <p>期限　{gameDateText(t.deadline) || "無指定期限"}</p>
-            {t.page !== "行事曆" && <a href={href(t.page)}>查看相關資料</a>}
-            {t.status === "待處理" &&
-              (t.actions.length ? (
-                t.actions.map((value) => (
-                  <button
-                    key={value}
-                    disabled={busy}
-                    onClick={async () => {
-                      set(true);
-                      fail(false);
-                      try {
-                        await decide(t.id, value);
-                      } catch {
-                        fail(true);
-                      } finally {
-                        set(false);
-                      }
-                    }}
-                  >
-                    {value === "已完成" ? "確認完成" : "拒絕"}
-                  </button>
-                ))
-              ) : (
-                <p>
-                  {t.level === 1
-                    ? "依時間列的緊急提示處理"
-                    : t.id.startsWith("audition:")
-                      ? "依選秀進度自動結案"
-                      : "目前沒有可執行的操作"}
-                </p>
-              ))}
-          </article>
+    <div className="taskPage">
+      <div className="taskTabs">
+        {["待處理（" + count + "）", "已完成"].map((label, i) => (
+          <button
+            key={i}
+            aria-pressed={history === !!i}
+            onClick={() => tab(!!i)}
+          >
+            {label}
+          </button>
         ))}
+      </div>
+      <div className="taskPair">
+        共 {rows.length} 筆
+        <button onClick={() => sort(!oldest)}>
+          建立日期 {oldest ? "↑" : "↓"}
+        </button>
+      </div>
+      {error && <p role="alert">未能儲存決定，請重新載入後再試。</p>}
+      {!rows.length && (
+        <Empty>{history ? "尚無已完成事項" : "目前沒有待辦事項"}</Empty>
+      )}
+      {rows.map((t) => {
+        const e = v.recruitment.events.find(
+          (x) => t.page === "人才招募/" + x.id,
+        );
+        const subject = e?.name ?? v.byId.get(t.person ?? t.group ?? "")?.name;
+        const title = e
+          ? e.result
+            ? "查看試鏡結果及邀約"
+            : e.end
+              ? "公開選秀試鏡進行中"
+              : "查看候選人報告"
+          : gameDateText(t.title);
+        const action = e
+          ? e.closed
+            ? "查看招募歷史"
+            : e.result
+              ? e.candidates?.some(
+                  (c) => c.record?.pass && !c.record.offer && !c.record.waived,
+                )
+                ? "處理簽約邀約"
+                : "查看試鏡結果"
+              : e.end
+                ? "查看試鏡名單"
+                : "查看候選人報告"
+          : t.page === "收入及支出"
+            ? "查看收入及支出"
+            : subject
+              ? "查看" + subject
+              : "";
+        const link = action && (
+          <a className={history ? "" : "hubAction"} href={href(t.page)}>
+            {action}
+            <ChevronRight size={16} aria-hidden />
+          </a>
+        );
+        if (history)
+          return (
+            <article className="taskPast" key={t.id}>
+              <strong>
+                {e ? gameDateText(t.title.replace(e.name + " · ", "")) : title}
+              </strong>
+              {subject && <small>{subject}</small>}
+              <small>
+                {t.status} · 建立 {gameDateText(t.date)}{" "}
+                {e?.closedOn && " · 結案 " + gameDateText(e.closedOn)}
+                {t.deadline && " · 期限 " + gameDateText(t.deadline)}
+              </small>
+              {link}
+            </article>
+          );
+        return (
+          <article className="panel taskCard" key={t.id}>
+            <small className="taskPair">
+              {labels[t.level]}
+              {t.priority != null && " · 優先序 " + t.priority}
+              <time>{gameDateText(t.date)}</time>
+            </small>
+            <strong>{title}</strong>
+            {subject && <small>{subject}</small>}
+            <div className="taskDates">
+              {e?.end && (
+                <div className="taskPair">
+                  結果公布<time>{gameDateText(e.end)}</time>
+                </div>
+              )}
+              <div className="taskPair">
+                期限<span>{gameDateText(t.deadline) || "無指定期限"}</span>
+              </div>
+            </div>
+            {t.actions.length ? (
+              t.actions.map((value) => (
+                <button
+                  key={value}
+                  disabled={busy}
+                  onClick={async () => {
+                    set(true);
+                    fail(false);
+                    try {
+                      await decide(t.id, value);
+                    } catch {
+                      fail(true);
+                    } finally {
+                      set(false);
+                    }
+                  }}
+                >
+                  {value === "已完成" ? "確認完成" : "拒絕"}
+                </button>
+              ))
+            ) : (
+              <small>
+                {t.level === 1
+                  ? "依時間列的緊急提示處理"
+                  : e
+                    ? "依選秀進度自動結案"
+                    : "目前沒有可執行的操作"}
+              </small>
+            )}
+            {link}
+          </article>
+        );
+      })}
     </div>
   );
 }
+
 function Report({ r, latest }: { r: Weekly; latest: boolean }) {
   const expand = useDisclosure("report:" + r.end);
   return (
