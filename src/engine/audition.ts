@@ -1,3 +1,4 @@
+import {talentLooks} from "./physique"
 import { interview, performance } from "./interview";
 import { age, plusDays, plusMonths } from "./calendar";
 import type { World } from "./model";
@@ -300,7 +301,7 @@ function act(w: World, e: Audition, id: string, k: string) {
         (c.kind === "artist" || c.kind === "solo"),
     ).length;
     a.log[k] = interview(
-      t,
+      {...t,skills:t.skills.map((v,i)=>i===4?talentLooks(w,t).actual:v)},
       { style, n, best, team },
       age(t.birth, e.due),
       w.companies[e.companyId].name,
@@ -636,7 +637,7 @@ function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
       e.focus,
       a.estimates,
       a.grades,
-      t.skills[4],
+      talentLooks(w,t).actual,
       attitude,
     );
     const manager = p.managerId && w.people[p.managerId];

@@ -3,7 +3,7 @@ import { skillLabels } from "../data/content/core";
 import { rank, type Grade } from "../data/content/core";
 import type { Company, Person } from "./model";
 
-type Structure = { creation?: number | null; soloStructure?: "vocal" | "rap" };
+type Structure = { actualLooks?: number; creation?: number | null; soloStructure?: "vocal" | "rap" };
 export function effective(values: readonly number[], mode: Structure = {}) {
   const labels = [...skillLabels, "創作"];
   const indices = mode.soloStructure
@@ -33,6 +33,13 @@ export function strength(values: readonly number[], mode: Structure = {}) {
       mode.creation > 100)
   )
     throw Error("創作能力無效");
+  if(mode.actualLooks!=null){
+    if(!Number.isFinite(mode.actualLooks)||mode.actualLooks<0||mode.actualLooks>105)throw Error("外貌修正無效")
+    return score([...six.slice(0,4),mode.actualLooks,six[5]],mode)
+  }
+  return score(six,mode)
+}
+function score(six:readonly number[],mode:Structure){
   if (mode.soloStructure)
     return Object.values(effective(six, mode)).reduce((a, b) => a + b, 0) / 5;
   return Math.min(
@@ -70,7 +77,7 @@ export function qualifies(
     gender === "女" &&
     company.id !== "company-0" &&
     !candidate.previouslyDebuted &&
-    candidate.skills[4] < 75
+    (candidate.actualLooks??candidate.skills[4]) < 75
   )
     return false;
   const mode =

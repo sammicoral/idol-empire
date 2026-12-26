@@ -164,6 +164,7 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
     expect(Object.keys(c).sort()).toEqual([
       "age",
       "appearance",
+      "appearanceText",
       "background",
       "birth",
       "born",
@@ -171,6 +172,8 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
       "id",
       "name",
       "nationality",
+      "native",
+      "physique",
       "portrait",
       "raised",
       "record",

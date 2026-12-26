@@ -1,4 +1,4 @@
-import {refreshBodies} from "./physique"
+import {bodyView,generateBody,refreshBodies} from "./physique"
 import { initializeRecruitment } from "./recruitment";
 import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
@@ -792,5 +792,18 @@ export function generate(setup: Setup, seed: number): World {
   initializeNPC(w);
   w.recruitment ??= initializeRecruitment(w);
   refreshBodies(w);
+  // Condition the opening cast only. Do not change skills, ceilings or the world RNG.
+  for(const c of Object.values(w.contracts)){
+    const p=w.people[c.personId], profile=p.profile;
+    if(!p.debutOn||p.archived||p.retired||!profile||!p.identity) continue;
+    const brand=c.groupId?w.groups[c.groupId].brand:undefined;
+    const min=initialMinimum(p,w.companies[p.debutCompanyId??c.companyId],brand?.grade);
+    for(let n=1;n<=64;n++){
+      const actualLooks=bodyView(w.bodies![p.id],p.birthDate,w.gameDate,profile.skills[4]).actual
+      if((brand?.gender!=="女"||actualLooks>=75)&&strength(profile.skills,{...profile,actualLooks})>=min)break
+      if(n===64)throw Error("開局外貌條件不符")
+      w.bodies![p.id]=generateBody(w.worldSeed,p.id+"/cast/"+n,p.identity,"artist",w.gameDate)
+    }
+  }
   return w;
 }

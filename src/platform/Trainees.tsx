@@ -39,7 +39,7 @@ export function traineeRows(
         ? e.trainingMonths
         : order === "綜合實力"
           ? e.average
-          : e.skills?.[order];
+          : order==="外貌"?e.actualLooks:e.skills?.[order];
   }
   if (numeric.includes(order))
     rows.sort((a, b) => {

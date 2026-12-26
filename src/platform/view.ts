@@ -29,6 +29,7 @@ export interface Entry {
   soloCompany?: string;
   relative?: { tied: boolean; share: number; rank: number };
   average?: number;
+  actualLooks?:number;
   trainingMonths?: number;
   participants?: string[];
   creators?: string[];

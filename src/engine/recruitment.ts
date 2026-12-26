@@ -1,4 +1,4 @@
-import {refreshBodies} from "./physique"
+import {refreshBodies,talentLooks} from "./physique"
 import {
   draw,
   reveal,
@@ -417,10 +417,10 @@ export function launch(
   return next;
 }
 // Screening only sees present skills and the live observation.
-function fit(t: Talent, f: Options["focus"], roll: number) {
+function fit(w:World,t: Talent, f: Options["focus"], roll: number) {
   const core = t.skills.slice(0, 4);
   const mean = core.reduce((a, b) => a + b) / 4;
-  const [, , , , looks, charm] = t.skills;
+  const looks=talentLooks(w,t).actual,charm=t.skills[5];
   if (f === "不限" || f === "均衡") {
     const feature =
       f === "不限"
@@ -459,7 +459,7 @@ export function recruitmentDay(w: World) {
     const chosen = pool
       .map((t) => ({ t, noise: rng.int(0, 100) }))
       .filter(({ t }) => applicants.has(t.id))
-      .map(({ t, noise }) => ({ t, score: fit(t, e.focus, noise) }))
+      .map(({ t, noise }) => ({ t, score: fit(w,t, e.focus, noise) }))
       .sort(
         (a, b) =>
           (e.focus === "創作"
@@ -579,11 +579,14 @@ export function recruitmentView(w: World) {
               name: t.legal,
               gender: t.identity.gender,
               nationality: t.identity.nationality,
+              native:t.identity.native,
               background: t.identity.background,
               residence: t.residence,
               birth: t.birth,
               age: age(t.birth, e.due),
-              appearance: t.skills[4],
+              appearance: talentLooks(w,t).actual,
+              appearanceText:talentLooks(w,t).text,
+              physique:talentLooks(w,t).detail,
             };
           }),
         }))
