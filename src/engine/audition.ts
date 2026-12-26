@@ -1130,7 +1130,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
       log: {},
     };
   }
-  const will = ["非常低", "較低", "仍在考慮", "有意願", "非常有意願"];
+  const will = ["非常低", "較低", "猶豫", "較高", "非常高"];
   const bio = {
     portrait: a?.portrait ?? "portrait:" + t.id,
     born: t.identity.born,
