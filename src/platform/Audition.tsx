@@ -776,7 +776,7 @@ export function Report({
                     disabled={busy}
                     onClick={() => run({ type: "delegate" })}
                   >
-                    委派剩餘候選人
+                    剩餘試鏡轉交部門
                   </button>
                 )
               )}
