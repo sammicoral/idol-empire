@@ -616,6 +616,10 @@ export function validateRecruitment(w: World) {
     events = new Set<string>();
   for (const t of [...r.pool, ...Object.values(r.candidates)]) {
     if (
+      (t.trainedOn !== undefined &&
+        (!validDate(t.trainedOn) ||
+          t.trainedOn < t.birth ||
+          t.trainedOn > w.gameDate)) ||
       typeof t.languageGift !== "boolean" ||
       (t.coreGift !== null &&
         (!Number.isInteger(t.coreGift) ||

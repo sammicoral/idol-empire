@@ -255,6 +255,41 @@ for (const width of [320, 768, 1440])
     async function go(s: string) {
       await page.evaluate((h) => (location.hash = h), href(s));
     }
+    if (width === 320) {
+      for (const [w, theme] of [
+        [320, "light"],
+        [390, "dark"],
+      ] as const) {
+        await page.setViewportSize({ width: w, height: 680 });
+        await page.evaluate(
+          (t) => localStorage.setItem("idol-empire.theme", t),
+          theme,
+        );
+        await page.reload();
+        await expect(page.locator(".managed")).toHaveAttribute(
+          "data-theme",
+          theme,
+        );
+        await go("公司總覽");
+        await expect(page.locator(".officeDigest")).toBeVisible();
+        for (const [route, selector] of [
+          ["練習生", ".trainee"],
+          ["group-1", ".member"],
+        ]) {
+          await go(route);
+          const item = page.locator(selector).first();
+          await expect(item.locator(".avatar")).toHaveCSS("width", "64px");
+          expect(
+            await item.evaluate(
+              (n) =>
+                n.scrollWidth <= n.clientWidth &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBeTruthy();
+        }
+      }
+      await page.setViewportSize({ width, height: 568 });
+    }
     await go("練習生");
     const card = page.locator(".trainee").first();
     await expect(card).not.toContainText("綜合實力");

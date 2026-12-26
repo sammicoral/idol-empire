@@ -75,6 +75,7 @@ interface WorldState {
 
 roles 可多重（trainee、idol、soloist、producer、trainer、manager、staff、industryContact）；careerStatus 區分 candidate、training、active、hiatus、retired、withdrawn。公司歸屬由有效合約推導。ScoutReport 記錄觀察者、人物、評估日期、潛力區間、可信度，不顯示真實潛力。
 V0.2.1.1 沿用世界 schemaVersion 1、dataRevision 4 與 JSON 格式 1。舊世界缺少 World.recruitment 時，從原種子與遊戲日期初始化，保留原人物、帳本、作品及主亂數狀態。month、state、serial 分別記錄最近更新月、招募亂數及人才流水號。pool 存未簽約人才，candidates 依原 talent ID 保存正式候選人。兩者均與 people 中的正式練習生、歷史封存人物分開。events 永久記錄選秀條件、公司、日期、費用及報告，candidateIds 缺省代表進行中，存在代表已提交名單。V0.2.1.2 process.entries 保存各人區間、照片、試鏡紀錄、意願及邀約，active 鎖定試鏡，closed 表示結案。簽約時 people 及合約沿用 talent ID，terms 記來源與條件，隱藏資料仍依 ID 取自 candidates。舊版已回覆或已有後續場次的報告標記 legacy 唯讀，最後未回覆場次按原名單建立初篩，不重扣或補造決定。潛力按歌唱、舞蹈、Rap、表現、魅力排列，創作另存。候選人公開投影不含技能陣列、家庭、天賦與潛力。
+V0.2.1.2.9 的 Process.repliesOn 為尚待顯示的回覆日，僅當日有效，關閉或查看詳情時清除並自動存檔。邀約本身的 reply 仍是已處理依據。時程沿用 days.personal，部門評語取自既有判斷紀錄。Talent.trainedOn 可保留既往正式培訓起日，另查人物 trainingStartOn 及 debutOn。新增欄位可省略，舊檔不補造紀錄。
 
 TrainingRecord：personId、trainerId、skill、startOn、endOn、hours、quality、result；WorkExperience：personId、scheduleId、skill、hours、gain。工作與培訓皆可成長，避免重複計入同一活動。公開選秀招募 12–18 歲，年齡權重依原居住地；滿六個日曆月才能出道，年滿 20 歲未出道退訓；未滿 15 歲出道可能引起輿論，另須遵守兒少保護與適齡排程。退訓違約金依已確認條款與事實判斷。
 AppearanceRecord：personId、date、type（aging/adultVoluntaryCare/adultVoluntaryProcedure）、costKRW、change、recoveryUntil、consentStatus、eventId。一般訓練不增加外貌，約 30 歲後老化、40 歲後加速；成年自願外貌維護與調整才可改變相關值，成本及效果待平衡。未成年不得進入手術流程。固定頭像不必隨每次分數變動更換。

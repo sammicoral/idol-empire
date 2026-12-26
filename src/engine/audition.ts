@@ -578,13 +578,9 @@ export function recommend(
   return { pass, comment: why + "，" + verdict + "。" + advice };
 }
 function reconcile(w: World, id: string, a: Entry) {
-  const person = w.people[w.recruitment!.candidates[id].id];
-  if (
-    person?.trainingStartOn ||
-    person?.debutOn ||
-    w.recruitment!.candidates[id].trainedOn
-  )
-    return;
+  const talent = w.recruitment!.candidates[id];
+  const person = w.people[talent.id];
+  if (person?.trainingStartOn || person?.debutOn || talent.trainedOn) return;
   a.grades.forEach((label, i) => {
     const floor = a.estimates[i]?.[0] ?? 0;
     const min = [40, 60, 70, 80, 90, 101].findIndex((limit) => floor < limit);
