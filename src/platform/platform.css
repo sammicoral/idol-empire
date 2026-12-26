@@ -1773,28 +1773,29 @@
 .platform .results .member {
   padding-block: 9px;
 }
-.member .avatar.personPhoto,
-.trainee .avatar.personPhoto,
-.trainees .line .avatar.personPhoto {
+.member .avatar.personPhoto {
   --side: 64px;
 }
-.platform .entity.trainee {
-  padding: 9px 12px;
-  gap: 3px;
+.trainee .avatar.personPhoto,
+.trainees .line .avatar.personPhoto {
+  --side: 72px;
 }
-.trainee .identity {
-  min-height: 24px;
-  padding-left: 74px;
+.platform .entity.trainee {
+  padding: 8px 12px 2px;
+  gap: 6px 10px;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  line-height: 1.4;
+}
+.trainee .identity a {
+  min-height: 0;
+  font-size: 16px;
+  padding: 0;
   overflow-wrap: anywhere;
 }
-.trainee .identity .avatar {
-  position: absolute;
-  left: 12px;
-  top: 9px;
-}
-.trainee > span:not(.identity) {
-  padding-left: 74px;
-  min-height: 40px;
+.trainee .skillToggle {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
 }
 .platform .trainee .skillToggle button {
   width: 100%;
@@ -1955,4 +1956,65 @@
 }
 body:has(dialog[open]) {
   overflow: hidden;
+}
+.personHeader .avatar.personPhoto {
+  --side: 96px;
+}
+.personHeader > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.personHeader .titleWithGrade {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.personHeader h2 {
+  font-size: 21px;
+  line-height: 1.2;
+  margin: 0;
+  min-width: 0;
+}
+.personHeader a {
+  color: var(--accent);
+}
+.platform .chips.personTabs {
+  width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.platform .personTabs button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+.platform .primaryTabs button {
+  flex: 1 0 0;
+}
+.platform .personTabs button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.platform .personTabs ~ dl > div {
+  padding: 6px 0;
+  min-height: 0;
+  line-height: 1.45;
+}
+.platform .personTabs ~ dl dd {
+  text-align: right;
+  justify-content: flex-end;
+}
+.platform .entity.trainee .identity a {
+  position: static;
 }

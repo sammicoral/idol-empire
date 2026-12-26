@@ -168,6 +168,13 @@ export function Layout({
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
+  const profile = item?.kind === "藝人" || item?.kind === "練習生";
+  const previousPage = useRef("");
+  useLayoutEffect(() => {
+    if (!visit.fields.has("source"))
+      visit.fields.set("source", previousPage.current);
+    previousPage.current = item?.name ?? page;
+  }, [visit, item, page]);
   function render(page: string) {
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
@@ -324,15 +331,23 @@ export function Layout({
             )}
             <div>
               <small>
-                {group}
+                {profile
+                  ? String(
+                      visit.fields.get("source") ||
+                        previousPage.current ||
+                        group,
+                    )
+                  : group}
                 {page === "公司總覽" && (
                   <span className="fullName"> · {v.name}</span>
                 )}
               </small>
-              <div className="titleWithGrade">
-                <h2>{item?.name ?? page}</h2>
-                <GradeBadge item={item} />
-              </div>
+              {!profile && (
+                <div className="titleWithGrade">
+                  <h2>{item?.name ?? page}</h2>
+                  <GradeBadge item={item} />
+                </div>
+              )}
             </div>
           </div>
           <VisitContext.Provider value={visit}>

@@ -494,7 +494,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
-  const adjust = page.getByText("調整試鏡安排", { exact:true });
+  const adjust = page.getByText("調整試鏡安排", { exact: true });
   await adjust.click();
   await expect(dialog.locator("h4").first()).toContainText("今日");
   await dialog.getByRole("checkbox").first().check();
@@ -546,14 +546,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(all).toBeChecked();
   await all.click();
   await expect(page.getByText("已選擇 0 人")).toBeVisible();
-  const lastWaive = page.getByRole("button",{name:"放棄錄取"}).last();
+  const lastWaive = page.getByRole("button", { name: "放棄錄取" }).last();
   await lastWaive.click();
   await dialog.getByText("取消").click();
   await lastWaive.click();
-  await dialog.getByRole("button",{name:"確認放棄"}).click();
+  await dialog.getByRole("button", { name: "確認放棄" }).click();
   await expect(dialog).toHaveCount(0);
   const choices = page.locator(".applicant input[type=checkbox]");
-  for (let i=0;i<Math.max(1,await choices.count()-1);i++) await choices.nth(i).check();
+  for (let i = 0; i < Math.max(1, (await choices.count()) - 1); i++)
+    await choices.nth(i).check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await page.getByText("全選", { exact: true }).click();
@@ -566,7 +567,10 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".recruit")).toContainText("待回覆");
   await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(dialog).toHaveAccessibleName("練習生簽約結果");
-  await expect(dialog.locator(".replyRow .avatar").first()).toHaveCSS("width","64px");
+  await expect(dialog.locator(".replyRow .avatar").first()).toHaveCSS(
+    "width",
+    "64px",
+  );
   await dialog.locator(".replyRow").last().scrollIntoViewIfNeeded();
   await expect(dialog.getByText("查看詳細結果")).toBeInViewport();
   await expect(page.locator(".datebar time")).toContainText("2020.01.18");
