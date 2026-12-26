@@ -338,3 +338,52 @@ test("十個固定種子開局及身材一年變化、共享名額", () => {
   expect(men).toBeGreaterThan(0);
   expect(reports[1]).toBeGreaterThanOrEqual(reports[0]);
 });
+
+test("同日競爭邀約只簽一次，其他流程終止且身分不重抽", () => {
+  let w = game(42, 3);
+  const lead = own(w).find((l) => l.source === "自主報名" && canInvite(w, l))!;
+  const id = lead.talent;
+  const t = talentById(w, id)!;
+  t.support = 4;
+  w = advance(intakeCommand(w, { op: "invite", ids: [lead.id] }));
+  w = intakeCommand(w, {
+    op: "schedule",
+    id: lead.id,
+    days: 1,
+    personal: true,
+  });
+  w = advance(w);
+  const key = blockingAudition(w)!.id;
+  w = command(w, key, { type: "start", id });
+  w = advance(command(w, key, { type: "decide", pass: true }));
+  w = command(w, key, { type: "invite", ids: [id], allowance: 500000 });
+  const event = w.recruitment!.events.find((x) => x.id === key)!;
+  event.process!.entries[id].interest![1] = 100;
+  // Mirror a concurrent offer, preserving separate employer, agenda and lead IDs.
+  const rival = structuredClone(event);
+  const copy = structuredClone(own(w).find((l) => l.id === lead.id)!);
+  copy.id = "lead-" + ++w.intake!.serial;
+  copy.company = rival.companyId = "company-1";
+  copy.event = rival.id = "direct:company-1:" + copy.id;
+  rival.process!.entries[id].offer!.id = rival.id + ":offer:" + id;
+  w.intake!.reports.push(copy);
+  w.recruitment!.events.push(rival);
+  for (const a of w.clock!.agenda.filter((a) => a.id.startsWith(key + ":")))
+    w.clock!.agenda.push({
+      ...a,
+      id: a.id.replace(key, rival.id),
+      companyId: copy.company,
+    });
+  const next = advance(w);
+  expect(
+    Object.values(next.contracts).filter((c) => c.personId === id),
+  ).toHaveLength(1);
+  expect(next.people[id].legalName).toBe(t.legal);
+  expect(next.bodies![id]).toEqual(w.bodies![id]);
+  expect(
+    next.recruitment!.events.find((e) => e.id === rival.id)?.process?.entries[
+      id
+    ].lost,
+  ).toBe(next.gameDate);
+  expect(migrate(structuredClone(next)).intake).toEqual(next.intake);
+});
