@@ -119,7 +119,6 @@ export function Layout({
   const messages = visibleNotices(v.messages, read, v.date);
   const box = { messages, read, mark };
   const unread = messages.filter((m) => !read.includes(m.id));
-  const important = unread.find((m) => m.level === 3);
   const settings = route === "介面設定";
   const visits = useRef(new Map<string, Visit>());
   const visit = useMemo(() => {
@@ -306,19 +305,6 @@ export function Layout({
           {failed || readError ? (
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
-          {important && page !== "通知中心" && (
-            <div className="noticeStrip" role="status">
-              <a
-                href={href(
-                  important.page.startsWith("人才招募/")
-                    ? important.page
-                    : "通知中心",
-                )}
-              >
-                重要通知 · {important.title}
-              </a>
-            </div>
-          )}
           <div className="pageTitle">
             {(settings ||
               item ||

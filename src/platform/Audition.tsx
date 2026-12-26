@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
-import { Modal } from "./Common";
+import { Modal, StopDates } from "./Common";
 import { href } from "./routes";
 import { amount } from "./format";
 type Event = View["recruitment"]["events"][number];
@@ -53,6 +53,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
+  const Profile = active || e.result ? "details" : "div";
   return (
     <>
       {a?.overall && active && (
@@ -61,22 +62,27 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
           {a.focus && " · 預估" + e.focus + " " + a.focus.join("–")}
         </div>
       )}
-      <details>
-        <summary>個人資料</summary>出生日期　{t.birth}
+      <Profile>
+        {Profile === "details" && <summary>個人資料</summary>}出生日期　
+        {t.birth}
         <br />
         出生地／成長地　{t.born}／{t.raised}
         <br />
         原居住地　{t.residence}
-      </details>
+      </Profile>
       {a && (active || a.pass !== undefined) && (
         <>
           <div className="assessment">
             {skills.map((s, i) => (
               <div key={s}>
-                {s}　
-                {i === 5 && a.hasCreation === false
-                  ? "無"
-                  : (a.estimates[i]?.join("–") ?? <span>未知</span>)}
+                <div className="skillLine">
+                  <b>{s}</b>
+                  {i === 5 && a.hasCreation === false ? (
+                    <span>無</span>
+                  ) : (
+                    (a.estimates[i]?.join("–") ?? <span>未知</span>)
+                  )}
+                </div>
                 {a.grades[i] && <small>潛力 · {a.grades[i]}</small>}
               </div>
             ))}
@@ -266,6 +272,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
   return (
     <Modal focusTitle locked close={() => {}} title={e.popup!}>
       <section className="recruit">
+        <StopDates date={v.date} target={v.advanceTarget ?? v.date} />
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
         {e.result && <Report e={e} {...control} preview />}
@@ -320,9 +327,26 @@ export function Report({
   }
   const start = (personal: string[]) =>
     run({ type: "plan", personal, accompany });
+  const eligible = (t: Applicant) =>
+    !!(invite && t.record?.pass && !t.record.offer && !t.record.waived);
+  const ids = list.filter(eligible).map((t) => t.id);
+  const selected = ids.filter((id) => chosen.includes(id));
   function row(t: Applicant) {
     const a = t.record,
-      waiting = invite && a?.pass && !a.offer && !a.waived;
+      waiting = eligible(t);
+    if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
+      return (
+        <div className="applicant decided" key={t.id}>
+          <Bio t={t} />
+          <small>
+            {a.awaitingResult
+              ? "等待統一公布"
+              : a.pass
+                ? "通過試鏡"
+                : "未通過試鏡"}
+          </small>
+        </div>
+      );
     return (
       <div className="applicant" key={t.id}>
         <details>
@@ -480,16 +504,27 @@ export function Report({
                 )
               )}
               <h4>通過試鏡</h4>
+              {ids.length > 0 && (
+                <div className="channels">
+                  <button disabled={busy} onClick={() => select(ids)}>
+                    全選
+                  </button>
+                  <button disabled={busy} onClick={() => select([])}>
+                    取消全選
+                  </button>
+                  <small>已選擇 {selected.length} 人</small>
+                </div>
+              )}
               {rows(passed)}
               {invite && (
                 <button
                   className="auditionCTA"
-                  disabled={busy || !chosen.length}
+                  disabled={busy || !selected.length}
                   onClick={() =>
-                    run({ type: "invite", ids: chosen, allowance })
+                    run({ type: "invite", ids: selected, allowance })
                   }
                 >
-                  發出簽約邀約（{chosen.length}人）
+                  發出簽約邀約（{selected.length}人）
                 </button>
               )}
             </>
@@ -518,7 +553,7 @@ export function Report({
                   開始試鏡
                 </button>
               )}
-              <div className="channels">
+              <div className="channels auditionSort">
                 <select
                   aria-label="候選人排序"
                   value={sort}

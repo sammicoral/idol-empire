@@ -1,6 +1,7 @@
-import { interrupted } from "../engine/audition";
+import { href } from "./routes";
+import { blockingAudition, daily } from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
-import { ChevronsRight } from "lucide-react";
+import { Lock, ChevronsRight } from "lucide-react";
 import {
   type Advance,
   begin,
@@ -11,7 +12,7 @@ import {
 import { weekday, daysBetween } from "../engine/calendar";
 import type { World } from "../engine/model";
 import { commit as persist, message } from "../save";
-import { Modal } from "./Common";
+import { Modal, StopDates } from "./Common";
 type Progress = { date: string; target: string; stage: string };
 export function TimeBar({
   world,
@@ -38,7 +39,19 @@ export function TimeBar({
       stop.current = true;
     };
   }, []);
-  const waiting = !world.clock?.pending && interrupted(world);
+  const [notice, explain] = useState<{ target?: string }>();
+  const block = blockingAudition(world);
+  const day = daily(block?.process, world.gameDate);
+  const waiting = !!block || !!world.clock?.pending;
+  const reason = world.clock?.pending
+    ? "緊急決策待處理"
+    : !block?.process?.end
+      ? "初選報告尚未處理"
+      : block.process.result
+        ? "試鏡結果待確認"
+        : "今日試鏡尚未完成";
+  const destination = block && href("人才招募/" + block.id);
+  const go = day ? "前往試鏡" : "前往選秀報告";
   const legacy = hasLongTarget(world);
   const c = world.clock,
     pending = c?.agenda.find((a) => a.id === c.pending),
@@ -90,6 +103,16 @@ export function TimeBar({
       }
       status("儲存進度中");
       await commit();
+      // Only announce a committed arrival. Reports and emergencies own their dialogs.
+      const event = blockingAudition(checkpoint);
+      if (
+        mounted.current &&
+        event &&
+        !event.process?.popup &&
+        !checkpoint.clock?.pending &&
+        checkpoint.gameDate !== world.gameDate
+      )
+        explain({ target });
     } catch (e) {
       fail(
         message(e) +
@@ -115,33 +138,89 @@ export function TimeBar({
         <small>第 {world.weekIndex + 1} 週</small>
       </time>
       <div className="timeActions">
-        {c?.target ? (
-          !pending && (
+        {waiting ? (
+          ["推進一日", "推進至下週"].map((label) => (
             <button
-              disabled={waiting || busy || !!progress}
-              onClick={() => run(undefined, true)}
+              key={label}
+              className="lockedTime"
+              onClick={() => explain({})}
             >
-              停止
+              <Lock size={14} />
+              {label}
             </button>
-          )
+          ))
         ) : (
-          <button
-            disabled={waiting || busy || !!progress}
-            onClick={() => run("day")}
-          >
-            推進一日
-          </button>
+          <>
+            {c?.target ? (
+              !pending && (
+                <button
+                  disabled={busy || !!progress}
+                  onClick={() => run(undefined, true)}
+                >
+                  停止
+                </button>
+              )
+            ) : (
+              <button disabled={busy || !!progress} onClick={() => run("day")}>
+                推進一日
+              </button>
+            )}
+            <button
+              className="advancePrimary"
+              disabled={busy || !!progress}
+              onClick={() => run(c?.target ? undefined : "week")}
+            >
+              <ChevronsRight size={16} />
+              {c?.target ? resumeLabel : "推進至下週"}
+            </button>
+          </>
         )}
-        <button
-          className="advancePrimary"
-          disabled={waiting || busy || !!progress || !!pending}
-          onClick={() => run(c?.target ? undefined : "week")}
-        >
-          <ChevronsRight size={16} />
-          {c?.target ? resumeLabel : "推進至下週"}
-        </button>
       </div>
-      {waiting && <small>請先處理選秀報告或完成親自試鏡</small>}
+      {waiting && (
+        <div className="lockReason">
+          {reason} {destination && !pending && <a href={destination}>{go}</a>}
+        </div>
+      )}
+      {notice && block && !pending && !block.process?.popup && !progress && (
+        <Modal
+          title={
+            notice.target
+              ? notice.target > world.gameDate
+                ? "時間推進已中斷"
+                : "今日待處理事項"
+              : "時間推進已鎖定"
+          }
+          close={() => explain(undefined)}
+        >
+          <p>
+            {world.gameDate} 星期{"日一二三四五六"[weekday(world.gameDate)]} ·{" "}
+            {reason}
+          </p>
+          <strong>{block.name}</strong>
+          {day && (
+            <p>
+              試鏡第{day.index}/{day.count}日 · 今日共{day.total}位候選人
+            </p>
+          )}
+          <p>
+            {block.process?.end
+              ? "請完成今日試鏡後再推進時間。"
+              : "請先確認選秀報告及試鏡安排。"}
+          </p>
+          {notice.target && (
+            <StopDates datesOnly date={world.gameDate} target={notice.target} />
+          )}
+          <button
+            onClick={() => {
+              explain(undefined);
+              location.hash = destination!;
+            }}
+          >
+            {go}
+          </button>
+          <button onClick={() => explain(undefined)}>稍後處理</button>
+        </Modal>
+      )}
       {legacy && !pending && (
         <small>舊存檔目標超過七天，續行只完成當日結算。</small>
       )}
@@ -171,14 +250,9 @@ export function TimeBar({
       )}
       {!progress && !error && pending && (
         <Modal title="緊急決策" locked close={() => {}}>
-          <p>
-            {world.gameDate} · {pending.title}
-          </p>
-          <p>
-            {legacy
-              ? "舊存檔目標超過七天，處理後只完成當日結算。"
-              : "原定推進至 " + c?.target}
-          </p>
+          <p>{pending.title}</p>
+          <p>{legacy && "舊存檔目標超過七天，處理後只完成當日結算。"}</p>
+          <StopDates date={world.gameDate} target={c!.target!} />
           <button onClick={() => run()}>
             {legacy ? "確認處理並完成當日" : "確認處理並繼續"}
           </button>

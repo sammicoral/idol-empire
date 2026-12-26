@@ -14,7 +14,6 @@ export const actions = {
     "選擇公司的原因",
     "自身優勢",
     "長期練習生生活",
-    "興趣",
     "面對挫折與失敗",
     "團隊合作觀念",
     "未來職涯目標",
@@ -172,7 +171,7 @@ export function screen(w: World, r: Recruitment, e: Audition): Process {
 }
 function options(a: Entry, p: Process, t: Talent) {
   const performed = actions.表演.some((k) => a.log[k]);
-  const asked = actions.提問.some((k) => a.log[k]);
+  const asked = !!a.log.興趣 || actions.提問.some((k) => a.log[k]);
   return Object.values(actions)
     .flat()
     .filter((k) => {
@@ -263,6 +262,7 @@ function evidence(w: World, e: Audition, id: string) {
     refine(
       4,
       performed +
+        Number(!!a.log.興趣) +
         actions.提問.filter((k) => a.log[k]).length +
         Number(!!a.log.肢體語言),
     );
@@ -367,7 +367,7 @@ function act(w: World, e: Audition, id: string, k: string) {
       " " +
       score +
       " 分 · 預估 " +
-      range.join("–") +
+      a.estimates[i].join("–") +
       " · " +
       performance(i, score, loss, n, variant) +
       (j === 4 || actions.表演.some((x) => a.log[x] && x !== a.retry)
@@ -806,7 +806,8 @@ export function progress(w: World, e: Audition) {
     if (Object.values(p.entries).some((a) => a.pass))
       task.deadline = p.deadline;
   }
-  const replies: string[] = [];
+  let accepted = 0,
+    rejected = 0;
   for (const [id, a] of Object.entries(p.entries)) {
     const o = a.offer,
       t = w.recruitment!.candidates[id];
@@ -823,16 +824,17 @@ export function progress(w: World, e: Audition) {
       o.reply = yes ? "接受" : "拒絕";
       respond(w, t, o, p.allowance!);
       if (yes) sign(w, e, t);
-      replies.push(t.legal + " " + o.reply);
+      if (yes) accepted++;
+      else rejected++;
     }
     if (a.pass && !o && !a.waived && p.deadline && today > p.deadline)
       a.waived = today;
   }
-  if (replies.length) {
+  if (accepted + rejected) {
     const agenda = w.clock!.agenda.find(
       (x) => x.id === e.id + ":answers:" + today,
     )!;
-    agenda.title = e.name + " · " + replies.join("、");
+    agenda.title = `練習生簽約結果 · ${e.name} · ${accepted + rejected} 位候選人已回覆簽約邀請，${accepted} 人接受、${rejected} 人拒絕。查看詳細結果`;
   }
   finish(w, e);
 }
@@ -886,8 +888,28 @@ export function command(w: World, key: string, c: Command): World {
   else if (p.active) {
     const a = p.entries[p.active];
     if (c.type === "act") {
+      const before = { ...a.estimates };
       act(next, e, p.active, c.action);
       evidence(next, e, p.active);
+      for (const [key, range] of Object.entries(a.estimates)) {
+        const i = Number(key),
+          old = before[i];
+        const requested =
+          c.action === "實力評估" || (c.action === "個人魅力" && i === 4);
+        if (!requested && old && old[0] === range[0] && old[1] === range[1])
+          continue;
+        const direct = actions.表演.includes(c.action) && i !== 3 && i !== 4;
+        if (!direct)
+          a.log[c.action] += " · " + skills[i] + "預估 " + range.join("–");
+        if (old && old[1] - old[0] > range[1] - range[0])
+          a.log[c.action] +=
+            " · " +
+            skills[i] +
+            "預估範圍已縮窄：" +
+            old.join("–") +
+            " → " +
+            range.join("–");
+      }
     } else if (c.type === "decide") {
       if (c.id !== undefined && c.id !== p.active) fail();
       a.pass = c.pass;
@@ -951,12 +973,13 @@ export function command(w: World, key: string, c: Command): World {
   } else fail();
   return next;
 }
-export function interrupted(w: World) {
-  return w.recruitment?.events.some(
+export function blockingAudition(w: World) {
+  return w.recruitment?.events.find(
     (e) =>
       e.companyId === w.playerCompanyId &&
       e.process &&
       (e.process.popup ||
+        (!e.process.end && !e.process.closed) ||
         (!e.process.result &&
           e.process.end &&
           (e.process.days
@@ -965,6 +988,9 @@ export function interrupted(w: World) {
                 (a) => a.pass === undefined,
               )))),
   );
+}
+export function interrupted(w: World) {
+  return !!blockingAudition(w);
 }
 export function insight(w: World) {
   return (

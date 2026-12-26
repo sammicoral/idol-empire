@@ -1,3 +1,7 @@
+import {
+  interview,
+  performance as describePerformance,
+} from "../src/engine/interview";
 import { actions, gradeMidpoint } from "../src/engine/audition";
 import { talentBand, talentSkills } from "../src/engine/talentSkills";
 import { appearance, sampleSkills } from "../src/engine/initialSkills";
@@ -177,10 +181,17 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
       .map((x) => x.amount),
   ).toEqual([3e7]);
   const beforeMonth = JSON.stringify(resumed.recruitment);
-  let later = begin(
-    command(resumed, v.recruitment.events[0].id, { type: "dismiss" }),
-    "week",
-  );
+  const key = v.recruitment.events[0].id;
+  const waiting = command(resumed, key, { type: "dismiss" });
+  expect(() => begin(waiting, "week")).toThrow();
+  const planned = command(waiting, key, {
+    type: "plan",
+    personal: [],
+    accompany: false,
+  });
+  const published = begin(planned, "week");
+  runner(published)(7);
+  let later = begin(command(published, key, { type: "dismiss" }));
   runner(later)(7);
   for (let i = 0; i < 2; i++) {
     later = begin(later, "week");
@@ -189,9 +200,10 @@ test("舊檔、七日報告、單次扣款、候選保密及月更新", () => {
   validate(later);
   expect(JSON.stringify(resumed.recruitment) === beforeMonth).toBe(true);
   expect(later.recruitment!.serial).toBe(original.serial + 24);
-  expect(project(later).recruitment.events).toEqual([
-    { ...v.recruitment.events[0], popup: undefined },
-  ]);
+  expect(later.recruitment!.events[0].candidateIds).toEqual(
+    resumed.recruitment!.events[0].candidateIds,
+  );
+  expect(project(later).recruitment.events[0].popup).toBeUndefined();
   expect(started.recruitment!.events[0].candidateIds).toBeUndefined();
   const trainees = Object.values(w.contracts).filter(
     (c) => c.kind === "trainee",
@@ -270,16 +282,28 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByRole("dialog")).toContainText("查看候選人報告");
   await page.getByRole("dialog").getByText("稍後處理").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".lockReason")).toContainText("初選報告尚未處理");
+  await expect(page.locator(".lockedTime")).toHaveCount(2);
   await expect(page.getByText("待處理選秀")).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });
   await expect(task).toBeVisible();
   await expect(page.getByText("確認完成")).toHaveCount(0);
   await task.click();
+  const sortControls = page.locator(".auditionSort > *");
+  await expect(sortControls).toHaveCount(2);
+  expect(
+    await sortControls.evaluateAll((nodes) =>
+      nodes.every(
+        (n) => n.clientHeight >= 42 && n.scrollWidth <= n.clientWidth,
+      ),
+    ),
+  ).toBe(true);
   const detail = page.locator(".applicant").first();
   await expect(detail.locator(".screenPhoto")).toHaveCSS("width", "68px");
   await detail.locator("summary").first().click();
   await expect(detail).toContainText("外貌");
+  await expect(detail.getByText(/出生日期/)).toBeVisible();
   await expect(detail).not.toContainText(/天賦|潛力|家庭/);
   const first = await detail.innerText();
   await page.setViewportSize({ width: 390, height: 780 });
@@ -330,16 +354,26 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(latest).toHaveText(answer, { useInnerText: true });
   await open("提問");
   await expect(questions.getByText("自身優勢 ✓")).toBeDisabled();
-  await questions.getByText("興趣", { exact: true }).click();
-  await expect(latest).toContainText("喜歡做什麼");
+  await expect(questions.getByText("興趣")).toHaveCount(0);
+  await questions.getByText("團隊合作觀念").click();
+  await expect(latest).toContainText("你怎麼看待團隊合作");
   await expect(latest).not.toContainText("最拿手");
   await dialog.getByText(/查看完整紀錄/).click();
   await expect(dialog.locator("details[open]")).toContainText("最拿手");
   await expect(dialog.locator("details[open] .exchange").first()).toContainText(
-    "喜歡做什麼",
+    "你怎麼看待團隊合作",
   );
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 568 });
+    expect(
+      await dialog
+        .locator(".skillLine")
+        .evaluateAll(
+          (lines) =>
+            lines.length === 6 &&
+            lines.every((l) => l.scrollWidth <= l.clientWidth),
+        ),
+    ).toBe(true);
     const body = dialog.locator(".trialBody");
     const buttons = dialog.locator(".decision button");
     await body.evaluate((el) => (el.scrollTop = 0));
@@ -372,7 +406,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await pass.click();
   const confirm = page.getByRole("dialog", { name: "確定通過試鏡？" });
   await confirm.getByText("繼續試鏡").click();
-  await expect(latest).toContainText("喜歡做什麼");
+  await expect(latest).toContainText("你怎麼看待團隊合作");
   await pass.click();
   await confirm.getByText("確定通過", { exact: true }).click();
   for (let i = 2; i <= n; i++) {
@@ -392,12 +426,24 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   const more = page.getByRole("button", { name: /顯示更多/ });
   if (await more.isVisible()) await more.click();
   await expect(
-    page.locator(".applicant summary small").filter({ hasText: /^通過試鏡/ }),
+    page.locator(".applicant.decided small").filter({ hasText: /^通過試鏡/ }),
   ).toHaveCount(1);
   await expect(
-    page.locator(".applicant summary small").filter({ hasText: /^未通過試鏡/ }),
+    page.locator(".applicant.decided small").filter({ hasText: /^未通過試鏡/ }),
   ).toHaveCount(n - 1);
   await expect(page.getByText(/發出簽約邀約/)).toHaveCount(0);
+  await expect(page.locator(".decided details")).toHaveCount(0);
+  await page.getByRole("button", { name: "推進至下週" }).click();
+  await expect(dialog).toHaveAccessibleName("時間推進已中斷");
+  await expect(dialog).toContainText("2020.01.19");
+  await expect(dialog).toContainText("2020.01.13");
+  await dialog.getByText("稍後處理").click();
+  for (const name of ["推進一日", "推進至下週"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(dialog).toHaveAccessibleName("時間推進已鎖定");
+    await dialog.getByText("稍後處理").click();
+  }
+  await expect(page.locator(".datebar time")).toContainText("2020.01.13");
   await page.getByText("委派剩餘候選人").click();
   await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
   await page.getByRole("button", { name: "推進至下週" }).click();
@@ -418,9 +464,20 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   expect((await waive.boundingBox())!.x).toBeGreaterThan(
     (await check.boundingBox())!.x,
   );
+  await page.getByText("全選", { exact: true }).click();
+  await expect(check).toBeChecked();
+  await check.uncheck();
+  await expect(check).not.toBeChecked();
+  await page.getByText("取消全選").click();
+  await expect(page.getByText("已選擇 0 人")).toBeVisible();
   await check.check();
   await page.getByRole("button", { name: /發出簽約邀約/ }).click();
   await expect(page.locator(".recruit")).toContainText("待回覆");
+  await page.getByText("全選", { exact: true }).click();
+  await expect(detail.getByRole("checkbox")).toHaveCount(0);
+  expect(await page.locator(".applicant input:checked").count()).toBe(
+    await page.locator(".applicant input[type=checkbox]").count(),
+  );
   await expect(page.locator(".recruit")).toContainText("50 萬韓元（已鎖定）");
   await page.reload();
   await expect(page.locator(".recruit")).toContainText("待回覆");
@@ -579,6 +636,16 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
     (id) => state().entries[id].offer?.reply === "接受",
   );
   expect(accepted.length).toBeGreaterThan(0);
+  const summary = project(w).messages.find((m) =>
+    m.title.startsWith("練習生簽約結果"),
+  )!;
+  expect(summary.title).toContain(
+    accepted.length +
+      " 人接受、" +
+      (ids.length - 2 - accepted.length) +
+      " 人拒絕",
+  );
+  expect(summary.page).toBe("人才招募/" + key);
   for (const id of accepted) {
     expect(Object.hasOwn(before.people, id)).toBe(false);
     const person = Object.values(w.people).find((p) => p.id === id)!;
@@ -740,7 +807,7 @@ test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
     (world = command(world, event.id, c));
   run({ type: "plan", personal: [id], accompany: false });
   run({ type: "start", id });
-  run({ type: "act", action: "興趣" });
+  run({ type: "act", action: "團隊合作觀念" });
   run({ type: "decide", pass: true });
   for (let i = 0; i < 5; i++) {
     const draft = begin(world, "day");
@@ -815,13 +882,15 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
   act(skill + "表演");
   const width = (i: number) =>
     entry().estimates[i][1] - entry().estimates[i][0];
+  expect(() => act("興趣")).toThrow();
   const initial = width(3);
   expect(initial).toBe(15);
   act("個人魅力");
   const charm = width(4);
-  act("興趣");
+  act("團隊合作觀念");
   expect(width(4)).toBeLessThan(charm);
   const first = entry().estimates[prepared];
+  const prior = entry().log[skill + "表演"];
   act("自由表演");
   expect(entry().log.自由表演).toContain(skill);
   expect(entry().estimates[prepared]).toEqual(
@@ -831,6 +900,10 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
       entry().lowest![prepared],
       w.recruitment!.candidates[id].skills[prepared],
     ),
+  );
+  expect(entry().log[skill + "表演"]).toBe(prior);
+  expect(entry().log.自由表演).toContain(
+    "預估 " + entry().estimates[prepared].join("–"),
   );
   expect(width(3)).toBeLessThan(initial);
   const before = structuredClone(entry());
@@ -990,7 +1063,7 @@ test("部門潛力換算使用六級區間中間值", () => {
   ).toEqual([19.5, 49.5, 64.5, 74.5, 84.5, 95]);
 });
 
-test("新人才採五類抽樣，保留外貌、魅力和後續亂數", () => {
+test("新人才採五類抽樣，保留外貌和後續亂數，魅力獨立生成", () => {
   for (const years of [12, 15, 18]) {
     const counts = [0, 0, 0, 0, 0];
     for (let i = 1; i <= 1000; i++) counts[talentBand(years, i)]++;
@@ -1008,7 +1081,9 @@ test("新人才採五類抽樣，保留外貌、魅力和後續亂數", () => {
       null,
     );
     const now = talentSkills(next.int, 12 + (i % 7));
-    expect(now.slice(4)).toEqual(prior.slice(4));
+    expect(now[4]).toBe(prior[4]);
+    expect(now[5]).toBeGreaterThanOrEqual(0);
+    expect(now[5]).toBeLessThanOrEqual(99);
     expect(
       now.slice(0, 4).every((x) => Number.isInteger(x) && x >= 0 && x <= 99),
     ).toBe(true);
@@ -1143,4 +1218,28 @@ test("報名抽樣固定且不讀實力，名單不足時不補人", () => {
   expect(
     migrate(JSON.parse(JSON.stringify(w))).recruitment!.events[0].candidateIds,
   ).toEqual(ids);
+});
+
+test("優勢回答可重現，五項評語各有八段及兩種表達", () => {
+  const talent = game().recruitment!.pool[0];
+  const reply = (v: number) =>
+    interview(
+      talent,
+      { style: "沉穩", n: 1, best: 0, team: true },
+      16,
+      "晨星",
+      0,
+      v,
+    )[2];
+  const lines = Array.from({ length: 6 }, (_, i) => reply(i));
+  expect(lines).toEqual(lines.map((_, i) => reply(i)));
+  expect(new Set(lines).size).toBeGreaterThanOrEqual(3);
+  for (const i of [0, 1, 2, 3, 5]) {
+    const text = [7, 10, 25, 40, 55, 70, 85, 95].flatMap((score) =>
+      [0, 1].map((v) => describePerformance(i, score, 0, 0, v)),
+    );
+    expect(new Set(text).size).toBe(16);
+  }
+  expect(describePerformance(2, 7, 0, 0, 0)).toContain("全程脫拍");
+  expect(combine([39, 54], [38, 53], 39, 49)).toEqual([39, 53]);
 });
