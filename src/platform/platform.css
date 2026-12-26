@@ -2089,61 +2089,83 @@ body:has(dialog[open]) {
   margin-bottom: 8px;
 }
 .recruitHub .hubPanel {
+  display: flex;
+  flex-direction: column;
   padding: 8px 12px;
   margin: 8px 0;
-  line-height: 1.4;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .hubPanel header,
-.hubCounts,
-.hubTask,
-.hubManage,
-.hubAction {
+.hubPanel .hubCounts,
+.platform .hubPanel a {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
 .hubPanel header {
-  padding-bottom: 5px;
+  border-bottom: 0;
+  padding-bottom: 6px;
   font-size: 14px;
 }
 .hubPanel header h3 {
   margin: 0;
   font-size: 16px;
 }
-.hubPanel article,
-.hubTask,
-.hubManage {
+.hubPanel > :not(header) {
   border-top: 1px solid var(--line);
-  padding-block: 6px;
+  padding-block: 8px;
 }
-.hubPanel .hubPhase,
-.platform .hubManage {
+.hubPanel article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding-bottom: 2px;
+}
+.hubPanel .hubPhase {
   color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
 }
-.hubCounts {
+.hubPanel .hubCounts {
   font-size: 13px;
+  color: var(--muted);
   flex-wrap: wrap;
 }
-.platform .hubAction {
+.platform .hubPanel a {
+  width: 100%;
+}
+.platform .hubPanel .hubAction {
+  position: relative;
   justify-content: center;
+  height: 44px;
+  padding-inline: 34px;
+  margin-top: 4px;
   background: var(--accent);
   color: var(--panel);
-  min-height: 44px;
-  margin-top: 6px;
   border-radius: 10px;
   font-weight: 650;
 }
-.platform .hubTask {
+.hubPanel .hubAction svg {
+  position: absolute;
+  right: 12px;
+}
+.platform .hubPanel .hubTask {
   color: var(--ink);
+  font-weight: 600;
   font-size: 15px;
+}
+.hubPanel .hubTask small {
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 13px;
 }
 .hubPanel svg {
   flex: none;
 }
-.hubManage {
-  justify-content: flex-start;
+.platform .hubPanel .hubManage {
+  justify-content: center;
   font-size: 14px;
 }
 .performanceLines .perfRow {
