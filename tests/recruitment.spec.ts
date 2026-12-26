@@ -261,7 +261,11 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByRole("button", { name: "讀取存檔" }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate((h) => (location.hash = h), href("練習生"));
-  await page.getByText("招募中心").click();
+  await page.locator(".recruitEntry").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
+  await page.getByLabel("返回上一頁").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("練習生");
+  await page.locator(".recruitEntry").click();
   await page.getByRole("button", { name: "公開選秀" }).click();
   await page.getByLabel("原居住地區").selectOption({ label: "海外" });
   await page.getByLabel("活動規模").selectOption({ label: "中型" });

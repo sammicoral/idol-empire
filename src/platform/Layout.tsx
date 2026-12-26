@@ -81,7 +81,7 @@ function Sidebar({
                 aria-current={page === i ? "page" : undefined}
                 onClick={close}
               >
-                {i}
+                {i === "人才招募" ? "招募中心" : i}
               </a>
             ))}
           </details>
@@ -132,7 +132,15 @@ export function Layout({
   function back() {
     if (history.state?.inside) history.back();
     else
-      location.replace(href(route === "收入及支出" ? "財務總覽" : "公司總覽"));
+      location.replace(
+        href(
+          route === "人才招募"
+            ? "練習生"
+            : route === "收入及支出"
+              ? "財務總覽"
+              : "公司總覽",
+        ),
+      );
   }
   const content = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -170,12 +178,13 @@ export function Layout({
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
+  const title = item?.name ?? (page === "人才招募" ? "招募中心" : page);
   const profile = item?.kind === "藝人" || item?.kind === "練習生";
   const previousPage = useRef("");
   useLayoutEffect(() => {
     if (!visit.fields.has("source"))
       visit.fields.set("source", previousPage.current);
-    previousPage.current = item?.name ?? page;
+    previousPage.current = title;
   }, [visit, item, page]);
   function render(page: string) {
     const item = v.byId.get(page);
@@ -322,6 +331,7 @@ export function Layout({
             {(settings ||
               item ||
               [
+                "人才招募",
                 "存檔管理",
                 "公司資訊",
                 "財務總覽",
@@ -350,7 +360,7 @@ export function Layout({
               </small>
               {!profile && (
                 <div className="titleWithGrade">
-                  <h2>{item?.name ?? page}</h2>
+                  <h2>{title}</h2>
                   <GradeBadge item={item} />
                 </div>
               )}

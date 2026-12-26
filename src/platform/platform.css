@@ -2081,3 +2081,68 @@ body:has(dialog[open]) {
   margin-top: 3px;
   padding-top: 5px;
 }
+.pageTitle:has(+ .recruitHub) {
+  margin-bottom: 6px;
+}
+.recruitHub > .channels {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.recruitHub .hubPanel {
+  padding: 8px 12px;
+  margin: 8px 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hubPanel header,
+.hubCounts,
+.hubTask,
+.hubManage,
+.hubAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.hubPanel header {
+  padding-bottom: 5px;
+  font-size: 14px;
+}
+.hubPanel header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.hubPanel article,
+.hubTask,
+.hubManage {
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.hubPanel .hubPhase,
+.platform .hubManage {
+  color: var(--accent);
+}
+.hubCounts {
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.platform .hubAction {
+  justify-content: center;
+  background: var(--accent);
+  color: var(--panel);
+  min-height: 44px;
+  margin-top: 6px;
+  border-radius: 10px;
+  font-weight: 650;
+}
+.platform .hubTask {
+  color: var(--ink);
+  font-size: 15px;
+}
+.hubPanel svg {
+  flex: none;
+}
+.hubManage {
+  justify-content: flex-start;
+  font-size: 14px;
+}
