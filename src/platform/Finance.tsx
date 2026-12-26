@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useDisclosure, useVisitState } from "./visit";
 import type { ReactNode } from "react";
@@ -111,7 +112,7 @@ export function Finance({ v }: Props) {
 }
 function BookDetails({ id, children }: { id: string; children: ReactNode }) {
   const disclosure = useDisclosure("finance:" + id);
-  return <details {...disclosure}>{children}</details>;
+  return <Disclosure {...disclosure}>{children}</Disclosure>;
 }
 function History({ entries }: { entries: View["finance"]["current"][] }) {
   return entries.reverse().map((x) => (

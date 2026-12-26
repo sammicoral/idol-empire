@@ -97,7 +97,7 @@ export function Home() {
         location.hash &&
         history.state == null
       )
-        history.replaceState({ inside: true }, "");
+        history.replaceState({ inside: true, from: last }, "");
       last = location.hash;
       if (current() !== "存檔管理") notify("");
       if (

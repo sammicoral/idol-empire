@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure";
 import { age } from "../engine/calendar";
 import { focusName, gameDateText } from "./format";
 import { questions } from "../engine/interview";
@@ -143,7 +144,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
-  const Profile = active ? "details" : "div";
+  const Profile = active ? Disclosure : "div";
   return (
     <>
       {a?.overall && active && (
@@ -153,7 +154,7 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
         </div>
       )}
       <Profile>
-        {Profile === "details" && <summary>個人資料</summary>}
+        {active && <summary>個人資料</summary>}
         <dl className="applicantFacts">
           <dt>出生日期</dt>
           <dd>{gameDateText(t.birth)}</dd>
@@ -247,12 +248,12 @@ function Trial({ e, busy, send }: Props) {
               )}
             </div>
             {keys.length > 0 && (
-              <details>
+              <Disclosure>
                 <summary>查看完整紀錄（{keys.length}）</summary>
                 {keys.map((k) => (
                   <Interaction key={k} t={t} k={k} />
                 ))}
-              </details>
+              </Disclosure>
             )}
           </div>
           <div className="decision">
@@ -525,8 +526,8 @@ export function Report({
       waiting = eligible(t);
     if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
       return (
-        <div className="applicant decided" key={t.id}>
-          <details>
+        <div data-disclosure-row="" className="applicant decided" key={t.id}>
+          <Disclosure>
             <summary>
               <Bio t={t} />
               <small
@@ -542,12 +543,12 @@ export function Report({
               </small>
             </summary>
             <Details e={e} t={t} />
-          </details>
+          </Disclosure>
         </div>
       );
     return (
-      <div className="applicant" key={t.id}>
-        <details>
+      <div data-disclosure-row="" className="applicant" key={t.id}>
+        <Disclosure>
           <summary>
             <Bio t={t} />
             <small>
@@ -581,7 +582,7 @@ export function Report({
             </small>
           </summary>
           <Details t={t} e={e} />
-        </details>
+        </Disclosure>
         {a?.offer?.message && (
           <div className="exchange">
             {a.offer.message}
@@ -658,7 +659,23 @@ export function Report({
       )}
       {!preview && (
         <>
-          <a href={href("人才招募")}>← 招募中心</a>
+          <a
+            href={href("人才招募")}
+            onClick={(event) => {
+              if (
+                history.state?.from === href("人才招募") &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                history.back();
+              }
+            }}
+          >
+            ← 招募中心
+          </a>
           <h3>{e.name}</h3>
           <p>
             {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}
@@ -688,10 +705,10 @@ export function Report({
           </div>
           {passed.length > 0 && (
             <>
-              <details>
+              <Disclosure>
                 <summary>合約條件 · 三年</summary>公司宿舍 · 禁止戀愛 ·
                 不保證出道 · 未成年需監護人同意
-              </details>
+              </Disclosure>
               <small>
                 邀約截至 {gameDateText(e.deadline)} · 翌日回覆
                 {invite && " · 首次邀約後鎖定津貼"}
@@ -748,10 +765,10 @@ export function Report({
               )}
             </>
           )}
-          <details>
+          <Disclosure>
             <summary>未通過試鏡（{failed.length}）</summary>
             {rows(failed)}
-          </details>
+          </Disclosure>
         </>
       ) : (
         <>

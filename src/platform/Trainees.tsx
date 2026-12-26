@@ -1,4 +1,5 @@
-import { useVisitState, useDisclosure } from "./visit";
+import { Disclosure } from "./Disclosure";
+import { useDisclosure } from "./visit";
 
 import { skillLabels } from "../data/content/core";
 import type { Entry } from "./view";
@@ -61,7 +62,7 @@ export function TraineeFilters({
 }) {
   const disclosure = useDisclosure("filters");
   return (
-    <details {...disclosure} className="traineeFilters">
+    <Disclosure {...disclosure} className="traineeFilters">
       <summary>篩選 · 性別、國籍、年齡及年資</summary>
       <div>
         {(["性別", "國籍"] as const).map((k) => (
@@ -100,20 +101,23 @@ export function TraineeFilters({
         )}
         <button onClick={() => set(defaults)}>清除條件</button>
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
 export function Summary({
+  open,
+  toggle,
   e,
   role,
   title,
 }: {
+  open: boolean;
+  toggle: (button: HTMLButtonElement) => void;
   title?: React.ReactNode;
   e: Entry;
   role?: "cell";
 }) {
-  const [open, set] = useVisitState("skills:" + e.id, false);
   return (
     <>
       <span role={role}>
@@ -126,7 +130,10 @@ export function Summary({
         {e.trainingMonths == null ? "未有資料" : e.trainingMonths + " 個月"}
       </span>
       <div role={role} className="skillToggle">
-        <button aria-expanded={open} onClick={() => set(!open)}>
+        <button
+          aria-expanded={open}
+          onClick={(event) => toggle(event.currentTarget)}
+        >
           能力值 <span aria-hidden>{open ? "⌃" : "⌄"}</span>
         </button>
         {open && (

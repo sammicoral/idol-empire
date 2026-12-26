@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure";
 import { Prompt, type Control } from "./Audition";
 import { Recruitment } from "./Recruitment";
 import type { Options } from "../engine/recruitment";
@@ -43,7 +44,8 @@ function Sidebar({
   expand: () => void;
   close?: () => void;
 }) {
-  const [focus, set] = useState("");
+  const [focus, set] = useState<string>();
+  useLayoutEffect(() => set(undefined), [page]);
   return (
     <div className="sideLinks" role="navigation" aria-label="完整功能選單">
       {menu.map(([Icon, name, items]) => {
@@ -61,12 +63,12 @@ function Sidebar({
             <Icon />
           </button>
         ) : (
-          <details
+          <Disclosure
             key={name}
-            open={focus ? focus === name : active}
+            open={focus === undefined ? active : focus === name}
             onToggle={(e) => {
-              if (e.currentTarget.open && focus === name)
-                e.currentTarget.scrollIntoView({ block: "nearest" });
+              if (e.currentTarget.open) set(name);
+              else set((old) => (old === name ? "" : old));
             }}
           >
             <summary>
@@ -84,7 +86,7 @@ function Sidebar({
                 {i === "人才招募" ? "招募中心" : i}
               </a>
             ))}
-          </details>
+          </Disclosure>
         );
       })}
     </div>

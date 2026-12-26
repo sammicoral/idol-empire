@@ -1,3 +1,4 @@
+import { Disclosure, keepVisible } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useVisitState, useDisclosure } from "./visit";
 import { companySizes } from "../engine/companySize";
@@ -154,6 +155,16 @@ export function Directory({
         ? "artists"
         : null;
   const disclosure = useDisclosure("filters");
+  const [expanded, expand] = useVisitState("expandedTrainee", "");
+  function skillsToggle(id: string) {
+    return {
+      open: expanded === id,
+      toggle: (button: HTMLButtonElement) => {
+        if (expanded && expanded !== id) keepVisible(button);
+        expand(expanded === id ? "" : id);
+      },
+    };
+  }
   const [table, mode] = useVisitState("table", history || page === "音樂作品"),
     [query, search] = useVisitState("query", ""),
     [tag, filter] = useVisitState("tag", ""),
@@ -215,6 +226,7 @@ export function Directory({
             <Avatar item={e} />
           </span>
           <Summary
+            {...skillsToggle(e.id)}
             e={e}
             title={
               <span className="identity">
@@ -233,7 +245,7 @@ export function Directory({
           <GradeBadge item={e} />
         </span>
         {training ? (
-          <Summary e={e} role={role} />
+          <Summary {...skillsToggle(e.id)} e={e} role={role} />
         ) : (
           <>
             <span role={role}>
@@ -300,7 +312,7 @@ export function Directory({
             }}
           />
         ) : groups ? (
-          <details {...disclosure} className="groupFilters">
+          <Disclosure {...disclosure} className="groupFilters">
             <summary>
               篩選條件（
               {Object.values(criteria).filter(Boolean).length + Number(!!tag)}）
@@ -338,7 +350,7 @@ export function Directory({
                 清除篩選
               </button>
             </div>
-          </details>
+          </Disclosure>
         ) : (
           category
         )}
@@ -467,7 +479,11 @@ export function GlobalSearch({ v }: { v: View }) {
     [index, set] = useVisitState("index", 0);
   const links = pages
     .filter((p) => !upcoming[p] && p !== "返回主選單")
-    .map((name) => ({ name, id: name, kind: "功能" }));
+    .map((name) => ({
+      name: name === "人才招募" ? "招募中心" : name,
+      id: name,
+      kind: "功能",
+    }));
   const key = normalize(q);
   const result = key
     ? [...links, ...v.search].filter((e) =>

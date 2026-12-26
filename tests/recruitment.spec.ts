@@ -301,6 +301,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".lockReason")).toContainText("初選報告尚未處理");
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await expect(page.getByText("待處理選秀")).toBeVisible();
+  await page.locator(".hubAction").click();
+  await page.getByText("← 招募中心").click();
+  await expect(page.locator(".hubTask").first()).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });
   await expect(task).toBeVisible();
@@ -331,6 +334,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(detail.locator(".applicantFacts dd").first()).toHaveText(
     /^\d{4}\.\d{2}\.\d{2}$/,
   );
+  const other = page.locator(".applicant").nth(1);
+  await detail.getByRole("checkbox").check();
+  await other.locator("summary").click();
+  await expect(detail.locator("details")).toHaveJSProperty("open", false);
+  await expect(detail.getByRole("checkbox")).toBeChecked();
+  await other.locator("summary").click();
+  await expect(other.locator("details")).toHaveJSProperty("open", false);
+  await detail.getByRole("checkbox").uncheck();
+  await detail.locator("summary").click();
   const first = await detail.innerText();
   await page.setViewportSize({ width: 390, height: 780 });
   await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
@@ -520,6 +532,16 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   expect(await dialog.locator("details[open]").count()).toBe(0);
   await expect(dialog.locator("h2")).toBeInViewport({ ratio: 1 });
   expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  const failedList = dialog
+    .locator("details")
+    .filter({
+      has: page.locator("summary").filter({ hasText: /^未通過試鏡（/ }),
+    })
+    .first();
+  await failedList.locator(":scope > summary").click();
+  await failedList.locator(".applicant summary").first().click();
+  await expect(failedList).toHaveJSProperty("open", true);
+  await expect(failedList.locator(".applicant details[open]")).toHaveCount(1);
   await dialog.getByLabel("關閉").click();
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await page.locator(".lockReason").getByText("前往選秀報告").click();

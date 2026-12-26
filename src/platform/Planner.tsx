@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -298,7 +299,7 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
 function Report({ r, latest }: { r: Weekly; latest: boolean }) {
   const expand = useDisclosure("report:" + r.end);
   return (
-    <details className="panel" {...expand}>
+    <Disclosure className="panel" {...expand}>
       <summary>
         {latest ? "最新 · " : ""}第 {r.number} 週　{gameDateText(r.start)} ～{" "}
         {gameDateText(r.end)}
@@ -328,7 +329,7 @@ function Report({ r, latest }: { r: Weekly; latest: boolean }) {
           </div>
         ) : null,
       )}
-    </details>
+    </Disclosure>
   );
 }
 export function Reports({ v }: { v: View }) {
