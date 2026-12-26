@@ -125,6 +125,24 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBeTruthy();
+    const solo = v.lists.藝人資料庫.find((p) => p.soloCompany && !p.group)!;
+    await go(solo.id, solo.name);
+    await expect(page.locator(".personHeader")).toContainText("獨唱藝人");
+    await expect(
+      page.locator("dt").filter({ hasText: /^(定位|團體)$/ }),
+    ).toHaveCount(0);
+    const mixed = v.lists.藝人資料庫.find(
+      (p) =>
+        String(p.facts?.背景).includes("混血") &&
+        p.nationality !== p.facts?.背景,
+    )!;
+    await go(mixed.id, mixed.name);
+    await expect(page.locator(".personHeader")).toContainText(
+      String(mixed.facts?.背景),
+    );
+    await expect(
+      page.locator("dl div").filter({ hasText: "國籍" }).locator("dd"),
+    ).toHaveText(mixed.nationality!);
     await go("公司資料庫");
     await expect(page.locator(".companies .avatar,.filters .pair")).toHaveCount(
       0,
@@ -222,7 +240,12 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     await expect(page.locator(".content")).not.toContainText(/健康|團內|佔/);
     await fits();
     await page.locator(".member").nth(1).click();
-    await expect(page.locator("dt").first()).toHaveText("本名");
+    await expect(page.locator(".personHeader")).toContainText(person.legalName);
+    await expect(page.locator("dt").first()).toHaveText(
+      person.identity?.local && person.identity.local !== person.legalName
+        ? "原文姓名"
+        : "所屬公司",
+    );
     await expect(page.locator(".content")).toContainText("並列第5名　佔12%");
     await expect(page.locator(".content")).toContainText("出生地／成長地");
     await page.getByRole("button", { name: "能力值", exact: true }).click();

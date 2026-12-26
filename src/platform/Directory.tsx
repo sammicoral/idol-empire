@@ -199,6 +199,22 @@ export function Directory({
     : [...new Set([...selectable, ...retired].map((e) => e.tag))].sort();
   function row(e: Entry) {
     const role = tabular ? "cell" : undefined;
+    if (training && !tabular)
+      return (
+        <>
+          <span className="cardPortrait">
+            <Avatar item={e} />
+          </span>
+          <Summary
+            e={e}
+            title={
+              <span className="identity">
+                <Link v={v} id={e.id} />
+              </span>
+            }
+          />
+        </>
+      );
     const id = e.performer ?? e.group ?? e.company;
     return (
       <>

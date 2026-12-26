@@ -41,7 +41,10 @@ export function Recruitment({
   const [notice, say] = useState("");
   const { events, preview } = v.recruitment;
   const event = events.find((e) => e.id === eventId);
-  if (event) return <Report key={event.id} e={event} busy={busy} send={send} />;
+  if (event)
+    return (
+      <Report today={v.date} key={event.id} e={event} busy={busy} send={send} />
+    );
   const active = events.find((e) => !e.closed);
   const reports = events.filter((e) => e.closed);
   const pending = v.tasks.filter(
@@ -183,10 +186,12 @@ export function Recruitment({
                 確認後立即扣除 {amount(q.fee)}，於 {gameDateText(q.due)}{" "}
                 提供候選人報告。
               </p>
-              <button disabled={busy || !!q.error} onClick={start}>
-                確認扣款
-              </button>
-              <button onClick={() => ask(false)}>取消</button>
+              <div className="stopActions">
+                <button onClick={() => ask(false)}>取消</button>
+                <button disabled={busy || !!q.error} onClick={start}>
+                  確認扣款
+                </button>
+              </div>
             </Modal>
           )}
         </section>

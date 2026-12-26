@@ -71,7 +71,7 @@ test("週月邊界、恢復、另存、舊分頁及 JSON 獨立副本", async ({
   await other.goto("./");
   await button(other, "繼續遊戲").click();
   await other.locator(".datebar").waitFor();
-  await button(page, "推進至下週").click();
+  await button(page, "推進至下週日").click();
   await expect(page.locator(".datebar time")).toContainText("2020.02.02", {
     timeout: 15000,
   });
@@ -223,8 +223,9 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
   await button(page, "載入遊戲").click();
   const card = page.locator("article").first();
   await card.getByText("更多操作").click();
-  page.once("dialog", (d) => d.accept("自訂名稱"));
   await card.getByText("重新命名").click();
+  await page.getByLabel("存檔名稱", { exact: true }).fill("自訂名稱");
+  await page.getByRole("button", { name: "確認重新命名", exact: true }).click();
   await expect(card).toContainText("自訂名稱");
   expect((await index(page)).find((x) => x.id === s.id)?.current.company).toBe(
     "月光",
@@ -232,8 +233,8 @@ test("拒絕損毀與未來版本、空間不足回滾、容量競爭及刪除",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  page.once("dialog", (d) => d.accept());
   await card.getByText("刪除存檔").click();
+  await page.getByRole("button", { name: "確認刪除", exact: true }).click();
   await expect(page.locator("article")).toHaveCount(19);
   await button(other, "推進一日").click();
   await expect(other.getByRole("alert")).toContainText("已刪除");
@@ -395,7 +396,7 @@ test("三月手動快照、繼續、切換前另存與重新確認", async ({ pa
   await button(page, "讀取存檔").click();
   const date = page.locator(".datebar time");
   const week = async (day: string) => {
-    await button(page, "推進至下週").click();
+    await button(page, "推進至下週日").click();
     await expect(date).toContainText("2020.03." + day);
   };
   await week("01");
@@ -470,7 +471,7 @@ test("舊索引遷移保留可匯出的上一份世界且可重入", async ({ pa
   await page.goto("./");
   await upload(page, world());
   await button(page, "讀取存檔").click();
-  await button(page, "推進至下週").click();
+  await button(page, "推進至下週日").click();
   await expect(page.locator(".datebar time")).toContainText("2020.01.12");
   await page.locator(".backhome").click();
   await expect(button(page, "繼續遊戲")).toBeVisible();
@@ -514,8 +515,8 @@ test("舊索引遷移保留可匯出的上一份世界且可重入", async ({ pa
   expect(data.world.gameDate).toBe("2020-01-05");
   await upload(page, { ...data, gameVersion: "0.1.5.1" });
   await expect(page.locator("article")).toHaveCount(2);
-  page.once("dialog", (d) => d.accept());
   await button(page, "清除舊版備份").click();
+  await page.getByRole("button", { name: "確認清除", exact: true }).click();
   await expect(page.getByText("舊版備份待處理")).toHaveCount(0);
   expect((await index(page)).find((x) => x.id === s.id)?.manual).toEqual(
     s.current,
@@ -533,7 +534,7 @@ test("四個實體快照上限及時間線切換交易回滾", async ({ page }) 
   await upload(page, w);
   await button(page, "讀取存檔").click();
   for (const day of ["02", "03", "04"]) {
-    await button(page, day === "02" ? "推進至下週" : "推進一日").click();
+    await button(page, day === "02" ? "推進至下週日" : "推進一日").click();
     await expect(page.locator(".datebar time")).toContainText("2020.02." + day);
   }
   const [s] = await index(page);

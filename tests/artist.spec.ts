@@ -278,12 +278,38 @@ for (const width of [320, 768, 1440])
         ]) {
           await go(route);
           const item = page.locator(selector).first();
-          await expect(item.locator(".avatar")).toHaveCSS("width", "64px");
+          await expect(item.locator(".avatar")).toHaveCSS(
+            "width",
+            selector === ".trainee" ? "72px" : "64px",
+          );
           expect(
             await item.evaluate(
               (n) =>
                 n.scrollWidth <= n.clientWidth &&
                 document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBeTruthy();
+          await (selector === ".trainee" ? item.locator("a") : item).click();
+          const header = page.locator(".personHeader");
+          await expect(header.locator(".avatar")).toHaveCSS("width", "96px");
+          await expect(
+            page.locator(".content dl dt").getByText("國籍", { exact: true }),
+          ).toBeVisible();
+          if (selector === ".trainee") {
+            const tabs = page.locator(".personTabs button");
+            await expect(tabs).toHaveCount(12);
+            for (const t of await tabs.all()) {
+              await t.click();
+              await expect(t).toHaveAttribute("aria-pressed", "true");
+              await expect(t).toBeInViewport({ ratio: 0.98 });
+            }
+          } else {
+            await header.locator("a").click();
+            await expect(item).toBeVisible();
+          }
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
             ),
           ).toBeTruthy();
         }

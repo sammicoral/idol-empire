@@ -124,7 +124,7 @@ for (const [i, s] of scenarios.entries()) {
         .evaluate((el) => el.getBoundingClientRect().top),
     ).toBeLessThan(2);
     await expect(
-      page.getByRole("button", { name: /推進至下週/ }),
+      page.getByRole("button", { name: /推進至下週日/ }),
     ).toBeEnabled();
     await expect(
       page.getByRole("button", { name: "推進一日", exact: true }),

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useVisitState } from "./visit";
 import { CEOForm } from "./CEO";
 import { Releases } from "./Releases";
@@ -15,6 +16,15 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
     "tab",
     e.kind === "公司" ? "基本資料" : "總覽",
   );
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const button = strip.current?.querySelector("button[aria-pressed=true]");
+    if (!button || !strip.current) return;
+    const a = button.getBoundingClientRect(),
+      b = strip.current.getBoundingClientRect();
+    strip.current.scrollLeft +=
+      Math.min(0, a.left - b.left) + Math.max(0, a.right - b.right);
+  }, [tab]);
   const owned = e.id === v.owner;
   const related = (list: string) =>
     v.lists[list].filter((x) => x.company === e.id);
@@ -226,19 +236,86 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             "活動",
             "職涯紀錄",
           ];
+  const trainee = e.kind === "練習生",
+    artist = e.kind === "藝人",
+    person = trainee || artist;
+  const primary = ["總覽", "能力值", "作品"].filter((t) => tabs.includes(t));
+  const extra = artist ? tabs.filter((t) => !primary.includes(t)) : [];
+  const buttons = (items: string[]) =>
+    items.map((t) => (
+      <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
+        {t}
+      </button>
+    ));
+  const facts = person
+    ? Object.fromEntries(
+        Object.entries(e.facts ?? {}).filter(
+          ([k]) => !["性別", "背景", "原文姓名"].includes(k),
+        ),
+      )
+    : e.facts;
   return (
     <>
-      <div className="identity profileIdentity">
-        <Avatar item={e} />
-        {e.kind} · {e.tag}
+      {person ? (
+        <div className="profileIdentity personHeader pageTitle">
+          <Avatar item={e} />
+          <div>
+            <div className="titleWithGrade">
+              <h2>{trainee ? (e.legal ?? e.name) : e.name}</h2>
+              <GradeBadge item={e} />
+              {trainee && e.editable && (
+                <NameEditor key={e.id} id={e.id} before={e.editable} />
+              )}
+            </div>
+            {artist && e.legal && e.legal !== e.name && <div>{e.legal}</div>}
+            <div>
+              {[e.facts?.性別, e.age + " 歲", e.facts?.背景 || "背景未記錄"]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+            {trainee ? (
+              <>
+                <div>練習生 · {e.tag}</div>
+                <div>
+                  練習{" "}
+                  {e.trainingMonths == null
+                    ? "未有資料"
+                    : e.trainingMonths + " 個月"}
+                </div>
+              </>
+            ) : (
+              <div>
+                {e.group ? (
+                  <>
+                    <Link id={e.group} v={v} /> 成員
+                    {e.soloCompany && " · 獨唱藝人"}
+                  </>
+                ) : (
+                  e.tag
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="identity profileIdentity">
+          <Avatar item={e} />
+          {e.kind} · {e.tag}
+        </div>
+      )}
+      <div
+        ref={trainee ? strip : undefined}
+        className={
+          person ? "chips personTabs" + (artist ? " primaryTabs" : "") : "chips"
+        }
+      >
+        {buttons(artist ? primary : tabs)}
       </div>
-      <div className="chips">
-        {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
+      {!!extra.length && (
+        <div ref={strip} className="chips personTabs">
+          {buttons(extra)}
+        </div>
+      )}
       {tab === "能力值" && e.skills ? (
         <Fields
           values={{
@@ -271,21 +348,14 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                     成員人數: e.members.length + " 人",
                   }
                 : {
-                    本名: (
-                      <>
-                        {e.legal ?? e.name}
-                        {e.editable && (
-                          <NameEditor
-                            key={e.id}
-                            id={e.id}
-                            before={e.editable}
-                          />
-                        )}
-                      </>
-                    ),
+                    ...(person
+                      ? e.facts?.原文姓名
+                        ? { 原文姓名: e.facts.原文姓名 }
+                        : {}
+                      : { 本名: e.legal ?? e.name, 年齡: e.age + " 歲" }),
                     所屬公司: e.company && <Link id={e.company} v={v} />,
                     生日: e.birth,
-                    年齡: e.age + " 歲",
+
                     國籍: e.nationality ?? "未有資料",
                     狀態: e.archived
                       ? e.tag === "已退役 Solo"
@@ -314,26 +384,23 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                           ...(!e.archived
                             ? { 出道年資: tenure(e.date, v.date) }
                             : {}),
-                          團體: e.group ? (
-                            <Link id={e.group} v={v} />
-                          ) : (
-                            "獨唱藝人"
-                          ),
                         }
                       : {}),
                     ...(e.training || e.kind === "練習生"
                       ? {
                           培訓開始: e.training,
-                          訓練期間: e.training
-                            ? months(
-                                e.training,
-                                e.kind === "藝人" ? e.date : v.date,
-                              ) + " 個月"
-                            : "未有資料",
+                          ...(!trainee && {
+                            訓練期間: e.training
+                              ? months(
+                                  e.training,
+                                  e.kind === "藝人" ? e.date : v.date,
+                                ) + " 個月"
+                              : "未有資料",
+                          }),
                         }
                       : {}),
                   }),
-              ...e.facts,
+              ...facts,
               ...(e.members && e.company
                 ? { 所屬公司: <Link id={e.company} v={v} /> }
                 : {}),

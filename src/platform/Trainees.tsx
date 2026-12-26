@@ -104,12 +104,21 @@ export function TraineeFilters({
   );
 }
 
-export function Summary({ e, role }: { e: Entry; role?: "cell" }) {
+export function Summary({
+  e,
+  role,
+  title,
+}: {
+  title?: React.ReactNode;
+  e: Entry;
+  role?: "cell";
+}) {
   const [open, set] = useVisitState("skills:" + e.id, false);
   return (
     <>
       <span role={role}>
-        {[e.facts?.性別, e.age + " 歲", e.nationality ?? e.facts?.背景]
+        {title}
+        {[e.facts?.性別, e.age + " 歲", e.facts?.背景]
           .filter(Boolean)
           .join(" · ")}
         <br />

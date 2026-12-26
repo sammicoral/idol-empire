@@ -32,6 +32,8 @@ type Entry = {
   overall: Range;
   focus?: Range;
   estimates: Record<number, Range>;
+  reviewBounds?: Record<number, Range>;
+  evaluator?: { id: keyof World["people"]; name: string };
   grades: string[];
   log: Record<string, string>;
   retry?: string;
@@ -60,6 +62,7 @@ export type Process = {
   active?: string;
   end?: string;
   manager?: number;
+  managerId?: Recruitment["supervisorId"];
   accompany?: boolean;
   result?: string;
   deadline?: string;
@@ -171,7 +174,12 @@ export function screen(w: World, r: Recruitment, e: Audition): Process {
       log: {},
     };
   }
-  return { entries, manager, popup: "初步篩選報告" };
+  return {
+    entries,
+    manager,
+    managerId: manager === undefined ? undefined : r.supervisorId,
+    popup: "初步篩選報告",
+  };
 }
 function options(a: Entry, p: Process, t: Talent) {
   const performed = actions.表演.some((k) => a.log[k]);
@@ -183,7 +191,7 @@ function options(a: Entry, p: Process, t: Talent) {
       if (k === "展示創作作品" && t.creation === null) return false;
       if (actions.徵詢意見.includes(k)) return p.accompany;
       if (k === "面對失誤的反應") return a.mistake;
-      if (k === "個人魅力") return performed;
+      if (k === "個人魅力" || k === "肢體語言") return true;
       if (k === "個性與態度") return asked;
       return !actions.觀察.includes(k) || asked || performed;
     });
@@ -256,14 +264,14 @@ function evidence(w: World, e: Audition, id: string, action: string) {
       Math.min(100 - width, Math.round(list[i] - width * offset)),
     );
     a.estimates[i] = combine(
-      a.estimates[i],
+      a.reviewBounds?.[i] ?? a.estimates[i],
       [low, low + width],
       a.lowest?.[i],
       list[i],
     );
   }
   if (valid) refine(3, performed);
-  if (a.log.個人魅力) refine(4, performed + 1 + Number(!!a.log.肢體語言));
+  refine(4, performed + Number(!!a.log.個人魅力) + Number(!!a.log.肢體語言));
 }
 
 function act(w: World, e: Audition, id: string, k: string) {
@@ -413,6 +421,8 @@ function act(w: World, e: Audition, id: string, k: string) {
       const low = priorScores(a)[i] ?? v;
       const width = managerWidth(x);
       const review = observed(v, low, width, int(0, 10000) / 10000);
+      // Keep the original opinion separate from the six-point display floor.
+      if (i === 3 || i === 4) (a.reviewBounds ??= {})[i] = review;
       a.estimates[i] = combine(a.estimates[i], review, low, v);
     });
     a.log[k] = "已補充個別能力區間";
@@ -543,39 +553,50 @@ export function recommend(
         ? Math.min(...core) >= 55
         : strongest >= 75 || (future >= 80 && strongest >= 60));
   const pass = score >= 70 || borderline || !!exception;
-  const why =
-    score >= 70
-      ? "整體評估符合培育條件"
-      : borderline
-        ? directed
-          ? "專項能力符合方向"
-          : balanced
-            ? "各項基本功均衡"
-            : strongest >= 75
-              ? "表演強項鮮明"
-              : "具備發展潛力及表演基礎"
-        : exception ||
-          (directed && specialty < 70
-            ? "指定專項尚未充分展現，綜合表現亦未達要求"
-            : future >= 80
-              ? "雖具發展潛力，目前整體表現仍未達要求"
-              : "現階段的綜合表現仍未達本次要求");
-  const weak = core.indexOf(Math.min(...core));
+  const best = skills[core.indexOf(strongest)];
+  const weak = skills[core.indexOf(Math.min(...core))];
+  const growth = skills[potential.indexOf(Math.max(...potential))];
+  const focusSkill = directed ? skills[target] : best;
+  const concern =
+    directed && specialty < 70
+      ? focusSkill + "還沒展現出這次招募需要的穩定度"
+      : balanced
+        ? weak + "的基礎還需要加強，幾項表演尚未兼顧"
+        : "目前的表演還不足以支持下一階段的培訓";
+  const upside = Math.max(...potential) >= 80 ? growth + "有發展空間" : "";
+  if (!pass)
+    return {
+      pass,
+      comment:
+        (upside ? upside + "，但" : "") +
+        concern +
+        "，暫不建議簽約。可以先打好" +
+        (directed && specialty < 70 ? focusSkill : weak) +
+        "基礎再試。",
+    };
+  const reason =
+    score < 70 && !borderline && exception
+      ? exception
+      : directed && specialty >= 70
+        ? focusSkill + "的表現符合這次招募方向"
+        : balanced && Math.min(...core) >= 55
+          ? "四項表演都有一定基礎，可以嘗試不同位置"
+          : strongest >= 75
+            ? best + "是目前最突出的強項"
+            : strongest >= 60
+              ? best + "已具備一定基礎"
+              : looks >= 85 && mid[4] >= 65
+                ? "外貌和舞台吸引力值得留意"
+                : upside || best + "可以作為培訓的起點";
   const advice =
-    core[weak] < 40 ? "後續需要加強" + skills[weak] + "基礎。" : "";
-  const verdict =
-    score >= 85
-      ? "強烈推薦錄取"
-      : score >= 78
-        ? "推薦錄取"
-        : score >= 70
-          ? "一般錄取"
-          : borderline
-            ? "酌情錄取"
-            : exception
-              ? "特殊錄取"
-              : "本次不建議錄取";
-  return { pass, comment: why + "，" + verdict + "。" + advice };
+    Math.min(...core) < 45
+      ? "建議安排培訓，先補強" + weak + "。"
+      : upside && reason !== upside
+        ? upside + "，值得繼續培養。"
+        : "建議從" +
+          (directed && specialty >= 70 ? focusSkill : best) +
+          "開始培養。";
+  return { pass, comment: reason + "。" + advice };
 }
 function reconcile(w: World, id: string, a: Entry) {
   const talent = w.recruitment!.candidates[id];
@@ -617,6 +638,19 @@ function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
       t.skills[4],
       attitude,
     );
+    const manager = p.managerId && w.people[p.managerId];
+    if (
+      p.manager !== undefined &&
+      manager &&
+      Object.values(w.contracts).some(
+        (c) =>
+          c.personId === manager.id &&
+          c.companyId === e.companyId &&
+          c.kind === "staff" &&
+          c.status === "active",
+      )
+    )
+      a.evaluator = { id: manager.id, name: manager.legalName };
     a.pass = decision.pass;
     a.log[
       p.manager === undefined ? "部門基礎代辦（潛力僅供粗估）" : "主管綜合評語"
@@ -1107,6 +1141,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     interest: weights,
     prepared: _prepared,
     lowest: _lowest,
+    reviewBounds: _bounds,
     slip: _slip,
     publicCurve: _curve,
     ...safe
@@ -1118,7 +1153,12 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
       log: p?.active === t.id ? a.log : {},
       comment:
         p?.result && a.personal === false
-          ? (a.log.主管綜合評語 ?? a.log["部門基礎代辦（潛力僅供粗估）"])
+          ? (
+              a.log.主管綜合評語 ?? a.log["部門基礎代辦（潛力僅供粗估）"]
+            )?.replace(
+              /，(?:一般|酌情|特殊|強烈推薦|推薦)錄取。/g,
+              "，建議培養。",
+            )
           : undefined,
       hasCreation:
         awaitingResult || p?.active === t.id || a.pass !== undefined

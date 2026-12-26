@@ -146,7 +146,7 @@ export function TimeBar({
       </time>
       <div className="timeActions">
         {waiting ? (
-          ["推進一日", "推進至下週"].map((label) => (
+          ["推進一日", "推進至下週日"].map((label) => (
             <button key={label} className="lockedTime" disabled>
               <Lock size={14} />
               {label}
@@ -163,7 +163,7 @@ export function TimeBar({
               onClick={() => run("week")}
             >
               <ChevronsRight size={16} />
-              推進至下週
+              推進至下週日
             </button>
           </>
         )}

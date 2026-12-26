@@ -66,6 +66,7 @@ export type Audition = Options & {
 export type Talent = ReturnType<typeof talent> & { trainedOn?: string };
 export type Recruitment = {
   supervisor?: number;
+  supervisorId?: keyof World["people"];
   month: string;
   pool: Talent[];
   candidates: Record<string, Talent>;
@@ -576,6 +577,7 @@ export function recruitmentView(w: World) {
               name: t.legal,
               gender: t.identity.gender,
               nationality: t.identity.nationality,
+              background: t.identity.background,
               residence: t.residence,
               birth: t.birth,
               age: age(t.birth, e.due),

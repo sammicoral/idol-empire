@@ -58,6 +58,12 @@ export function Library({
     [info, say] = useState(session?.notice ?? ""),
     [working, setWorking] = useState(false),
     [target, ask] = useState<Target>();
+  const [operation, setOperation] = useState<{
+    slot: Save;
+    type: "clearLegacy" | "delete" | "rename";
+    title: string;
+    text: string;
+  }>();
   const [rollback, confirmLoad] = useState<Target>();
   const input = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(!session);
@@ -145,6 +151,49 @@ export function Library({
   }
   return (
     <section className="shelf">
+      {operation && (
+        <Modal title={operation.title} close={() => setOperation(undefined)}>
+          <form
+            className="saveQuestion"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const { slot, type } = operation;
+              const value = String(
+                new FormData(event.currentTarget).get("name") ?? "",
+              );
+              setOperation(undefined);
+              void act(() =>
+                type === "rename"
+                  ? manage(slot, type, value)
+                  : manage(slot, type),
+              );
+            }}
+          >
+            {operation.type === "rename" ? (
+              <input
+                aria-label="存檔名稱"
+                name="name"
+                defaultValue={operation.text}
+              />
+            ) : (
+              <p>{operation.text}</p>
+            )}
+            <div className="stopActions">
+              <button type="button" onClick={() => setOperation(undefined)}>
+                取消
+              </button>
+              <button type="submit" disabled={busy}>
+                確認
+                {operation.type === "rename"
+                  ? "重新命名"
+                  : operation.type === "delete"
+                    ? "刪除"
+                    : "清除"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       <div className="heading">
         {back && <button onClick={back}>← 返回</button>}
         <strong>
@@ -366,12 +415,14 @@ export function Library({
                         匯出舊版備份
                       </button>
                       <button
-                        onClick={() => {
-                          if (
-                            confirm("確定已另行保存？清除後無法復原舊版備份。")
-                          )
-                            void act(() => manage(s, "clearLegacy"));
-                        }}
+                        onClick={() =>
+                          setOperation({
+                            slot: s,
+                            type: "clearLegacy",
+                            title: "清除舊版備份",
+                            text: "確定已另行保存？清除後無法復原舊版備份。",
+                          })
+                        }
                       >
                         清除舊版備份
                       </button>
@@ -381,10 +432,14 @@ export function Library({
                     <summary>更多操作</summary>
                     <p>複製與匯出使用手動存檔。</p>
                     <button
-                      onClick={() => {
-                        const n = prompt("重新命名存檔", s.name);
-                        if (n !== null) act(() => manage(s, "rename", n));
-                      }}
+                      onClick={() =>
+                        setOperation({
+                          slot: s,
+                          type: "rename",
+                          title: "重新命名存檔",
+                          text: s.name,
+                        })
+                      }
                     >
                       重新命名
                     </button>
@@ -402,18 +457,19 @@ export function Library({
                     )}
                     <button
                       disabled={active}
-                      onClick={() => {
-                        if (
-                          confirm(
+                      onClick={() =>
+                        setOperation({
+                          slot: s,
+                          type: "delete",
+                          title: "刪除存檔",
+                          text:
                             "確定永久刪除「" +
-                              s.name +
-                              "」（" +
-                              c.company +
-                              "）及所有專屬備份？",
-                          )
-                        )
-                          act(() => manage(s, "delete"));
-                      }}
+                            s.name +
+                            "」（" +
+                            c.company +
+                            "）及所有專屬備份？",
+                        })
+                      }
                     >
                       刪除存檔
                     </button>

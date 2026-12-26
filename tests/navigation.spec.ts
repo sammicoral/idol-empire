@@ -18,7 +18,7 @@ test("最窄手機逐頁檢查功能入口、未開放提示及固定工具列",
   await expect(page.locator("dialog .sideLinks a")).toHaveCount(pages.length);
   await page.getByLabel("關閉").click();
   const bar = page.locator(".datebar");
-  const week = bar.getByRole("button", { name: "推進至下週", exact: true });
+  const week = bar.getByRole("button", { name: "推進至下週日", exact: true });
   const day = bar.getByRole("button", { name: "推進一日", exact: true });
   for (const name of [...pages, "全站搜尋"]) {
     if (name === "返回主選單") continue;
