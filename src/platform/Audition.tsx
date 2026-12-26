@@ -770,23 +770,24 @@ export function Report({
                     </button>
                   </div>
                 </>
-              ) : (
-                (e.scheduled ? e.remainingPersonal : left.length > 0) && (
-                  <button
-                    disabled={busy}
-                    onClick={() => run({ type: "delegate" })}
-                  >
-                    剩餘試鏡轉交部門
-                  </button>
-                )
-              )}
+              ) : null}
             </>
           )}
-          {!preview && !!e.assignable.length && (
-            <button className="adjustButton" onClick={() => edit(true)}>
-              調整試鏡安排
-            </button>
-          )}
+          <div className="scheduleControls">
+            {!e.legacy &&
+              !plan &&
+              (e.scheduled ? e.remainingPersonal : left.length > 0) && (
+                <button
+                  disabled={busy}
+                  onClick={() => run({ type: "delegate" })}
+                >
+                  剩餘試鏡轉交部門
+                </button>
+              )}
+            {!preview && !!e.assignable.length && (
+              <button onClick={() => edit(true)}>調整試鏡安排</button>
+            )}
+          </div>
           {editing && (
             <Modal title="調整試鏡安排" focusTitle close={closeEdit}>
               <section className="rosterDialog">
