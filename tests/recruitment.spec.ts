@@ -261,7 +261,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByRole("button", { name: "讀取存檔" }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate((h) => (location.hash = h), href("練習生"));
-  await page.getByText("招募中心 →").click();
+  await page.getByText("招募中心").click();
   await page.getByRole("button", { name: "公開選秀" }).click();
   await page.getByLabel("原居住地區").selectOption({ label: "海外" });
   await page.getByLabel("活動規模").selectOption({ label: "中型" });
@@ -378,6 +378,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   const show = await open("要求表演");
   await show.getByText("歌唱表演", { exact: true }).click();
   await expect(dialog.locator(".latest")).toContainText("歌唱表演");
+  await expect(dialog.locator(".latest .perfRow").first()).toContainText(
+    /歌唱.*分/,
+  );
   await open("提問");
   await questions.getByText("自身優勢", { exact: true }).click();
   const latest = dialog.locator(".latest");
@@ -493,8 +496,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   }
   await expect(page.locator(".datebar time")).toContainText("2020.01.13");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByText("委派剩餘候選人").click();
-  await expect(page.getByText("委派剩餘候選人")).toHaveCount(0);
+  await page.getByText("剩餘試鏡轉交部門").click();
+  await expect(page.getByText("剩餘試鏡轉交部門")).toHaveCount(0);
   const adjust = page.getByText("調整試鏡安排", { exact: true });
   await adjust.click();
   await expect(dialog.locator("h4").first()).toContainText("今日");
@@ -506,7 +509,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await dialog.getByRole("checkbox").first().check();
   await dialog.getByText("改為親自試鏡（1）").click();
   await expect(page.locator(".lockedTime")).toHaveCount(2);
-  await page.getByText("委派剩餘候選人").click();
+  await page.getByText("剩餘試鏡轉交部門").click();
   await page.getByRole("button", { name: "推進至下週日" }).click();
   await expect(dialog).toHaveAccessibleName("時間推進已中斷");
   await expect(dialog).toContainText("試鏡結果");
@@ -965,7 +968,7 @@ test("匯入 V0.2.1.2 待回覆邀約保留舊紀錄", async ({ page }) => {
     id,
   );
   expect(log).toEqual(entries[id].log);
-  await expect(card).toContainText("仍在考慮");
+  await expect(card).toContainText("猶豫");
 });
 
 test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽", () => {

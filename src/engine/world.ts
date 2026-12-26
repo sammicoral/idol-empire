@@ -488,7 +488,8 @@ export function generate(setup: Setup, seed: number): World {
         name,
         date,
         gender,
-        grade,
+        // Preserve pre-2020 roster, catalogue and market inputs.
+        name === "BTS" ? "SSS" : grade,
         fandom,
         activity,
         tags,
@@ -779,6 +780,13 @@ export function generate(setup: Setup, seed: number): World {
   catalogue(w, acts, int);
   if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");
   historicalHits(w, acts);
+  // Apply the opening rank only after historical generation, never on load.
+  const opening = core.find((c) => c[1] === "BTS")!;
+  const bts = Object.values(w.groups).find(
+    (g) => g.name === opening[1],
+  )!.brand!;
+  bts.grade = opening[4];
+  bts.gradeStep = 99;
   w.rngState = state();
   initializeNPC(w);
   w.recruitment ??= initializeRecruitment(w);

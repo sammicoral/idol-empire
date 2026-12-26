@@ -114,6 +114,8 @@ export function validateContent(w: World) {
     const b = g.brand!,
       members = g.membershipIds.map((id) => w.memberships[id]);
     const spec = core.find((c) => c[1] === g.name);
+    const legacyBts =
+      g.name === "BTS" && b?.gradeStep === undefined && b?.grade === "SSS";
     verify(
       b &&
         b.generation === era(+g.debutOn.slice(0, 4)) &&
@@ -128,7 +130,12 @@ export function validateContent(w: World) {
     register(g.name);
     register(b.fandom);
     verify(
-      grades.includes(b.grade) && (b.grade === "SSS") === (spec?.[4] === "SSS"),
+      grades.includes(b.grade) &&
+        (b.grade !== "SSS" || legacyBts) &&
+        (b.gradeStep === undefined ||
+          (Number.isInteger(b.gradeStep) &&
+            b.gradeStep >= 0 &&
+            b.gradeStep <= 99)),
       g.name + " 初始等級",
     );
     if (b.disbandedOn)
@@ -146,10 +153,11 @@ export function validateContent(w: World) {
         g.companyId === "company-" + spec[0] &&
           g.debutOn === spec[2] &&
           b.gender === spec[3] &&
-          b.grade ===
-            (w.worldContentVersion === "0.1.3.5"
-              ? spec[4]
-              : (priorGrades[g.name] ?? spec[4])) &&
+          (legacyBts ||
+            b.grade ===
+              (w.worldContentVersion === "0.1.3.5"
+                ? spec[4]
+                : (priorGrades[g.name] ?? spec[4]))) &&
           b.fandom === spec[5] &&
           activity(b.activity) === activity(spec[6]) &&
           same(b.concepts, spec[7]) &&

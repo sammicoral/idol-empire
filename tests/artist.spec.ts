@@ -134,7 +134,7 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
       /potentialBySkill|stressTolerance/,
     );
     for (const [title, grade, shares] of [
-      ["BTS", "SSS", [13, 12, 12, 11, 15, 19, 18]],
+      ["BTS", "SS", [13, 12, 12, 11, 15, 19, 18]],
       ["TWICE", "SS", [14, 8, 12, 14, 11, 10, 8, 8, 15]],
     ] as const) {
       const group = v.lists.團體資料庫.find((g) => g.name === title)!;

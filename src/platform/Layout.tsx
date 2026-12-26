@@ -18,6 +18,8 @@ import {
   Wallet,
   Ellipsis,
   ChevronDown,
+  UserPlus,
+  ArrowRight,
   ArrowLeft,
 } from "lucide-react";
 import { Swatches } from "../ui/Swatches";
@@ -191,7 +193,11 @@ export function Layout({
     if (page === "練習生")
       return (
         <>
-          <a href={href("人才招募")}>招募中心 →</a>
+          <a className="recruitEntry" href={href("人才招募")}>
+            <UserPlus size={19} aria-hidden />
+            招募中心
+            <ArrowRight size={18} aria-hidden />
+          </a>
           <Directory page={page} v={v} prefs={prefs} change={change} />
         </>
       );

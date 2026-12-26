@@ -250,7 +250,10 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
   const facts = person
     ? Object.fromEntries(
         Object.entries(e.facts ?? {}).filter(
-          ([k]) => !["性別", "背景", "原文姓名"].includes(k),
+          ([k]) =>
+            !["性別", "背景", "原文姓名", "出生地／成長地", "母語"].includes(
+              k,
+            ) && !(trainee && k === "定位"),
         ),
       )
     : e.facts;
@@ -357,6 +360,10 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                     生日: e.birth,
 
                     國籍: e.nationality ?? "未有資料",
+                    ...(person && {
+                      "出生地／成長地": e.facts?.["出生地／成長地"],
+                      母語: e.facts?.母語,
+                    }),
                     狀態: e.archived
                       ? e.tag === "已退役 Solo"
                         ? "已退役"

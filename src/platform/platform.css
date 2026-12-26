@@ -1847,9 +1847,47 @@
   padding: 0;
   line-height: 1.25;
 }
-.platform .recruit button.adjustButton {
-  display: block;
+.platform .recruitEntry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
+  height: 44px;
+  background: var(--accent);
+  color: var(--panel);
+  border-radius: 10px;
+  font-weight: 650;
+}
+.pageTitle:has(+ .recruitEntry) {
+  margin-bottom: 6px;
+}
+.recruitEntry + .filters {
+  margin-top: 8px;
+}
+.recruitEntry + .filters .query {
+  flex-basis: 100%;
+}
+.recruit .scheduleControls:empty {
+  display: none;
+}
+.recruit .scheduleControls {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+.recruit .channels.auditionSort:has(+ .scheduleControls) {
+  margin-bottom: 0;
+}
+.platform .recruit .scheduleControls button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: clamp(12px, 3.7vw, 15px);
+  padding: 0 2px;
+  margin: 0;
+  height: 44px;
+  background: transparent;
   text-align: center;
   min-height: 44px;
   color: var(--accent);
@@ -2017,4 +2055,29 @@ body:has(dialog[open]) {
 }
 .platform .entity.trainee .identity a {
   position: static;
+}
+.performanceLines {
+  line-height: 1.45;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+}
+.perfRow {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.perfRow span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.perfRow strong:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.perfExtra:not(.perfExtra + .perfExtra) {
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+  padding-top: 5px;
 }

@@ -216,7 +216,13 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     ).toHaveCount(1);
     await page.getByText("清除篩選").click();
     await page.getByLabel("團體性別").selectOption("男團");
-    await page.locator('select[aria-label="人氣等級"]').selectOption("SSS");
+    await expect(
+      page
+        .locator('select[aria-label="人氣等級"] option')
+        .filter({ hasText: "SSS" }),
+    ).toHaveCount(0);
+    await page.locator('select[aria-label="人氣等級"]').selectOption("SS");
+    await page.getByLabel("搜尋名稱").fill("BTS");
     await page.locator(".groupFilters summary").click();
     await expect(page.locator(".entity")).toHaveCount(1);
     await fits();
