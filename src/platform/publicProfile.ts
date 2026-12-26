@@ -77,9 +77,8 @@ export function publicProfile(
       own && profile
         ? strength(profile.skills, { ...profile, actualLooks: body.actual })
         : undefined,
-    skills: profile
-      ? { ...effective(profile.skills, profile), 外貌: body.text }
-      : undefined,
+    skills: profile ? effective(profile.skills, profile) : undefined,
+    appearanceText: profile ? String(body.text) : undefined,
     actualLooks: profile ? body.actual : undefined,
     keywords: [
       p.legalName,

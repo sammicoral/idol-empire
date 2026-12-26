@@ -223,7 +223,43 @@ test("安全停止、跨年提醒一次且不退訓", () => {
   expect(
     new Set(restarted.clock!.reminders.map((r) => r.personId + r.days)),
   ).toHaveProperty("size", 36);
-  expect(restarted.people).toBe(w.people);
+  for (const person of Object.values(w.people))
+    expect(restarted.people[person.id]).toEqual(person);
+  for (const c of Object.values(w.contracts).filter(
+    (c) => c.kind === "trainee",
+  ))
+    expect(restarted.contracts[c.id]).toEqual(c);
+  const additions = Object.values(restarted.people).filter(
+    (p) => !w.people[p.id],
+  );
+  expect(additions.length).toBeGreaterThan(0);
+  for (const p of additions) {
+    expect(p.roles).toEqual(["trainee"]);
+    const contracts = Object.values(restarted.contracts).filter(
+      (c) => c.personId === p.id,
+    );
+    expect(contracts).toHaveLength(1);
+    const [c] = contracts;
+    expect(c.companyId).not.toBe(w.playerCompanyId);
+    expect(c.kind).toBe("trainee");
+    const event = restarted.recruitment!.events.find(
+      (e) => e.id === c.terms?.source,
+    )!;
+    expect(event.companyId).toBe(c.companyId);
+    expect(["星探發掘", "自主報名"]).toContain(event.source);
+    expect(event.process!.entries[p.id].offer).toMatchObject({
+      reply: "接受",
+      due: c.startOn,
+    });
+    expect(
+      restarted.intake!.reports.some(
+        (l) =>
+          l.event === event.id &&
+          l.company === c.companyId &&
+          l.talent === p.id,
+      ),
+    ).toBe(true);
+  }
   validate(restarted);
 });
 test("V0.1.3.5 舊檔讀取及跨週", () => {

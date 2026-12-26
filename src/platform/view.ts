@@ -40,7 +40,8 @@ export interface Entry {
   facts?: Facts;
   keywords?: string;
   grade?: Grade;
-  skills?: Facts;
+  skills?: Record<string, number>;
+  appearanceText?: string;
   nationality?: string;
   legal?: string;
   archived?: boolean;

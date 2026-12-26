@@ -1,3 +1,4 @@
+import { plusDays } from "../src/engine/calendar";
 import { resolveSigning, signingDeadline } from "../src/engine/signingDeadline";
 import {
   interview,
@@ -81,12 +82,19 @@ test("地區費率、大小場額度、跨季與跨年按開始日期", () => {
       expect(() => launch(paid, { ...o, size: "大型" })).toThrow("進行中");
       const d = begin(paid, "week");
       runner(d)(7);
-      const count = d.recruitment!.events.at(-1)!.candidateIds!.length;
+      const key = paid.recruitment!.events.find(
+        (e) =>
+          !e.source &&
+          e.companyId === w.playerCompanyId &&
+          e.start === start &&
+          e.size === size,
+      )!.id;
+      const count = d.recruitment!.events.find((e) => e.id === key)!
+        .candidateIds!.length;
       expect(count).toBeGreaterThanOrEqual(sizes[size].min);
       expect(count).toBeLessThanOrEqual(sizes[size].max);
       validate(d);
       expect(quote(d, o).error).toContain("進行中");
-      const key = d.recruitment!.events.at(-1)!.id;
       next = command(command(d, key, { type: "dismiss" }), key, {
         type: "plan",
         personal: [],
@@ -99,7 +107,7 @@ test("地區費率、大小場額度、跨季與跨年按開始日期", () => {
       }
       next = command(next, key, { type: "dismiss" });
       for (const [id, a] of Object.entries(
-        next.recruitment!.events.at(-1)!.process!.entries,
+        next.recruitment!.events.find((e) => e.id === key)!.process!.entries,
       ))
         if (a.pass) next = command(next, key, { type: "waive", id });
       validate(next);
@@ -1384,7 +1392,14 @@ test("報名抽樣固定且不讀實力，名單不足時不補人", () => {
       ),
     ).toEqual(ids);
   }
-  base.recruitment!.pool = domestic.slice(0, 2);
+  // Only two domestic candidates remain eligible. Reports must retain their references.
+  for (const t of domestic.slice(2)) t.until = plusDays(base.gameDate, 7);
+  const broken = structuredClone(base);
+  const referenced = broken.intake!.reports[0].talent;
+  broken.recruitment!.pool = broken.recruitment!.pool.filter(
+    (t) => t.id !== referenced,
+  );
+  expect(() => migrate(broken)).toThrow("招募資料異常");
   const w = begin(
     launch(base, { ...opts, region: "國內", gender: "不限" }),
     "week",
