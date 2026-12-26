@@ -4,7 +4,7 @@ import { age, months } from "./calendar";
 
 export type Origin = "pool" | "trainee" | "artist";
 const heightBands = [
-  [150, 159, -10],
+  [155, 159, -10],
   [160, 164, -8],
   [165, 169, -6],
   [170, 172, -4],
@@ -82,7 +82,7 @@ export function generateBody(
       kind: "height",
       adult: Math.min(
         199,
-        Math.max(origin === "artist" ? 165 : 0, int(lo, hi) + offset(identity)),
+        Math.max(origin === "artist" ? 165 : 155, int(lo, hi) + offset(identity)),
       ),
       curve: pick([20, 60, 20]),
     };
