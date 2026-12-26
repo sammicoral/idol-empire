@@ -228,72 +228,140 @@ export function Calendar({ v }: { v: View }) {
 export function Tasks({ v, decide }: { v: View; decide: Decide }) {
   const [busy, set] = useState(false),
     [error, fail] = useState(false);
+  const [history, tab] = useVisitState("taskHistory", false);
+  const [asc, sort] = useVisitState("taskAscending", false);
+  const count = v.tasks.filter((t) => t.status === "待處理").length;
+  const list = v.tasks
+    .filter((t) => (t.status !== "待處理") === history)
+    .sort(
+      (a, b) =>
+        (asc ? 1 : -1) * a.date.localeCompare(b.date) || a.level - b.level,
+    );
   return (
-    <div className="planner">
-      {!v.tasks.length && <Empty>目前沒有待辦事項</Empty>}
+    <section className="taskBoard">
+      <div className="taskTabs">
+        <button aria-pressed={!history} onClick={() => tab(false)}>
+          待處理（{count}）
+        </button>
+        <button aria-pressed={history} onClick={() => tab(true)}>
+          已完成
+        </button>
+      </div>
+      <div className="taskPair">
+        <span>共 {list.length} 筆</span>
+        <button onClick={() => sort(!asc)}>
+          日期 · {asc ? "由舊至新 ↑" : "由新至舊 ↓"}
+        </button>
+      </div>
       {error && <p role="alert">未能儲存決定，請重新載入後再試。</p>}
-      {v.tasks
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.status === "待處理") - Number(a.status === "待處理") ||
-            a.level - b.level ||
-            b.date.localeCompare(a.date),
-        )
-        .map((t) => (
-          <article className="panel" key={t.id}>
-            <small>
-              {labels[t.level]} ·{" "}
-              {t.priority != null
-                ? "優先序 " + t.priority
-                : t.level === 1
-                  ? "緊急"
-                  : "一般"}{" "}
-              · {t.status} · {gameDateText(t.date)}
-            </small>
-            <h3>
-              {t.id.startsWith("audition:") ? (
-                <a href={href(t.page)}>{gameDateText(t.title)}</a>
+      {!list.length && (
+        <Empty>{history ? "尚無已完成事項" : "目前沒有待辦事項"}</Empty>
+      )}
+      {list.map((t) => {
+        const e = v.recruitment.events.find(
+          (x) => t.page === "人才招募/" + x.id,
+        );
+        const report = e && t.id === e.id + ":report";
+        const title =
+          report && e.end && !e.result
+            ? "公開選秀試鏡進行中"
+            : e && t.title.startsWith(e.name + " · ")
+              ? t.title.slice(e.name.length + 3)
+              : t.title;
+        const subject = e?.name ?? v.byId.get(t.person ?? t.group ?? "")?.name;
+        const action = e
+          ? e.closed
+            ? "查看招募歷史"
+            : e.result
+              ? "處理簽約邀約"
+              : e.end
+                ? "查看試鏡名單"
+                : "查看候選人報告"
+          : t.page === "收入及支出"
+            ? "查看收入及支出"
+            : subject
+              ? "查看" + subject + "資料"
+              : undefined;
+        const heading = (
+          <>
+            <h3>{gameDateText(title)}</h3>
+            {subject && <small>{subject}</small>}
+          </>
+        );
+        if (history)
+          return (
+            <article className="taskHistory" key={t.id}>
+              <div className="taskPair">
+                <span>
+                  {labels[t.level]} · {t.status}
+                </span>
+                <time>{gameDateText(t.date)}</time>
+              </div>
+              {action ? (
+                <a href={href(t.page)}>
+                  {heading}
+                  <ChevronRight size={16} />
+                </a>
               ) : (
-                gameDateText(t.title)
+                heading
               )}
-            </h3>
-            <p>相關對象　{v.byId.get(t.person ?? t.group ?? v.owner)?.name}</p>
-            <p>期限　{gameDateText(t.deadline) || "無指定期限"}</p>
-            {t.page !== "行事曆" && <a href={href(t.page)}>查看相關資料</a>}
-            {t.status === "待處理" &&
-              (t.actions.length ? (
-                t.actions.map((value) => (
-                  <button
-                    key={value}
-                    disabled={busy}
-                    onClick={async () => {
-                      set(true);
-                      fail(false);
-                      try {
-                        await decide(t.id, value);
-                      } catch {
-                        fail(true);
-                      } finally {
-                        set(false);
-                      }
-                    }}
-                  >
-                    {value === "已完成" ? "確認完成" : "拒絕"}
-                  </button>
-                ))
-              ) : (
-                <p>
-                  {t.level === 1
-                    ? "依時間列的緊急提示處理"
-                    : t.id.startsWith("audition:")
-                      ? "依選秀進度自動結案"
-                      : "目前沒有可執行的操作"}
-                </p>
-              ))}
+              {t.deadline && <small>期限 {gameDateText(t.deadline)}</small>}
+            </article>
+          );
+        return (
+          <article className="panel taskPending" key={t.id}>
+            <div className="taskPair">
+              <span>
+                {labels[t.level]}
+                {t.priority != null && " · 優先序 " + t.priority}
+              </span>
+              <time>{gameDateText(t.date)}</time>
+            </div>
+            {heading}
+            <div className="taskDates">
+              {report && e.end && (
+                <div className="taskPair">
+                  <span>結果公布</span>
+                  {gameDateText(e.end)}
+                </div>
+              )}
+              <div className="taskPair">
+                <span>期限</span>
+                {gameDateText(t.deadline) || "無指定期限"}
+              </div>
+            </div>
+            {e && <small>依選秀進度自動結案</small>}
+            {t.level === 1 && <small>依時間列的緊急提示處理</small>}
+            {action && (
+              <a className="taskAction" href={href(t.page)}>
+                {action}
+                <ChevronRight size={17} aria-hidden />
+              </a>
+            )}
+            {t.actions.map((value) => (
+              <button
+                className="taskAction"
+                key={value}
+                disabled={busy}
+                onClick={async () => {
+                  set(true);
+                  fail(false);
+                  try {
+                    await decide(t.id, value);
+                  } catch {
+                    fail(true);
+                  } finally {
+                    set(false);
+                  }
+                }}
+              >
+                {value === "已完成" ? "確認完成" : "拒絕"}
+              </button>
+            ))}
           </article>
-        ))}
-    </div>
+        );
+      })}
+    </section>
   );
 }
 function Report({ r, latest }: { r: Weekly; latest: boolean }) {

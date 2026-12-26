@@ -132,6 +132,11 @@ export function Layout({
     );
   }, [route]);
   function back() {
+    if (route.startsWith("人才招募/")) {
+      if (history.state?.from === href("人才招募")) history.back();
+      else location.hash = href("人才招募");
+      return;
+    }
     if (history.state?.inside) history.back();
     else
       location.replace(
@@ -180,14 +185,28 @@ export function Layout({
   const group =
     menu.find(([, , items]) => items.some((i) => i === page))?.[1] ??
     "產業資料庫";
-  const title = item?.name ?? (page === "人才招募" ? "招募中心" : page);
+  const audition =
+    page === "人才招募"
+      ? v.recruitment.events.find((e) => route === "人才招募/" + e.id)
+      : undefined;
+  const title = audition
+    ? audition.closed
+      ? "招募歷史"
+      : audition.result
+        ? "試鏡結果及簽約邀約"
+        : audition.end
+          ? "試鏡名單"
+          : audition.candidates
+            ? "候選人報告"
+            : "初步篩選"
+    : (item?.name ?? (page === "人才招募" ? "招募中心" : page));
   const profile = item?.kind === "藝人" || item?.kind === "練習生";
   const previousPage = useRef("");
   useLayoutEffect(() => {
     if (!visit.fields.has("source"))
       visit.fields.set("source", previousPage.current);
     previousPage.current = title;
-  }, [visit, item, page]);
+  }, [visit, item, page, title]);
   function render(page: string) {
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
@@ -330,7 +349,8 @@ export function Layout({
             <p role="alert">此瀏覽器無法保存介面偏好。</p>
           ) : null}
           <div className="pageTitle">
-            {(settings ||
+            {(audition ||
+              settings ||
               item ||
               [
                 "人才招募",

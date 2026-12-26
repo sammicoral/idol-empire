@@ -302,7 +302,8 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await expect(page.getByText("待處理選秀")).toBeVisible();
   await page.locator(".hubAction").click();
-  await page.getByText("← 招募中心").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("候選人報告");
+  await page.getByLabel("返回上一頁").click();
   await expect(page.locator(".hubTask").first()).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });
@@ -1658,13 +1659,11 @@ test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", as
   };
   await page.setViewportSize({ width: 390, height: 760 });
   await page.goto("./");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "previous.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(file)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "previous.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
   await page.getByRole("button", { name: "讀取存檔" }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate((h) => (location.hash = h), href("團體資料庫"));
