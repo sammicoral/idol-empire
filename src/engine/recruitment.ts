@@ -1,3 +1,4 @@
+import {refreshBodies} from "./physique"
 import {
   draw,
   reveal,
@@ -485,6 +486,7 @@ export function recruitmentDay(w: World) {
     };
   }
   w.recruitment = r;
+  if(date.endsWith("-01"))refreshBodies(w,true);
   for (const e of r.events) {
     if (
       !e.process?.end ||

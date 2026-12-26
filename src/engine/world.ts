@@ -1,3 +1,4 @@
+import {refreshBodies} from "./physique"
 import { initializeRecruitment } from "./recruitment";
 import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
@@ -790,5 +791,6 @@ export function generate(setup: Setup, seed: number): World {
   w.rngState = state();
   initializeNPC(w);
   w.recruitment ??= initializeRecruitment(w);
+  refreshBodies(w);
   return w;
 }
