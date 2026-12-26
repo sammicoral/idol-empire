@@ -242,16 +242,9 @@ export function TimeBar({
             <br />
             尚未處理：{due.ids.length} 位
           </p>
-          <p>
-            略過將放棄剩餘尚未處理的候選人
-            {c!.signingTarget! > world.gameDate
-              ? "，並繼續推進至 " + gameDateText(c!.signingTarget)
-              : ""}
-            。
-          </p>
           <div className="stopActions deadlineActions">
             <button disabled={busy} onClick={() => run(undefined, "skip")}>
-              略過
+              略過並繼續推進
             </button>
             <button disabled={busy} onClick={() => run(undefined, "handle")}>
               處理簽約邀約
