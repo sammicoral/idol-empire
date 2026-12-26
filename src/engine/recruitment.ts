@@ -974,14 +974,14 @@ export function validateRecruitment(w: World) {
         fail();
     }
   }
-  const regions = new Set<string>(),
+  const scoutRegions = new Set<string>(),
     staff = new Set<string>(),
     leads = new Set<string>();
   for (const s of w.intake?.scouts ?? []) {
     const region = s.company + "/" + s.region;
     if (
       !["國內", "海外"].includes(s.region) ||
-      regions.has(region) ||
+      scoutRegions.has(region) ||
       staff.has(s.person) ||
       !Number.isInteger(s.ability) ||
       s.ability < 0 ||
@@ -996,7 +996,7 @@ export function validateRecruitment(w: World) {
     )
       fail();
     staff.add(s.person);
-    regions.add(region);
+    scoutRegions.add(region);
   }
   for (const b of Object.values(w.bodies ?? {})) {
     if (b.kind === "height") {
