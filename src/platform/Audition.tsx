@@ -639,7 +639,7 @@ export function Report({
   const passed = list.filter((t) => t.record?.pass),
     failed = list.filter((t) => t.record?.pass === false);
   return (
-    <section className={preview ? "recruit" : "recruit auditionPage"}>
+    <section className="recruit eventReport">
       {waiver && (
         <Modal focusTitle title="確認放棄錄取" close={() => waive(undefined)}>
           <p>確定要放棄錄取{waiver.name}嗎？</p>

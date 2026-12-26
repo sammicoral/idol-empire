@@ -904,58 +904,6 @@ export function progress(w: World, e: Audition) {
   }
   finish(w, e);
 }
-// Source adapter: the clock owns the interrupted destination, not the audition.
-export function offerDeadline(w: World) {
-  for (const event of w.recruitment?.events ?? []) {
-    const p = event.process;
-    if (
-      event.companyId !== w.playerCompanyId ||
-      !p?.result ||
-      p.closed ||
-      p.deadline !== w.gameDate ||
-      p.remindedOn === p.deadline
-    )
-      continue;
-    const ids = Object.keys(p.entries).filter((id) => canInvite(p.entries[id]));
-    if (ids.length)
-      return { id: event.id, name: event.name, date: p.deadline, ids };
-  }
-}
-function canInvite(a?: Entry) {
-  return !!a?.pass && !a.waived && !a.offer;
-}
-export function decideDeadline(w: World, skip: boolean): World {
-  const notice = w.clock?.offerNotice,
-    due = offerDeadline(w);
-  if (
-    !notice ||
-    !due ||
-    notice.id !== due.id ||
-    w.clock?.pending ||
-    blockingAudition(w) ||
-    w.recruitment!.events.some((e) => e.process?.repliesOn === w.gameDate)
-  )
-    throw Error("提醒狀態已變更");
-  const r = w.recruitment!;
-  const event = structuredClone(r.events.find((e) => e.id === due.id)!);
-  const p = event.process!;
-  const next = {
-    ...w,
-    clock: structuredClone(w.clock!),
-    recruitment: {
-      ...r,
-      events: r.events.map((e) => (e.id === due.id ? event : e)),
-    },
-  };
-  delete next.clock.offerNotice;
-  p.remindedOn = due.date;
-  if (skip) {
-    for (const id of due.ids) p.entries[id].waived = w.gameDate;
-    finish(next, event);
-    if (notice.target > w.gameDate) next.clock.target = notice.target;
-  }
-  return next;
-}
 export function command(w: World, key: string, c: Command): World {
   const r = w.recruitment!,
     old = r.events.find(
@@ -963,9 +911,9 @@ export function command(w: World, key: string, c: Command): World {
     );
   if (
     !old?.process ||
-    (w.clock?.offerNotice && (c.type === "invite" || c.type === "waive")) ||
     w.clock?.pending ||
     (w.clock?.phase === "agenda" &&
+      !(w.clock.signingTarget && c.type === "waive") &&
       c.type !== "dismiss" &&
       c.type !== "closeReplies")
   )
@@ -1107,7 +1055,7 @@ export function command(w: World, key: string, c: Command): World {
     }
     for (const id of ids) {
       const a = p.entries[id];
-      if (!canInvite(a)) fail();
+      if (!a?.pass || a.waived || a.offer) fail();
       if (c.type === "waive") a.waived = w.gameDate;
       else
         a.offer = {

@@ -2136,6 +2136,7 @@ body:has(dialog[open]) {
 .platform .hubPanel a {
   width: 100%;
 }
+.platform .taskCard a.hubAction,
 .platform .hubPanel .hubAction {
   position: relative;
   justify-content: center;
@@ -2147,6 +2148,7 @@ body:has(dialog[open]) {
   border-radius: 10px;
   font-weight: 650;
 }
+.taskCard .hubAction svg,
 .hubPanel .hubAction svg {
   position: absolute;
   right: 12px;
@@ -2239,121 +2241,28 @@ body:has(dialog[open]) {
   display: inline;
   min-height: 0;
 }
-.platform .auditionPage > :is(h3, p) {
-  margin-block: 6px;
-  line-height: 1.45;
+
+.platform .eventReport > h3,.platform .eventReport > p { margin: 5px 0; line-height: 1.45; }
+.platform .eventReport .channels.auditionSort { margin-top: 6px; }
+.taskTabs {display:grid;grid-template-columns:1fr 1fr}
+.platform .taskTabs button {height:44px;border-bottom:2px solid var(--line);border-radius:0}
+.platform .taskTabs button[aria-pressed=true] {color:var(--accent);border-color:currentColor;font-weight:700}
+.taskPair {display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px}
+.platform .taskCard,.taskPast {display:flex;flex-direction:column;gap:5px;padding:12px;margin:0 0 10px;overflow-wrap:anywhere}
+.taskPage small {color:var(--muted);font-size:13px}
+.taskDates,.taskPast {border-top:1px solid var(--line)}
+.taskDates {margin-top:4px;padding-top:6px;line-height:1.6}
+.platform .taskPast {margin:0;padding:9px 0;gap:3px}
+.platform .taskCard a.hubAction {display:flex;align-items:center;width:100%}
+.platform .datebar dialog .deadlineActions button {
+  height:44px; border:1px solid var(--accent);border-radius:10px;
+  background:var(--accent);color:var(--panel);
 }
-.platform .auditionPage .channels.auditionSort {
-  margin-top: 8px;
+.platform .datebar dialog .deadlineActions button:first-child {
+  color:var(--accent);background:transparent;
 }
-.taskBoard {
-  overflow-wrap: anywhere;
-}
-.taskTabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--line);
-}
-.platform .taskTabs button,
-.platform .taskPair button {
-  min-height: 44px;
-  color: var(--muted);
-  padding: 0 6px;
-}
-.platform .taskTabs [aria-pressed="true"] {
-  color: var(--accent);
-  box-shadow: inset 0 -2px var(--accent);
-}
-.taskPair {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.platform .taskBoard article {
-  display: block;
-  padding: 12px;
-  line-height: 1.45;
-}
-.platform .taskBoard h3 {
-  font-size: 16px;
-  margin: 5px 0 2px;
-  color: var(--ink);
-}
-.taskBoard small {
-  display: block;
-  color: var(--muted);
-  font-size: 13px;
-}
-.taskPending + .taskPending {
-  margin-top: 10px;
-}
-.taskDates,
-.taskHistory + .taskHistory {
-  border-top: 1px solid var(--line);
-}
-.taskDates {
-  margin: 9px 0 4px;
-  padding-top: 6px;
-}
-.taskDates .taskPair {
-  color: var(--ink);
-  padding-block: 2px;
-}
-.taskDates span {
-  color: var(--muted);
-}
-.platform .taskBoard .taskAction {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  width: 100%;
-  box-sizing: border-box;
-  height: 44px;
-  margin: 10px 0 0;
-  padding: 0 32px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--panel);
-  font-weight: 600;
-  font-size: 14px;
-}
-.taskBoard .taskAction svg {
-  position: absolute;
-  right: 12px;
-}
-.taskHistory a {
-  display: block;
-  position: relative;
-  padding-right: 22px;
-  min-height: 44px;
-}
-.taskHistory svg {
-  position: absolute;
-  right: 0;
-  top: 8px;
-  color: var(--accent);
-}
-.platform .datebar .offerNotice {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.55;
-  color: var(--ink);
-  font-size: 15px;
-  text-align: left;
-}
-.platform .datebar .offerNotice .stopActions button {
-  height: 44px;
-  padding: 0 3px;
-  justify-content: center;
-  border-radius: 10px;
-  font-size: 14px;
-}
-.platform .datebar .offerNotice .stopActions button:first-child {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
+
+.platform .taskCard button.taskDecision{width:100%;height:44px;background:var(--accent);color:var(--panel);border-radius:10px}
+.platform .taskCard .taskPair{width:100%;line-height:1.5}
+.platform .taskCard .hubAction{box-sizing:border-box}
+.platform .datebar dialog:has(.deadlineActions){white-space:normal;line-height:1.55;font-size:15px;overflow-wrap:anywhere}

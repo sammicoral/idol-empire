@@ -1,3 +1,4 @@
+import { resolveSigning, signingDeadline } from "../src/engine/signingDeadline";
 import {
   interview,
   performance as describePerformance,
@@ -303,7 +304,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.getByText("待處理選秀")).toBeVisible();
   await page.locator(".hubAction").click();
   await expect(page.locator(".pageTitle h2")).toHaveText("候選人報告");
-  await page.getByLabel("返回上一頁").click();
+  await page.locator(".pageTitle button").click();
   await expect(page.locator(".hubTask").first()).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });
@@ -785,7 +786,9 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
     expect(project(w).byId.get(id)?.kind).toBe("練習生");
   }
   days(5);
+  expect(w.clock?.signingTarget).toBe(w.gameDate);
   expect(state().closed).toBeUndefined();
+  w = resolveSigning(w, key, false);
   run({ type: "invite", ids: [ids.at(-1)!], allowance: 500000 });
   days(1);
   expect(state().entries[ids.at(-2)!].waived).toBe(w.gameDate);
