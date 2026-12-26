@@ -1788,3 +1788,172 @@ test("390px 招募中心卡片全寬、垂直排列與單線分隔", async ({ pa
     );
   }
 });
+
+function advanceDeadline(
+  w: ReturnType<typeof game>,
+  mode: "day" | "week" = "day",
+) {
+  const next = begin(w, mode);
+  runner(next)(7);
+  return next;
+}
+function deadlineFixture() {
+  const w = advanceDeadline(launch(game(), opts), "week");
+  const id = w.recruitment!.events[0].id;
+  return command(command(w, id, { type: "dismiss" }), id, {
+    type: "plan",
+    personal: [],
+    accompany: false,
+  });
+}
+
+test("簽約期限只於有效日提醒，略過續推、部分邀約、同日回覆及舊檔", () => {
+  const result = advanceDeadline(deadlineFixture(), "week");
+  const id = result.recruitment!.events[0].id;
+  const start = advanceDeadline(
+    command(result, id, { type: "dismiss" }),
+    "week",
+  );
+  const pause = advanceDeadline(start, "week");
+  expect(pause.gameDate).toBe("2020-01-23");
+  expect(pause.clock?.signingTarget).toBe("2020-01-26");
+  validate(pause);
+  const due = signingDeadline(pause)!;
+  expect(due.ids.length).toBeGreaterThan(1);
+  const resume = () =>
+    begin(resolveSigning(migrate(JSON.parse(JSON.stringify(pause))), id, true));
+  const next = resume();
+  runner(next)(7);
+  validate(next);
+  expect(next.gameDate).toBe("2020-01-26");
+  for (const key of due.ids)
+    expect(next.recruitment!.events[0].process!.entries[key].waived).toBe(
+      pause.gameDate,
+    );
+  const urgent = resume();
+  urgent.clock.agenda.push({
+    id: "urgent",
+    title: "決策",
+    level: 1,
+    date: "2020-01-24",
+  });
+  runner(urgent)(7);
+  expect(urgent.gameDate).toBe("2020-01-24");
+  expect(urgent.clock.pending).toBe("urgent");
+  const prior = advanceDeadline(advanceDeadline(advanceDeadline(start)));
+  const day = advanceDeadline(prior);
+  expect(day.clock.signingTarget).toBe(day.gameDate);
+  const skip = resolveSigning(day, id, true);
+  expect(skip.gameDate).toBe(day.gameDate);
+  expect(skip.clock?.target).toBeUndefined();
+  delete day.clock.signingTarget;
+  const legacy = advanceDeadline(day);
+  expect(legacy.gameDate).toBe(day.gameDate);
+  const handled = migrate(resolveSigning(legacy, id, false));
+  expect(signingDeadline(handled)).toBeUndefined();
+  const invite = (w: typeof handled, ids: string[]) =>
+    command(w, id, { type: "invite", ids, allowance: 500000 });
+  const partial = advanceDeadline(invite(handled, [due.ids[0]]));
+  expect(partial.gameDate).toBe("2020-01-24");
+  expect(
+    partial.recruitment!.events[0].process!.entries[due.ids[1]].waived,
+  ).toBe(partial.gameDate);
+  expect(
+    advanceDeadline(invite(prior, due.ids)).clock.signingTarget,
+  ).toBeUndefined();
+  const replies = advanceDeadline(invite(prior, [due.ids[0]]));
+  expect(signingDeadline(replies)?.ids).toEqual(due.ids.slice(1));
+  expect(() => resolveSigning(replies, id, true)).toThrow();
+  const done = resolveSigning(
+    command(replies, id, { type: "closeReplies" }),
+    id,
+    true,
+  );
+  expect(
+    done.recruitment!.events[0].process!.entries[due.ids[0]].offer?.reply,
+  ).toBeTruthy();
+  validate(done);
+});
+
+test("390px 簽約期限與待辦分頁、試鏡返回、明暗模式及 .13 匯入", async ({
+  page,
+}) => {
+  const world = deadlineFixture();
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2.13",
+    schemaVersion: 1,
+    name: "前版",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto("./");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "previous.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+
+  const theme = async (t: string) => {
+    await page.evaluate((t) => localStorage.setItem("idol-empire.theme", t), t);
+    await page.reload();
+    await expect(page.locator(".managed")).toHaveAttribute("data-theme", t);
+  };
+  for (const t of ["light", "dark"]) {
+    await theme(t);
+    await page.evaluate((h) => (location.hash = h), href("待辦事項"));
+    const card = page.locator(".taskCard").first();
+    await expect(card.locator(".taskDates")).toHaveCSS(
+      "border-top-width",
+      "1px",
+    );
+    const link = card.locator(".hubAction");
+    await expect(link).toHaveCSS("height", "44px");
+    expect(
+      await link.evaluate((el) => {
+        const p = el.parentElement!;
+        return (
+          p.clientWidth -
+          2 * parseFloat(getComputedStyle(p).paddingLeft) -
+          el.getBoundingClientRect().width
+        );
+      }),
+    ).toBeCloseTo(0, 0);
+    await link.click();
+    await expect(page.locator(".pageTitle h2")).toHaveText("試鏡名單");
+    await expect(page.locator(".pageTitle")).toContainText("新人培育");
+    await page.locator(".pageTitle button").click();
+    await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
+  }
+  const week = page.getByRole("button", { name: "推進至下週日" });
+  await week.click();
+  await page.getByRole("dialog").getByText("邀請簽約").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await week.click();
+  await expect(page.locator(".datebar time")).toContainText("2020.01.19");
+  await week.click();
+  const buttons = page.locator(".deadlineActions button");
+  for (const t of ["dark", "light"]) {
+    if (t === "light") await theme(t);
+    await expect(buttons).toHaveCount(2);
+    const size = await buttons.evaluateAll((ns) =>
+      ns.map((n) => [
+        n.clientWidth,
+        n.getBoundingClientRect().height,
+        n.getBoundingClientRect().top,
+      ]),
+    );
+    expect(size[0]).toEqual(size[1]);
+    expect(size[0][1]).toBe(44);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+  }
+  await buttons.first().click();
+  await expect(page.locator(".datebar time")).toContainText("2020.01.26");
+});

@@ -195,3 +195,7 @@ initialSongCount 為新世界生成時的基準，不是容量上限。schemaVer
 新生成世界以 pastRoster 標記完整歷史陣容。Group.brand.history 與 Person.retirement 以 end、peak、reason 表達結束日期、事業高峰與結束背景，與當前等級分開。保留解散日期、成員 ID 及已結束合約。解散團員以 archived 表示歷史身分，不推定本人已退役。退役獨立歌手另有 retired。欄位皆相容舊檔，不變更 dataRevision 4。已結算年度沿用 annualHits，按歌曲 ID 終身去重。
 
 年度預算與歷史人口僅用於新遊戲。舊存檔保留原有人口、成員、曲庫、歌曲 ID、名稱、日期與人氣，不補人或補歌。已結算年度與金星完整保留，包括舊版獲選後升至 D 級的結果。
+
+### V0.2.1.2.14 簽約期限提醒
+
+選秀 process.remindedOn 僅在明確選擇後記錄該次期限日期。clock.signingTarget 僅在等待選擇時保存合法目標，不與執行中的 target 並存。讀檔保留未決提醒，不自動放棄。兩欄皆可省略，舊檔無紀錄視為尚未提醒，只檢查當日有效邀約，已結案不回補。
