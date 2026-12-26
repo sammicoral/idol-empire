@@ -496,7 +496,7 @@ export function recommend(
     balanced = focus === "均衡";
   const general = balanced ? (mean(core) + Math.min(...core)) / 2 : mean(core);
   const peak = Math.max(...core, mid[5] ?? 0);
-  const best = mid.indexOf(peak);
+  const strongest = Math.max(...core);
   const specialty = directed ? (mid[target] ?? 0) : peak;
   const potential = labels.map(gradeMidpoint);
   const future = directed
@@ -504,57 +504,60 @@ export function recommend(
     : mean(potential);
   const score =
     (directed ? 0.15 : balanced ? 0.4 : 0.3) * general +
-    (directed ? 0.35 : balanced ? 0.05 : 0.15) * specialty +
+    (directed ? 0.3 : balanced ? 0.05 : 0.15) * specialty +
     0.25 * future +
-    (directed ? 0.1 : 0.15) * looks +
+    0.15 * looks +
     0.1 * mid[4] +
     0.05 * attitude;
   const top = labels.filter((g) => g === "極高").length;
   const high = labels.filter((g) => g === "高").length;
-  const exception =
-    Math.max(...core) >= 85
-      ? skills[core.indexOf(Math.max(...core))] + "的完成度突出"
-      : mid[5] >= 80
-        ? "創作實力突出"
-        : looks >= 90 && mid[4] >= 65
-          ? "外貌和舞台吸引力兼具"
-          : top >= 2 || (top === 1 && high >= 2)
-            ? "多項潛力評估很高"
-            : directed && specialty >= 80
-              ? skills[target] + "符合本次專項需求"
-              : "";
+  const promise =
+    (top >= 2 || (top === 1 && high >= 2)) &&
+    (strongest >= 60 || mean(core) >= 50);
+  const exceptions = [
+    strongest >= 85 && skills[core.indexOf(strongest)] + "的完成度突出",
+    mid[5] >= 80 && "創作實力突出",
+    looks >= 90 && mid[4] >= 70 && "外貌與魅力兼具",
+    promise && "多項潛力出色且具備表演基礎",
+    directed && specialty >= 80 && skills[target] + "符合本次專項需求",
+  ];
+  const exception = exceptions.find(Boolean);
   const borderline =
-    score >= 60 &&
+    score >= 65 &&
+    score < 70 &&
     (directed
-      ? specialty >= 60
+      ? specialty >= 70
       : balanced
-        ? Math.min(...core) >= 45
-        : peak >= 65 || future >= 75);
-  const pass = score >= 65 || !!exception || borderline;
+        ? Math.min(...core) >= 55
+        : strongest >= 75 || (future >= 80 && strongest >= 60));
+  const pass = score >= 70 || borderline || !!exception;
   const why =
-    exception ||
-    (directed && specialty >= 60
-      ? skills[target] + "符合招募方向"
-      : balanced && Math.min(...core) >= 45
-        ? "各項基本功相對均衡"
-        : future >= 75
-          ? "多項能力值得長期培養"
-          : peak >= 65
-            ? skills[best] + "是目前的強項"
-            : pass
-              ? "整體評估符合培育條件"
-              : "現階段的綜合表現仍未達本次要求");
+    score >= 70
+      ? "整體評估符合培育條件"
+      : borderline
+        ? directed
+          ? "專項能力符合方向"
+          : balanced
+            ? "各項基本功均衡"
+            : strongest >= 75
+              ? "表演強項鮮明"
+              : "具備發展潛力及表演基礎"
+        : exception || "現階段的綜合表現仍未達本次要求";
   const weak = core.indexOf(Math.min(...core));
   const advice =
     core[weak] < 40 ? "後續需要加強" + skills[weak] + "基礎。" : "";
   const verdict =
     score >= 85
       ? "強烈推薦錄取"
-      : score >= 75
+      : score >= 78
         ? "推薦錄取"
-        : pass
-          ? "建議通過試鏡"
-          : "本次不建議錄取";
+        : score >= 70
+          ? "一般錄取"
+          : borderline
+            ? "酌情錄取"
+            : exception
+              ? "特殊錄取"
+              : "本次不建議錄取";
   return { pass, comment: why + "，" + verdict + "。" + advice };
 }
 function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
