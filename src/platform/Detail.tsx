@@ -157,6 +157,16 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
       </>
     );
   }
+  const names = (ids: string[]) => (
+    <span className="nameList">
+      {ids.map((id, i) => (
+        <span key={id}>
+          {v.byId.has(id) ? <Link v={v} id={id} /> : id}
+          {i < ids.length - 1 ? "、" : ""}
+        </span>
+      ))}
+    </span>
+  );
   if (e.performer)
     return (
       <>
@@ -171,28 +181,18 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
             ...Object.fromEntries(
               Object.entries(e.credits ?? {}).map(([key, ids]) => [
                 key,
-                ids.map((id, i) => (
-                  <span key={id}>
-                    {i ? "、" : ""}
-                    {v.byId.has(id) ? <Link v={v} id={id} /> : id}
-                  </span>
-                )),
+                names(ids),
               ]),
             ),
             ...(e.tracks ? { 曲目數量: e.tracks.length } : {}),
             ...(e.participants?.length || e.collaborators?.length
               ? {
-                  參與者: [
+                  參與者: names([
                     ...new Set([
                       ...(e.participants ?? []),
                       ...(e.collaborators ?? []),
                     ]),
-                  ].map((id, i) => (
-                    <span key={id}>
-                      {i ? "、" : ""}
-                      <Link v={v} id={id} />
-                    </span>
-                  )),
+                  ]),
                 }
               : {}),
             發行日期: e.date,

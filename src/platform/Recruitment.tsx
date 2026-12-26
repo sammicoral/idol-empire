@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Lock, ChevronRight } from "lucide-react";
 import { focusName, gameDateText } from "./format";
 import { link, Report, type Control } from "./Audition";
 import { useRef, useEffect, useState } from "react";
@@ -45,7 +45,8 @@ export function Recruitment({
     return (
       <Report today={v.date} key={event.id} e={event} busy={busy} send={send} />
     );
-  const active = events.find((e) => !e.closed);
+  const ongoing = events.filter((e) => !e.closed);
+  const active = ongoing[0];
   const reports = events.filter((e) => e.closed);
   const pending = v.tasks.filter(
     (t) => t.id.startsWith("audition:") && t.status === "待處理",
@@ -84,8 +85,7 @@ export function Recruitment({
     }
   }
   return (
-    <section className="recruit">
-      <h3>招募中心</h3>
+    <section className="recruit recruitHub">
       <div className="channels">
         <button
           className={active ? "lockedAudition" : "auditionCTA"}
@@ -117,34 +117,60 @@ export function Recruitment({
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
-      {active?.candidates && (
-        <section className="panel">
-          <h3>待處理選秀</h3>
-          <b>{active.name}</b>
-          <p>
-            {active.result
-              ? "簽約邀約及回覆"
-              : active.end
-                ? "試鏡進行中 · " + gameDateText(active.end) + " 公布結果"
-                : "初步篩選報告"}{" "}
-            · 候選人 {active.candidates.length} 位 · 試鏡完成 {active.completed}{" "}
-            / {active.candidates.length}
-          </p>
-          <a href={link(active.id)}>查看候選人報告</a>
-        </section>
-      )}
-      {active && !active.candidates && (
-        <section className="panel">
-          <small>
-            進行中 · {active.gender === "不限" ? "性別不限" : active.gender} ·
-            方向{focusName(active.focus)}
-          </small>
-          <h3>{active.name}</h3>
-          <p>
-            {gameDateText(active.start)} 開始 · {gameDateText(active.due)}{" "}
-            交付報告
-          </p>
-          <a href={href("行事曆")}>查看行事曆</a>
+      {active && (
+        <section className="panel hubPanel">
+          <header>
+            <h3>待處理選秀</h3>
+            <span>{ongoing.length} 場</span>
+          </header>
+          {ongoing.map((e) => (
+            <article key={e.id}>
+              <strong>{e.name}</strong>
+              {e.candidates ? (
+                <>
+                  <small className="hubPhase">
+                    {e.result
+                      ? "簽約邀約及回覆"
+                      : e.end
+                        ? "試鏡進行中 · " + gameDateText(e.end) + " 公布結果"
+                        : "初步篩選報告"}
+                  </small>
+                  <div className="hubCounts">
+                    <span>候選人 {e.candidates.length} 位</span>
+                    <span>
+                      試鏡完成 {e.completed}/{e.candidates.length}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <small className="hubPhase">
+                    初選進行中 · {e.gender === "不限" ? "性別不限" : e.gender} ·
+                    方向{focusName(e.focus)}
+                  </small>
+                  <small>
+                    {gameDateText(e.start)} 開始 · {gameDateText(e.due)}{" "}
+                    交付報告
+                  </small>
+                </>
+              )}
+              <a
+                className="hubAction"
+                href={e.candidates ? link(e.id) : href("行事曆")}
+              >
+                {!e.candidates
+                  ? "查看行事曆"
+                  : e.result
+                    ? "查看試鏡結果及邀約"
+                    : !e.end
+                      ? "查看候選人報告"
+                      : e.daily?.next
+                        ? "前往今日試鏡"
+                        : "查看試鏡安排"}
+                <ChevronRight size={17} aria-hidden />
+              </a>
+            </article>
+          ))}
         </section>
       )}
       {planning && !active && (
@@ -197,14 +223,31 @@ export function Recruitment({
         </section>
       )}
       {pending.length > 0 && (
-        <section className="panel">
-          <h3>待辦事項</h3>
-          {pending.map((t) => (
-            <p key={t.id}>
-              <a href={href(t.page)}>{gameDateText(t.title)}</a>
-            </p>
-          ))}
-          <a href={href("待辦事項")}>管理待辦事項</a>
+        <section className="panel hubPanel">
+          <header>
+            <h3>待辦事項</h3>
+            <span>{pending.length} 項</span>
+          </header>
+          {pending.map((t) => {
+            const e = events.find(
+              (e) =>
+                t.page === "人才招募/" + e.id &&
+                t.title.startsWith(e.name + " · "),
+            );
+            return (
+              <a className="hubTask" key={t.id} href={href(t.page)}>
+                <span>
+                  {gameDateText(e ? t.title.slice(e.name.length + 3) : t.title)}
+                  {e && <small>{e.name}</small>}
+                  {t.deadline && <small>期限 {gameDateText(t.deadline)}</small>}
+                </span>
+                <ChevronRight size={17} aria-hidden />
+              </a>
+            );
+          })}
+          <a className="hubManage" href={href("待辦事項")}>
+            管理待辦事項 <ChevronRight size={16} aria-hidden />
+          </a>
         </section>
       )}
       <h3>招募歷史</h3>

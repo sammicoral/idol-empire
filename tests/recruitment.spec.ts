@@ -261,7 +261,11 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await page.getByRole("button", { name: "讀取存檔" }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate((h) => (location.hash = h), href("練習生"));
-  await page.getByText("招募中心").click();
+  await page.locator(".recruitEntry").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
+  await page.getByLabel("返回上一頁").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("練習生");
+  await page.locator(".recruitEntry").click();
   await page.getByRole("button", { name: "公開選秀" }).click();
   await page.getByLabel("原居住地區").selectOption({ label: "海外" });
   await page.getByLabel("活動規模").selectOption({ label: "中型" });
@@ -297,6 +301,9 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".lockReason")).toContainText("初選報告尚未處理");
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await expect(page.getByText("待處理選秀")).toBeVisible();
+  await page.locator(".hubAction").click();
+  await page.getByText("← 招募中心").click();
+  await expect(page.locator(".hubTask").first()).toBeVisible();
   await page.evaluate((h) => (location.hash = h), href("待辦事項"));
   const task = page.getByRole("link", { name: /查看候選人報告/ });
   await expect(task).toBeVisible();
@@ -327,6 +334,15 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(detail.locator(".applicantFacts dd").first()).toHaveText(
     /^\d{4}\.\d{2}\.\d{2}$/,
   );
+  const other = page.locator(".applicant").nth(1);
+  await detail.getByRole("checkbox").check();
+  await other.locator("summary").click();
+  await expect(detail.locator("details")).toHaveJSProperty("open", false);
+  await expect(detail.getByRole("checkbox")).toBeChecked();
+  await other.locator("summary").click();
+  await expect(other.locator("details")).toHaveJSProperty("open", false);
+  await detail.getByRole("checkbox").uncheck();
+  await detail.locator("summary").click();
   const first = await detail.innerText();
   await page.setViewportSize({ width: 390, height: 780 });
   await page.evaluate(() => localStorage.setItem("idol-empire.theme", "dark"));
@@ -516,6 +532,16 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   expect(await dialog.locator("details[open]").count()).toBe(0);
   await expect(dialog.locator("h2")).toBeInViewport({ ratio: 1 });
   expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  const failedList = dialog
+    .locator("details")
+    .filter({
+      has: page.locator("summary").filter({ hasText: /^未通過試鏡（/ }),
+    })
+    .first();
+  await failedList.locator(":scope > summary").click();
+  await failedList.locator(".applicant summary").first().click();
+  await expect(failedList).toHaveJSProperty("open", true);
+  await expect(failedList.locator(".applicant details[open]")).toHaveCount(1);
   await dialog.getByLabel("關閉").click();
   await expect(page.locator(".lockedTime")).toHaveCount(2);
   await page.locator(".lockReason").getByText("前往選秀報告").click();
@@ -1415,6 +1441,12 @@ test("部門 70、65 分及潛力與現有能力雙門檻", () => {
 
 test("試鏡呈現只用當次紀錄，分隔評語與縮窄後的估值", async () => {
   const { interactionLines } = await import("../src/platform/Audition");
+  for (const text of ["預估縮窄至", "預估範圍縮窄至", "預估範圍縮小至"]) {
+    expect(interactionLines("站姿放鬆。 · 魅力" + text + "47–53")).toEqual([
+      "站姿放鬆。",
+      "魅力預估範圍縮小至47–53",
+    ]);
+  }
   expect(
     interactionLines(
       "「我來試試。」 Rap 41 分 · 預估 39–48 · 節奏穩定。 · Rap預估範圍已縮窄：38–50 → 39–48 · 表現力預估 57–66 · 表現力預估範圍已縮窄：56–67 → 57–66",
@@ -1422,9 +1454,9 @@ test("試鏡呈現只用當次紀錄，分隔評語與縮窄後的估值", async
   ).toEqual([
     "「我來試試。」",
     "Rap 41 分",
-    "Rap預估範圍縮窄至39–48",
+    "Rap預估範圍縮小至39–48",
     "節奏穩定。",
-    "表現力預估範圍縮窄至57–66",
+    "表現力預估範圍縮小至57–66",
   ]);
 });
 
@@ -1610,4 +1642,56 @@ test("部門署名僅保存實際指派者，主管更換不改歷史", () => {
     "整體評估符合培育條件，建議培養。",
   );
   expect(log.主管綜合評語).toContain("一般錄取");
+});
+
+test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", async ({ page }) => {
+  const world = game();
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.2.11",
+    schemaVersion: 1,
+    name: "前版",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto("./");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "previous.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  await page.getByRole("button", { name: "讀取存檔" }).click();
+  await page.locator(".datebar").waitFor();
+  await page.evaluate((h) => (location.hash = h), href("團體資料庫"));
+  await page.getByLabel("排序", { exact: true }).selectOption("人氣等級");
+  await expect(page.locator(".groupItem .identity a").first()).toHaveText(
+    "BTS",
+  );
+  await expect(page.locator(".groupItem .avatar,.filters .pair")).toHaveCount(
+    0,
+  );
+  await page.locator(".groupFilters summary").click();
+  await page.getByLabel("團體性別").selectOption("女團");
+  await page.getByLabel("展開功能選單").click();
+  const menu = page.locator("dialog .sideLinks");
+  const trigger = menu.locator("summary").filter({ hasText: "新人培育" });
+  await trigger.press("Enter");
+  await expect(menu.locator("details[open]")).toHaveCount(1);
+  await expect(menu.getByText("招募中心")).toBeVisible();
+  await trigger.press("Enter");
+  await expect(menu.locator("details[open]")).toHaveCount(0);
+  await trigger.click();
+  await menu.getByText("招募中心").click();
+  await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
+  await page.getByLabel("返回上一頁").click();
+  await expect(page.getByLabel("團體性別")).toBeVisible();
+  await expect(page.getByLabel("團體性別")).toHaveValue("女團");
+  await expect(page.getByLabel("排序", { exact: true })).toHaveValue(
+    "人氣等級",
+  );
 });

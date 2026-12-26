@@ -1,3 +1,4 @@
+import { Disclosure } from "../platform/Disclosure";
 import { gameDateText } from "../platform/format";
 import { Modal } from "../platform/Common";
 import { saveCash, switchSave, type LoadChoice } from "./switchSave";
@@ -367,7 +368,7 @@ export function Library({
                   >
                     讀取存檔
                   </button>
-                  <details>
+                  <Disclosure>
                     <summary>自動存檔</summary>
                     {(Object.keys(kinds) as Kind[]).map((k) => {
                       const b = reference(s, k);
@@ -400,9 +401,9 @@ export function Library({
                         </div>
                       );
                     })}
-                  </details>
+                  </Disclosure>
                   {s.legacy && (
-                    <details>
+                    <Disclosure>
                       <summary>舊版備份待處理</summary>
                       <p>
                         {gameDateText(s.legacy.date)} ·{" "}
@@ -426,9 +427,9 @@ export function Library({
                       >
                         清除舊版備份
                       </button>
-                    </details>
+                    </Disclosure>
                   )}
-                  <details>
+                  <Disclosure>
                     <summary>更多操作</summary>
                     <p>複製與匯出使用手動存檔。</p>
                     <button
@@ -473,7 +474,7 @@ export function Library({
                     >
                       刪除存檔
                     </button>
-                  </details>
+                  </Disclosure>
                 </fieldset>
               </article>
             );

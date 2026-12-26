@@ -1,3 +1,4 @@
+import { Disclosure, keepVisible } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useVisitState, useDisclosure } from "./visit";
 import { companySizes } from "../engine/companySize";
@@ -10,7 +11,14 @@ import {
 } from "./Trainees";
 import { activities } from "../engine/careers";
 import { useMemo } from "react";
-import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
+import {
+  ChevronRight,
+  Disc3,
+  UserRound,
+  Users,
+  LayoutGrid,
+  Table2,
+} from "lucide-react";
 import { compareGradeSteps, type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
 import { normalize } from "./format";
@@ -147,6 +155,16 @@ export function Directory({
         ? "artists"
         : null;
   const disclosure = useDisclosure("filters");
+  const [expanded, expand] = useVisitState("expandedTrainee", "");
+  function skillsToggle(id: string) {
+    return {
+      open: expanded === id,
+      toggle: (button: HTMLButtonElement) => {
+        if (expanded && expanded !== id) keepVisible(button);
+        expand(expanded === id ? "" : id);
+      },
+    };
+  }
   const [table, mode] = useVisitState("table", history || page === "音樂作品"),
     [query, search] = useVisitState("query", ""),
     [tag, filter] = useVisitState("tag", ""),
@@ -154,6 +172,7 @@ export function Directory({
     [index, set] = useVisitState("index", 0);
   const companies = page === "公司資料庫" || page === "競爭公司",
     groups = page === "團體資料庫";
+  const groupList = groups || page === "旗下團體";
   const tabular = companies || (key ? prefs[key] : table);
   const [criteria, setCriteria] = useVisitState<Record<string, string>>(
     "criteria",
@@ -207,6 +226,7 @@ export function Directory({
             <Avatar item={e} />
           </span>
           <Summary
+            {...skillsToggle(e.id)}
             e={e}
             title={
               <span className="identity">
@@ -225,7 +245,7 @@ export function Directory({
           <GradeBadge item={e} />
         </span>
         {training ? (
-          <Summary e={e} role={role} />
+          <Summary {...skillsToggle(e.id)} e={e} role={role} />
         ) : (
           <>
             <span role={role}>
@@ -292,7 +312,7 @@ export function Directory({
             }}
           />
         ) : groups ? (
-          <details {...disclosure} className="groupFilters">
+          <Disclosure {...disclosure} className="groupFilters">
             <summary>
               篩選條件（
               {Object.values(criteria).filter(Boolean).length + Number(!!tag)}）
@@ -330,7 +350,7 @@ export function Directory({
                 清除篩選
               </button>
             </div>
-          </details>
+          </Disclosure>
         ) : (
           category
         )}
@@ -363,7 +383,7 @@ export function Directory({
             {desc ? "由高至低" : "由低至高"}
           </button>
         )}
-        {!companies && (
+        {!companies && !groupList && (
           <div className="pair">
             {[LayoutGrid, Table2].map((Icon, i) => (
               <button
@@ -384,6 +404,27 @@ export function Directory({
       </p>
       {!batch.length ? (
         <Empty>沒有符合條件的資料。</Empty>
+      ) : groupList ? (
+        <div className="panel groupList">
+          {batch.map((e) => (
+            <article className="entity groupItem" key={e.id}>
+              <span className="identity">
+                <Link id={e.id} v={v} />
+                <GradeBadge item={e} />
+                <ChevronRight size={17} aria-hidden />
+              </span>
+              {e.company && (
+                <span className="groupCompany">
+                  <Link id={e.company} v={v} />
+                </span>
+              )}
+              <span className="groupMeta">
+                {e.tag}
+                <time>{gameDateText(e.date)}</time>
+              </span>
+            </article>
+          ))}
+        </div>
       ) : tabular ? (
         <div
           className={
@@ -438,7 +479,11 @@ export function GlobalSearch({ v }: { v: View }) {
     [index, set] = useVisitState("index", 0);
   const links = pages
     .filter((p) => !upcoming[p] && p !== "返回主選單")
-    .map((name) => ({ name, id: name, kind: "功能" }));
+    .map((name) => ({
+      name: name === "人才招募" ? "招募中心" : name,
+      id: name,
+      kind: "功能",
+    }));
   const key = normalize(q);
   const result = key
     ? [...links, ...v.search].filter((e) =>

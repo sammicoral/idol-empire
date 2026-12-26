@@ -220,14 +220,19 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
   const main = page.getByRole("main");
   for (const route of ["個人藝人", "練習生", "旗下團體"]) {
     await go(page, route);
-    await main.getByLabel("表格模式").click();
-    await expect(main.getByRole("table")).toBeVisible();
-    await fits(page);
-    if (route !== "旗下團體") {
+    if (route === "旗下團體") {
+      await expect(main.locator(".pair,.groupItem .avatar")).toHaveCount(0);
+      await expect(main.locator(".groupItem").first()).toBeVisible();
+      await fits(page);
+    } else {
+      await main.getByLabel("表格模式").click();
+      await expect(main.getByRole("table")).toBeVisible();
+      await fits(page);
+
       await page.reload();
       await expect(main.getByRole("table")).toBeVisible();
+      await main.getByLabel("卡片模式").click();
     }
-    await main.getByLabel("卡片模式").click();
     await main.getByLabel("排序").selectOption("日期由舊到新");
     if (route !== "練習生")
       await main.getByLabel("篩選").selectOption({ index: 1 });

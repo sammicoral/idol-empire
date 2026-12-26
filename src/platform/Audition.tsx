@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure";
 import { age } from "../engine/calendar";
 import { focusName, gameDateText } from "./format";
 import { questions } from "../engine/interview";
@@ -40,19 +41,20 @@ export function interactionLines(text: string) {
   const narrowed = new Map<string, string>();
   const lines = text
     .replace(
-      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮窄：\d+–\d+ → (\d+–\d+)/g,
+      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮[窄小]：\d+–\d+ → (\d+–\d+)/g,
       (_, skill, range) => {
         narrowed.set(skill, range);
         return "";
       },
     )
+    .replace(/預估(?:範圍)?縮[窄小]至\s*/g, "預估範圍縮小至")
     .replace(/^（?「([^」]+)」 /, "「$1」\n")
     .split(/ · (?!預估 )|\n/);
   return lines.flatMap((line) => {
     for (const [skill, range] of narrowed) {
       const score = skill + " ";
       const suffix = " · 預估 " + range;
-      const message = skill + "預估範圍縮窄至" + range;
+      const message = skill + "預估範圍縮小至" + range;
       if (line.endsWith(skill + "預估 " + range)) return [message];
       if (line.includes(score) && line.endsWith(suffix))
         return [line.slice(0, -suffix.length), message];
@@ -61,7 +63,13 @@ export function interactionLines(text: string) {
   });
 }
 // Read only saved lines so later estimates never replace this performance.
-function PerformanceLines({ lines }: { lines: string[] }) {
+function ResultLines({
+  lines,
+  performance,
+}: {
+  lines: string[];
+  performance: boolean;
+}) {
   return (
     <div className="performanceLines">
       {lines.map((line, i) => {
@@ -87,18 +95,15 @@ function PerformanceLines({ lines }: { lines: string[] }) {
           );
         }
         const estimate = line.match(
-          /^(歌唱|舞蹈|Rap|創作|表現力|魅力)預估(範圍縮窄至| )(\d+–\d+)$/,
+          /^(歌唱|舞蹈|Rap|創作|表現力|魅力)預估(範圍縮小至|範圍 ?| )(\d+–\d+)$/,
         );
         if (!estimate) return <div key={i}>{line}</div>;
         const [, skill, change, range] = estimate;
-        const extra = skill === "表現力" || skill === "魅力";
+        const extra = !performance || skill === "表現力" || skill === "魅力";
         return (
           <div key={i} className={"perfRow" + (extra ? " perfExtra" : "")}>
             {extra && <strong>{skill}</strong>}
-            <span>
-              {extra ? "預估" : "預估範圍"}
-              {change !== " " && "縮窄至"}
-            </span>
+            <span>預估範圍{change.includes("縮小") && "縮小至"}</span>
             <strong>{range}</strong>
           </div>
         );
@@ -118,8 +123,13 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
             {t.name}
           </strong>
         )}
-        {actions.表演.includes(k) ? (
-          <PerformanceLines lines={interactionLines(t.record!.log[k])} />
+        {actions.表演.includes(k) ||
+        actions.觀察.includes(k) ||
+        k === "實力評估" ? (
+          <ResultLines
+            performance={actions.表演.includes(k)}
+            lines={interactionLines(t.record!.log[k])}
+          />
         ) : (
           interactionLines(t.record!.log[k]).map((line, i) => (
             <div className="interactionLine" key={i}>
@@ -134,7 +144,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
-  const Profile = active ? "details" : "div";
+  const Profile = active ? Disclosure : "div";
   return (
     <>
       {a?.overall && active && (
@@ -144,7 +154,7 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
         </div>
       )}
       <Profile>
-        {Profile === "details" && <summary>個人資料</summary>}
+        {active && <summary>個人資料</summary>}
         <dl className="applicantFacts">
           <dt>出生日期</dt>
           <dd>{gameDateText(t.birth)}</dd>
@@ -238,12 +248,12 @@ function Trial({ e, busy, send }: Props) {
               )}
             </div>
             {keys.length > 0 && (
-              <details>
+              <Disclosure>
                 <summary>查看完整紀錄（{keys.length}）</summary>
                 {keys.map((k) => (
                   <Interaction key={k} t={t} k={k} />
                 ))}
-              </details>
+              </Disclosure>
             )}
           </div>
           <div className="decision">
@@ -516,8 +526,8 @@ export function Report({
       waiting = eligible(t);
     if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
       return (
-        <div className="applicant decided" key={t.id}>
-          <details>
+        <div data-disclosure-row="" className="applicant decided" key={t.id}>
+          <Disclosure>
             <summary>
               <Bio t={t} />
               <small
@@ -533,12 +543,12 @@ export function Report({
               </small>
             </summary>
             <Details e={e} t={t} />
-          </details>
+          </Disclosure>
         </div>
       );
     return (
-      <div className="applicant" key={t.id}>
-        <details>
+      <div data-disclosure-row="" className="applicant" key={t.id}>
+        <Disclosure>
           <summary>
             <Bio t={t} />
             <small>
@@ -572,7 +582,7 @@ export function Report({
             </small>
           </summary>
           <Details t={t} e={e} />
-        </details>
+        </Disclosure>
         {a?.offer?.message && (
           <div className="exchange">
             {a.offer.message}
@@ -649,7 +659,23 @@ export function Report({
       )}
       {!preview && (
         <>
-          <a href={href("人才招募")}>← 招募中心</a>
+          <a
+            href={href("人才招募")}
+            onClick={(event) => {
+              if (
+                history.state?.from === href("人才招募") &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                history.back();
+              }
+            }}
+          >
+            ← 招募中心
+          </a>
           <h3>{e.name}</h3>
           <p>
             {gameDateText(e.start)} 開始 · {amount(e.fee)} ·{" "}
@@ -679,10 +705,10 @@ export function Report({
           </div>
           {passed.length > 0 && (
             <>
-              <details>
+              <Disclosure>
                 <summary>合約條件 · 三年</summary>公司宿舍 · 禁止戀愛 ·
                 不保證出道 · 未成年需監護人同意
-              </details>
+              </Disclosure>
               <small>
                 邀約截至 {gameDateText(e.deadline)} · 翌日回覆
                 {invite && " · 首次邀約後鎖定津貼"}
@@ -739,10 +765,10 @@ export function Report({
               )}
             </>
           )}
-          <details>
+          <Disclosure>
             <summary>未通過試鏡（{failed.length}）</summary>
             {rows(failed)}
-          </details>
+          </Disclosure>
         </>
       ) : (
         <>
