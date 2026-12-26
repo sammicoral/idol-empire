@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, Inbox, Search } from "lucide-react";
 import { amount } from "./format";
@@ -105,7 +106,7 @@ export function Fields({ values }: { values: Record<string, ReactNode> }) {
       {Object.entries(values).map(([k, v]) => (
         <div key={k}>
           <dt>{k}</dt>
-          <dd>{v ?? "未有資料"}</dd>
+          <dd>{typeof v === "string" ? gameDateText(v) : (v ?? "未有資料")}</dd>
         </div>
       ))}
     </dl>
@@ -129,9 +130,9 @@ export function StopDates({
           <br />
         </>
       )}
-      原定推進日期：{target.replaceAll("-", ".")}
+      原定推進日期：{gameDateText(target)}
       <br />
-      目前遊戲日期：{date.replaceAll("-", ".")}
+      目前遊戲日期：{gameDateText(date)}
     </p>
   );
 }

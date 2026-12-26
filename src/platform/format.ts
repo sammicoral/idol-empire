@@ -24,3 +24,8 @@ export function amount(n: number) {
   );
 }
 export { months, week } from "../engine/calendar";
+
+// Display only. Civil dates and month keys stay ISO in storage and controls.
+export function gameDateText(value?: string) {
+  return value?.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$1.$2.$3") ?? "";
+}

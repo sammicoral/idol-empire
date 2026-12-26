@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
 import { useRef, useState } from "react";
@@ -95,7 +96,7 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
         {Profile === "details" && <summary>個人資料</summary>}
         <dl className="applicantFacts">
           <dt>出生日期</dt>
-          <dd>{t.birth}</dd>
+          <dd>{gameDateText(t.birth)}</dd>
           <dt>出生地／成長地</dt>
           <dd>
             {t.born}／{t.raised}
@@ -124,7 +125,8 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
           {a.insight && <p>人才洞察 · {a.insight}</p>}
           {a.offer && (
             <small>
-              {a.offer.sent} 邀約 · {a.offer.due} {a.offer.reply ?? "預定回覆"}
+              {gameDateText(a.offer.sent)} 邀約 · {gameDateText(a.offer.due)}{" "}
+              {a.offer.reply ?? "預定回覆"}
             </small>
           )}
         </>
@@ -484,15 +486,17 @@ export function Report({
           <a href={href("人才招募")}>← 招募中心</a>
           <h3>{e.name}</h3>
           <p>
-            {e.start} 開始 · {amount(e.fee)} · {e.focus} · {list.length} 人
+            {gameDateText(e.start)} 開始 · {amount(e.fee)} · {e.focus} ·{" "}
+            {list.length} 人
             <br />
-            {e.due} 初篩報告 {e.result && " · " + e.result + " 試鏡結果"}
+            {gameDateText(e.due)} 初篩報告{" "}
+            {e.result && " · " + gameDateText(e.result) + " 試鏡結果"}
             {e.closedOn && " · " + e.closedOn + " 結案"}
           </p>
         </>
       )}
       {!e.candidates ? (
-        <p>初步篩選中 · {e.due} 交付報告</p>
+        <p>初步篩選中 · {gameDateText(e.due)} 交付報告</p>
       ) : e.result ? (
         <>
           <div className="totals">
@@ -514,7 +518,7 @@ export function Report({
                 不保證出道 · 未成年需監護人同意
               </details>
               <small>
-                邀約截至 {e.deadline} · 翌日回覆
+                邀約截至 {gameDateText(e.deadline)} · 翌日回覆
                 {invite && " · 首次邀約後鎖定津貼"}
               </small>
               {invite && e.allowance === undefined ? (
@@ -537,13 +541,21 @@ export function Report({
               )}
               <h4>通過試鏡</h4>
               {ids.length > 0 && (
-                <div className="channels">
-                  <button disabled={busy} onClick={() => select(ids)}>
+                <div className="inviteAll">
+                  <label>
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={selected.length === ids.length}
+                      ref={(node) => {
+                        if (node)
+                          node.indeterminate =
+                            selected.length > 0 && selected.length < ids.length;
+                      }}
+                      onChange={(ev) => select(ev.target.checked ? ids : [])}
+                    />
                     全選
-                  </button>
-                  <button disabled={busy} onClick={() => select([])}>
-                    取消全選
-                  </button>
+                  </label>
                   <small>已選擇 {selected.length} 人</small>
                 </div>
               )}
@@ -574,7 +586,8 @@ export function Report({
             <>
               <p>
                 {e.scheduled ? "試鏡進行中" : "試鏡完成"} {e.completed} /{" "}
-                {list.length} {e.end && " · " + e.end + " 公布結果"}
+                {list.length}{" "}
+                {e.end && " · " + gameDateText(e.end) + " 公布結果"}
               </p>
               {e.daily?.next && (
                 <button

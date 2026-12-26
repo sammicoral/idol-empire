@@ -1646,3 +1646,25 @@
 .decided .rejected {
   background: rgba(208, 92, 92, 0.2);
 }
+.recruit .channels.auditionSort > :is(button, select) {
+  box-sizing: border-box;
+  margin: 0;
+  padding-block: 0;
+  border-radius: 10px;
+  align-self: center;
+}
+.inviteAll,
+.inviteAll label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.inviteAll {
+  justify-content: space-between;
+}
+.inviteAll input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}

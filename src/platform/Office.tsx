@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { ThisWeek } from "./Planner";
 import { type Notice, labels } from "./officeView";
 import { Outlook } from "./Finance";
@@ -81,9 +82,9 @@ export function NotificationCenter({ box }: { box: Inbox }) {
             <a className="message" onClick={open} href={href(n.page)}>
               <small>
                 {done ? "已讀" : "未讀"} · {n.category} · {labels[n.level]} ·{" "}
-                {n.date}
+                {gameDateText(n.date)}
               </small>
-              {n.title}
+              {gameDateText(n.title)}
             </a>
             {!done && <button onClick={open}>標記已讀</button>}
           </div>
@@ -257,7 +258,7 @@ export function Dashboard({
     return entries.length ? (
       <DashboardCard name={kind} to="行事曆">
         {entries.map((x) => (
-          <p key={x.id}>{x.title}</p>
+          <p key={x.id}>{gameDateText(x.title)}</p>
         ))}
       </DashboardCard>
     ) : null;
@@ -295,15 +296,15 @@ export function Dashboard({
           {pending.slice(0, 3).map((t) => (
             <p key={t.id}>
               {t.id.startsWith("audition:") ? (
-                <a href={href(t.page)}>{t.title}</a>
+                <a href={href(t.page)}>{gameDateText(t.title)}</a>
               ) : (
-                t.title
+                gameDateText(t.title)
               )}{" "}
-              {t.deadline && " · " + t.deadline}
+              {t.deadline && " · " + gameDateText(t.deadline)}
             </p>
           ))}
           {notices.slice(0, 2).map((n) => (
-            <p key={n.id}>{n.title}</p>
+            <p key={n.id}>{gameDateText(n.title)}</p>
           ))}
           <a href={href("通知中心")}>
             通知中心 ·{" "}
@@ -326,7 +327,8 @@ export function Dashboard({
           {latest ? (
             <>
               <p>
-                第 {latest.number} 週 · {latest.start} ～ {latest.end}
+                第 {latest.number} 週 · {gameDateText(latest.start)} ～{" "}
+                {gameDateText(latest.end)}
                 {latest.partial && "（部分週期）"}
               </p>
               <p>

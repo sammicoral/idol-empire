@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { href } from "./routes";
 import { blockingAudition, daily } from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
@@ -133,7 +134,7 @@ export function TimeBar({
   return (
     <div className="datebar">
       <time dateTime={world.gameDate}>
-        {world.gameDate.replaceAll("-", ".")} 星期
+        {gameDateText(world.gameDate)} 星期
         {"日一二三四五六"[weekday(world.gameDate)]}
         <small>第 {world.weekIndex + 1} 週</small>
       </time>
@@ -227,7 +228,7 @@ export function TimeBar({
       {progress && (
         <Modal title={progress.stage} locked close={() => {}}>
           <p aria-live="polite">
-            {progress.date} → {progress.target}
+            {gameDateText(progress.date)} → {gameDateText(progress.target)}
           </p>
           <progress
             max={total}
@@ -250,7 +251,7 @@ export function TimeBar({
       )}
       {!progress && !error && pending && (
         <Modal title="緊急決策" locked close={() => {}}>
-          <p>{pending.title}</p>
+          <p>{gameDateText(pending.title)}</p>
           <p>{legacy && "舊存檔目標超過七天，處理後只完成當日結算。"}</p>
           <StopDates date={world.gameDate} target={c!.target!} />
           <button onClick={() => run()}>

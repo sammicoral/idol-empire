@@ -1,3 +1,4 @@
+import { gameDateText } from "./format";
 import { useVisitState } from "./visit";
 import { Disc3 } from "lucide-react";
 
@@ -45,7 +46,7 @@ export function Releases({ v, artist }: { v: View; artist: Entry }) {
                 <span className="releaseTitle">
                   {a.name}
                   <small>
-                    {a.tag} · {a.date.replaceAll("-", ".")}
+                    {a.tag} · {gameDateText(a.date)}
                   </small>
                 </span>
               </a>
