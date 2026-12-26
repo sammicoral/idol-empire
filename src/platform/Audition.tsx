@@ -773,27 +773,6 @@ export function Report({
                   開始試鏡
                 </button>
               )}
-              <div className="channels auditionSort">
-                <select
-                  aria-label="候選人排序"
-                  value={sort}
-                  onChange={(x) => order(x.target.value)}
-                >
-                  {[
-                    "年齡",
-                    "外貌",
-                    "預估綜合實力",
-                    ...(list.some((t) => t.record?.focus)
-                      ? ["預估" + focusName(e.focus)]
-                      : []),
-                  ].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-                <button onClick={() => flip(!asc)}>
-                  {asc ? "升冪" : "降冪"}
-                </button>
-              </div>
               {plan ? (
                 <>
                   {e.manager ? (
@@ -847,6 +826,29 @@ export function Report({
               <button onClick={() => edit(true)}>調整試鏡安排</button>
             )}
           </div>
+          {!e.legacy && (
+          <div className="channels auditionSort">
+            <select
+              aria-label="候選人排序"
+              value={sort}
+              onChange={(x) => order(x.target.value)}
+            >
+              {[
+                "年齡",
+                "外貌",
+                "預估綜合實力",
+                ...(list.some((t) => t.record?.focus)
+                  ? ["預估" + focusName(e.focus)]
+                  : []),
+              ].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <button onClick={() => flip(!asc)}>
+              {asc ? "升冪" : "降冪"}
+            </button>
+          </div>
+          )}
           {editing && (
             <Modal title="調整試鏡安排" focusTitle close={closeEdit}>
               <section className="rosterDialog">
