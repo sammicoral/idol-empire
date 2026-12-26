@@ -97,10 +97,19 @@ export function generateBody(
     month: date.slice(0, 7),
   };
 }
+// A private monthly stream keeps repeated reads and the world RNG independent.
+export function figureNoise(seed: number, id: string, month: string) {
+  for (const c of "figure:" + month + ":" + id)
+    seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  const rng = random(seed);
+  rng.int(0, 100);
+  return rng.int(-10000, 10000) / 50000;
+}
 export function updateFigure(
   b: Figure,
   month: string,
   signals = [0, 0, 0, 0],
+  noise = 0,
 ): Figure {
   if (b.month >= month) return b;
   const rate = [1.8, 1.4, 1, 0.6, 0.3][b.stability];
@@ -112,7 +121,8 @@ export function updateFigure(
       -1,
       Math.min(
         1,
-        0.4 * drift +
+        noise +
+          0.4 * drift +
           signals.reduce((s, v, i) => s + v * [0.15, 0.1, 0.2, 0.15][i], 0),
       ),
     );
@@ -129,13 +139,19 @@ export function updateFigure(
 }
 export function refreshBodies(w: World, settle = false) {
   const all = { ...w.bodies };
+  const month = w.gameDate.slice(0, 7);
   const fill = (id: string, identity: Identity | undefined, origin: Origin) => {
     if (!identity) return;
     const old =
       all[id] ?? generateBody(w.worldSeed, id, identity, origin, w.gameDate);
     all[id] =
-      settle && old.kind === "figure"
-        ? updateFigure(old, w.gameDate.slice(0, 7))
+      settle && old.kind === "figure" && old.month < month
+        ? updateFigure(
+            old,
+            month,
+            undefined,
+            figureNoise(w.worldSeed, id, month),
+          )
         : old;
   };
   if (w.recruitment)

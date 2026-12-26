@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { generate } from "../src/engine/world";
 import { validate } from "../src/engine/summary";
 import { migrate } from "../src/engine/migration";
-import { bodyView, updateFigure, type Figure } from "../src/engine/physique";
+import {
+  bodyView,
+  figureNoise,
+  refreshBodies,
+  updateFigure,
+  type Figure,
+} from "../src/engine/physique";
 import { begin, runner } from "../src/engine/time";
 import { command, blockingAudition } from "../src/engine/audition";
 import {
@@ -276,7 +282,12 @@ test("十個固定種子開局及身材一年變化、共享名額", () => {
         stats[b.category]++;
         let f = b;
         for (let m = 1; m <= 12; m++)
-          f = updateFigure(f, "2021-" + String(m).padStart(2, "0"));
+          f = updateFigure(
+            f,
+            "2021-" + String(m).padStart(2, "0"),
+            undefined,
+            figureNoise(seed, id, "2021-" + String(m).padStart(2, "0")),
+          );
         after[f.category]++;
       }
     }
@@ -386,4 +397,92 @@ test("同日競爭邀約只簽一次，其他流程終止且身分不重抽", ()
     ].lost,
   ).toBe(next.gameDate);
   expect(migrate(structuredClone(next)).intake).toEqual(next.intake);
+});
+
+test("自主報名按批通知、待辦及讀檔去重", () => {
+  const w = game(42, 3);
+  const batch = own(w).filter((l) => l.source === "自主報名");
+  expect(batch.length).toBeGreaterThan(1);
+  const key = "intake:自主報名:batch:" + w.gameDate;
+  const check = (d: W, status: string) => {
+    const v = project(d);
+    expect(v.messages.filter((n) => n.id === "agenda:" + key)).toMatchObject([
+      {
+        title: `收到 ${batch.length} 份自主報名`,
+        level: 3,
+        page: "人才招募/自主報名",
+      },
+    ]);
+    expect(v.tasks.filter((t) => t.id === key)).toMatchObject([{ status }]);
+    expect(lockLead(d)).toBeUndefined();
+    expect(d.intake!.alerts.some((a) => a.page === "自主報名")).toBe(false);
+  };
+  check(w, "待處理");
+  const restored = migrate(structuredClone(w));
+  processIntake(restored);
+  check(restored, "待處理");
+  expect(restored.intake!.alerts).toEqual(w.intake!.alerts);
+  check(
+    intakeCommand(restored, { op: "drop", ids: batch.map((l) => l.id) }),
+    "已完成",
+  );
+  const expired = advance(advance(w, "week"), "week");
+  expect(expired.gameDate).toBe("2020-01-19");
+  check(expired, "已完成");
+  const empty = project(game(42, 1));
+  expect(empty.tasks.some((t) => t.id === key)).toBe(false);
+  expect(empty.messages.some((n) => n.id === "agenda:" + key)).toBe(false);
+});
+test("身材每月獨立雙向波動、限幅及12與36月比較", () => {
+  const stats = Array.from({ length: 2 }, () =>
+    [12, 36].map((month) => ({ month, bands: [0, 0, 0, 0, 0], changes: 0 })),
+  );
+  let sum = 0,
+    n = 0,
+    positive = 0;
+  for (const seed of [41, 42, 43]) {
+    const w = game(seed);
+    const copy = migrate(structuredClone(w));
+    w.gameDate = copy.gameDate = "2020-02-01";
+    refreshBodies(copy, true);
+    const first = structuredClone(copy.bodies);
+    refreshBodies(copy, true);
+    expect(copy.bodies).toEqual(first);
+    for (const [id, b] of Object.entries(w.bodies!)) {
+      if (b.kind !== "figure") continue;
+      let pair = [b, b];
+      for (let m = 1; m <= 36; m++) {
+        const month = new Date(Date.UTC(2020, m, 1)).toISOString().slice(0, 7);
+        const noise = figureNoise(seed, id, month);
+        sum += noise;
+        n++;
+        if (noise > 0) positive++;
+        pair = pair.map((f, i) => {
+          const next = updateFigure(f, month, undefined, i ? noise : 0);
+          if (
+            i &&
+            m === 1 &&
+            JSON.stringify(first![id]) !== JSON.stringify(next)
+          )
+            throw Error("monthly integration");
+          if (
+            Math.abs(next.index - f.index) >
+            [5.4, 4.2, 3, 1.8, 0.9][f.stability] + 1e-9
+          )
+            throw Error("monthly cap");
+          if (next.category !== f.category && next.category !== f.pending)
+            throw Error("confirmation");
+          for (const s of stats[i]) {
+            if (m <= s.month && next.category !== f.category) s.changes++;
+            if (m === s.month) s.bands[next.category]++;
+          }
+          return next;
+        });
+      }
+    }
+  }
+  console.log(JSON.stringify({ stats, mean: sum / n, positive: positive / n }));
+  expect(Math.abs(sum / n)).toBeLessThan(0.005);
+  expect(positive / n).toBeGreaterThan(0.45);
+  expect(positive / n).toBeLessThan(0.55);
 });

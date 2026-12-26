@@ -147,16 +147,24 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       ...target(a),
       actions: a.level === 2 && !w.clock?.target ? (a.actions ?? []) : [],
     }));
+  // Count original submissions, including applicants already invited or dismissed.
+  const batches = new Map<string, number>();
+  for (const l of w.intake?.reports ?? []) {
+    if (l.company !== owner || l.source !== "自主報名") continue;
+    const key = "intake:自主報名:batch:" + l.date;
+    batches.set(key, (batches.get(key) ?? 0) + 1);
+  }
   for (const a of agenda) {
     if (a.date > today || a.outcome === "取消" || a.outcome === "未執行")
       continue;
+    const count = batches.get(a.id);
     messages.push({
       id: "agenda:" + a.id,
       date: a.date,
-      title: a.title,
+      title: count ? `收到 ${count} 份自主報名` : a.title,
       category:
         a.kind ?? (a.id.startsWith("payment:") ? "財務" : labels[a.level]),
-      level: a.id.startsWith("intake:自主報名:batch:")?3:a.level,
+      level: count ? 3 : a.level,
       page: a.level === 2 && a.kind !== "招募" ? "待辦事項" : target(a).page,
     });
   }
