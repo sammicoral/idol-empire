@@ -10,7 +10,14 @@ import {
 } from "./Trainees";
 import { activities } from "../engine/careers";
 import { useMemo } from "react";
-import { Disc3, UserRound, Users, LayoutGrid, Table2 } from "lucide-react";
+import {
+  ChevronRight,
+  Disc3,
+  UserRound,
+  Users,
+  LayoutGrid,
+  Table2,
+} from "lucide-react";
 import { compareGradeSteps, type Entry, type View } from "./view";
 import { rank } from "../data/content/core";
 import { normalize } from "./format";
@@ -154,6 +161,7 @@ export function Directory({
     [index, set] = useVisitState("index", 0);
   const companies = page === "公司資料庫" || page === "競爭公司",
     groups = page === "團體資料庫";
+  const groupList = groups || page === "旗下團體";
   const tabular = companies || (key ? prefs[key] : table);
   const [criteria, setCriteria] = useVisitState<Record<string, string>>(
     "criteria",
@@ -363,7 +371,7 @@ export function Directory({
             {desc ? "由高至低" : "由低至高"}
           </button>
         )}
-        {!companies && (
+        {!companies && !groupList && (
           <div className="pair">
             {[LayoutGrid, Table2].map((Icon, i) => (
               <button
@@ -384,6 +392,27 @@ export function Directory({
       </p>
       {!batch.length ? (
         <Empty>沒有符合條件的資料。</Empty>
+      ) : groupList ? (
+        <div className="panel groupList">
+          {batch.map((e) => (
+            <article className="entity groupItem" key={e.id}>
+              <span className="identity">
+                <Link id={e.id} v={v} />
+                <GradeBadge item={e} />
+                <ChevronRight size={17} aria-hidden />
+              </span>
+              {e.company && (
+                <span className="groupCompany">
+                  <Link id={e.company} v={v} />
+                </span>
+              )}
+              <span className="groupMeta">
+                {e.tag}
+                <time>{gameDateText(e.date)}</time>
+              </span>
+            </article>
+          ))}
+        </div>
       ) : tabular ? (
         <div
           className={

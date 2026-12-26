@@ -40,19 +40,20 @@ export function interactionLines(text: string) {
   const narrowed = new Map<string, string>();
   const lines = text
     .replace(
-      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮窄：\d+–\d+ → (\d+–\d+)/g,
+      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮[窄小]：\d+–\d+ → (\d+–\d+)/g,
       (_, skill, range) => {
         narrowed.set(skill, range);
         return "";
       },
     )
+    .replace(/預估(?:範圍)?縮[窄小]至\s*/g, "預估範圍縮小至")
     .replace(/^（?「([^」]+)」 /, "「$1」\n")
     .split(/ · (?!預估 )|\n/);
   return lines.flatMap((line) => {
     for (const [skill, range] of narrowed) {
       const score = skill + " ";
       const suffix = " · 預估 " + range;
-      const message = skill + "預估範圍縮窄至" + range;
+      const message = skill + "預估範圍縮小至" + range;
       if (line.endsWith(skill + "預估 " + range)) return [message];
       if (line.includes(score) && line.endsWith(suffix))
         return [line.slice(0, -suffix.length), message];
@@ -61,7 +62,13 @@ export function interactionLines(text: string) {
   });
 }
 // Read only saved lines so later estimates never replace this performance.
-function PerformanceLines({ lines }: { lines: string[] }) {
+function ResultLines({
+  lines,
+  performance,
+}: {
+  lines: string[];
+  performance: boolean;
+}) {
   return (
     <div className="performanceLines">
       {lines.map((line, i) => {
@@ -87,18 +94,15 @@ function PerformanceLines({ lines }: { lines: string[] }) {
           );
         }
         const estimate = line.match(
-          /^(歌唱|舞蹈|Rap|創作|表現力|魅力)預估(範圍縮窄至| )(\d+–\d+)$/,
+          /^(歌唱|舞蹈|Rap|創作|表現力|魅力)預估(範圍縮小至|範圍 ?| )(\d+–\d+)$/,
         );
         if (!estimate) return <div key={i}>{line}</div>;
         const [, skill, change, range] = estimate;
-        const extra = skill === "表現力" || skill === "魅力";
+        const extra = !performance || skill === "表現力" || skill === "魅力";
         return (
           <div key={i} className={"perfRow" + (extra ? " perfExtra" : "")}>
             {extra && <strong>{skill}</strong>}
-            <span>
-              {extra ? "預估" : "預估範圍"}
-              {change !== " " && "縮窄至"}
-            </span>
+            <span>預估範圍{change.includes("縮小") && "縮小至"}</span>
             <strong>{range}</strong>
           </div>
         );
@@ -118,8 +122,13 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
             {t.name}
           </strong>
         )}
-        {actions.表演.includes(k) ? (
-          <PerformanceLines lines={interactionLines(t.record!.log[k])} />
+        {actions.表演.includes(k) ||
+        actions.觀察.includes(k) ||
+        k === "實力評估" ? (
+          <ResultLines
+            performance={actions.表演.includes(k)}
+            lines={interactionLines(t.record!.log[k])}
+          />
         ) : (
           interactionLines(t.record!.log[k]).map((line, i) => (
             <div className="interactionLine" key={i}>

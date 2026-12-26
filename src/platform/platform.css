@@ -2146,3 +2146,74 @@ body:has(dialog[open]) {
   justify-content: flex-start;
   font-size: 14px;
 }
+.performanceLines .perfRow {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.performanceLines .perfRow span {
+  font-size: clamp(12px, 3.5vw, 13px);
+}
+.platform .groupList {
+  padding: 0 12px;
+}
+.platform .entity.groupItem {
+  padding: 8px 0;
+  gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.groupItem + .groupItem {
+  border-top: 1px solid var(--line);
+}
+.groupItem .identity {
+  gap: 4px;
+}
+.groupItem .identity svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+}
+.platform .groupItem .identity a {
+  min-height: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
+  display: block;
+}
+.groupItem .grade {
+  flex: none;
+  white-space: nowrap;
+}
+.platform .groupItem .groupCompany a {
+  min-height: 0;
+  display: inline;
+  line-height: 1.6;
+}
+.groupMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.platform .content dl > div:has(.nameList) {
+  display: block;
+  padding-block: 6px;
+}
+.platform .content dl dd:has(.nameList) {
+  display: block;
+  text-align: left;
+  margin: 2px 0 0;
+}
+.platform .content .nameList {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  line-height: 1.65;
+  overflow-x: auto;
+}
+.platform .content .nameList > span {
+  flex: none;
+  white-space: nowrap;
+  max-width: none;
+}
+.platform .content .nameList a {
+  display: inline;
+  min-height: 0;
+}
