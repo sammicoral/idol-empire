@@ -524,6 +524,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   }
   await expect(page.locator(".datebar time")).toContainText("2020.01.13");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.locator(".scheduleControls").evaluate(el => !!(el.compareDocumentPosition(document.querySelector(".auditionSort")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await page.getByText("剩餘試鏡轉交部門").click();
   await expect(page.getByText("剩餘試鏡轉交部門")).toHaveCount(0);
   const adjust = page.getByText("調整試鏡安排", { exact: true });
