@@ -33,6 +33,31 @@ function Bio({ t, trial = false }: { t: Applicant; trial?: boolean }) {
     </span>
   );
 }
+// Saved prose also encodes the score for later observations. Format a copy only.
+export function interactionLines(text: string) {
+  const narrowed = new Map<string, string>();
+  const lines = text
+    .replace(
+      / · (歌唱|舞蹈|Rap|表現力|魅力|創作)預估範圍已縮窄：\d+–\d+ → (\d+–\d+)/g,
+      (_, skill, range) => {
+        narrowed.set(skill, range);
+        return "";
+      },
+    )
+    .replace(/^（?「([^」]+)」 /, "「$1」\n")
+    .split(/ · (?!預估 )|\n/);
+  return lines.flatMap((line) => {
+    for (const [skill, range] of narrowed) {
+      const score = skill + " ";
+      const suffix = " · 預估 " + range;
+      const message = skill + "預估範圍縮窄至" + range;
+      if (line.endsWith(skill + "預估 " + range)) return [message];
+      if (line.includes(score) && line.endsWith(suffix))
+        return [line.slice(0, -suffix.length), message];
+    }
+    return [line];
+  });
+}
 function Interaction({ t, k }: { t: Applicant; k: string }) {
   const question = questions[actions.提問.indexOf(k)];
   return (
@@ -45,7 +70,11 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
             {t.name}
           </strong>
         )}
-        {t.record!.log[k]}
+        {interactionLines(t.record!.log[k]).map((line, i) => (
+          <div className="interactionLine" key={i}>
+            {line}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -53,7 +82,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
 function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
-  const Profile = active || e.result ? "details" : "div";
+  const Profile = active ? "details" : "div";
   return (
     <>
       {a?.overall && active && (
@@ -63,12 +92,17 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
         </div>
       )}
       <Profile>
-        {Profile === "details" && <summary>個人資料</summary>}出生日期　
-        {t.birth}
-        <br />
-        出生地／成長地　{t.born}／{t.raised}
-        <br />
-        原居住地　{t.residence}
+        {Profile === "details" && <summary>個人資料</summary>}
+        <dl className="applicantFacts">
+          <dt>出生日期</dt>
+          <dd>{t.birth}</dd>
+          <dt>出生地／成長地</dt>
+          <dd>
+            {t.born}／{t.raised}
+          </dd>
+          <dt>原居住地</dt>
+          <dd>{t.residence}</dd>
+        </dl>
       </Profile>
       {a && (active || a.pass !== undefined) && (
         <>
@@ -88,10 +122,6 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
             ))}
           </div>
           {a.insight && <p>人才洞察 · {a.insight}</p>}
-          {!active &&
-            Object.keys(a.log)
-              .reverse()
-              .map((k) => <Interaction key={k} t={t} k={k} />)}
           {a.offer && (
             <small>
               {a.offer.sent} 邀約 · {a.offer.due} {a.offer.reply ?? "預定回覆"}
@@ -338,7 +368,9 @@ export function Report({
       return (
         <div className="applicant decided" key={t.id}>
           <Bio t={t} />
-          <small>
+          <small
+            className={a.awaitingResult ? "" : a.pass ? "accepted" : "rejected"}
+          >
             {a.awaitingResult
               ? "等待統一公布"
               : a.pass
