@@ -25,7 +25,7 @@ export function staffOffers(w: World) {
       identity,
       years,
       ability,
-      salary: 2000000 + ability * 40000,
+      salary: 1500000 + ability * 10000,
     };
   }).filter((x) => !Object.values(w.people).some((p) => p.scoutHire === x.id));
 }
