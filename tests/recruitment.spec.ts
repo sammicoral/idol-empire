@@ -816,9 +816,16 @@ test("試鏡鎖、進度恢復、簽約、翌日回覆與舊報告", () => {
   expect(state().entries[ids.at(-2)!].waived).toBe(w.gameDate);
   expect(state().closed).toBe(w.gameDate);
   expect(quote(w, { ...opts, size: "小型" }).error).toBe("");
-  expect(Object.values(w.contracts).filter((c) => c.terms)).toHaveLength(
-    ids.filter((id) => state().entries[id].offer?.reply === "接受").length,
-  );
+  const signed=Object.values(w.contracts).filter(c=>c.terms)
+  expect(signed.filter(c=>c.companyId===w.playerCompanyId).map(c=>c.personId).sort()).toEqual(
+    ids.filter(id=>state().entries[id].offer?.reply==="接受").sort()
+  )
+  for(const c of signed){
+    const event=w.recruitment!.events.find(e=>e.id===c.terms!.source)!
+    expect(event.companyId).toBe(c.companyId)
+    if(c.companyId===w.playerCompanyId)expect(event.id).toBe(key)
+    expect(event.process!.entries[c.personId].offer?.reply).toBe("接受")
+  }
 });
 test("非常緊張的首次重大失誤沒有估值，重試一次且同檔可重現", () => {
   const w = launch(game(), { ...opts, focus: "不限" });

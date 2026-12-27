@@ -1,3 +1,4 @@
+import { SortDirection } from "./SortDirection";
 import { Disclosure, keepVisible } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useVisitState, useDisclosure } from "./visit";
@@ -373,15 +374,14 @@ export function Directory({
           ))}
         </select>
         {training && numeric.includes(order) && (
-          <button
-            className="direction"
+          <SortDirection
+            asc={!desc}
+            label={desc ? "由高至低" : "由低至高"}
             onClick={() => {
               reverse(!desc);
               set(0);
             }}
-          >
-            {desc ? "由高至低" : "由低至高"}
-          </button>
+          />
         )}
         {!companies && !groupList && (
           <div className="pair">

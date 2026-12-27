@@ -852,7 +852,10 @@ function schedule(
     companyId: e.companyId,
     id: e.id + ":" + suffix,
     date,
-    title: e.name + " · " + label,
+    title:
+      e.source && ["completed", "result"].includes(suffix)
+        ? w.recruitment!.candidates[e.candidateIds![0]].legal + "的" + label
+        : e.name + " · " + label,
     kind: "招募",
     level,
     source: "系統",
@@ -876,6 +879,15 @@ export function progress(w: World, e: Audition) {
   if (!p.end || p.closed) return;
   if (p.days && !p.result) {
     const day = p.days.find((d) => d.date === plusDays(today, -1));
+    if (
+      day &&
+      e.source &&
+      e.companyId === w.playerCompanyId &&
+      !day.personal.length &&
+      !p.entries[day.ids[0]].lost
+    ) {
+      schedule(w, e, "completed", today, "試鏡已完成", 3);
+    }
     if (day)
       delegate(
         w,
@@ -908,8 +920,7 @@ export function progress(w: World, e: Audition) {
     p.deadline = plusDays(today, 6);
     const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
     if (e.source && e.companyId === w.playerCompanyId) {
-      const name = w.recruitment!.candidates[e.candidateIds![0]].legal;
-      schedule(w, e, "result", today, name + "的試鏡結果已公布", 3);
+      schedule(w, e, "result", today, "試鏡結果已公布", 3);
     }
     task.title = e.name + " · 查看試鏡結果及邀約";
     if (Object.values(p.entries).some((a) => a.pass))
@@ -962,7 +973,8 @@ export function progress(w: World, e: Audition) {
       (x) => x.id === e.id + ":answers:" + today,
     )!;
     agenda.title = e.source
-      ? e.name + (accepted ? "接受了簽約邀約" : "婉拒了簽約邀約")
+      ? w.recruitment!.candidates[e.candidateIds![0]].legal +
+        (accepted ? "接受了簽約邀約" : "婉拒了簽約邀約")
       : `練習生簽約結果 · ${e.name} · ${accepted + rejected} 位候選人已回覆簽約邀請，${accepted} 人接受、${rejected} 人拒絕。查看詳細結果`;
   }
   finish(w, e);

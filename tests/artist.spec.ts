@@ -121,7 +121,7 @@ test("各開局的藝人能力、分級、團內資訊與新核心設定", () =>
             : 65;
       if ((entry.average !== undefined) !== (c.companyId === v.owner))
         throw Error("綜合實力公開");
-      if (strength(p.profile!.skills, p.profile!) < floor)
+      if (strength(p.profile!.skills, {...p.profile!,actualLooks:entry.actualLooks}) < floor)
         throw Error("能力門檻");
       if (
         g &&
@@ -352,7 +352,7 @@ for (const width of [320, 768, 1440])
     await page.locator(".traineeFilters summary").click();
     await page.getByLabel("最低年齡").fill("18");
     await page.getByLabel("排序").selectOption("綜合實力");
-    await page.getByText("由高至低").click();
+    await page.getByRole("button",{name:"由高至低"}).click();
     await page.getByLabel("表格模式").click();
     await expect(page.locator(".trainees")).toBeVisible();
     for (const route of [

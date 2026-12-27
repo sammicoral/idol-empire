@@ -91,6 +91,10 @@ export const upcoming: Record<string, string> = {
 export const pages: string[] = menu.flatMap(([, , items]) => [...items]);
 export const href = (page: string) =>
   page === "返回主選單" ? "#/" : "#/" + encodeURIComponent(page);
+export function goTo(hash: string) {
+  if (location.hash === hash) window.dispatchEvent(new Event("intake-target"));
+  else location.hash = hash;
+}
 export function current() {
   try {
     return decodeURIComponent(location.hash.slice(2));

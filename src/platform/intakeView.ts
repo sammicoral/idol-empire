@@ -32,7 +32,30 @@ export function intakeView(w: World) {
                   : l.status;
       return {
         id: l.id,
+        talentKey: "lost-" + l.talent,
         source: l.source,
+        auto: l.auto,
+        discovery: l.discovery,
+        works: l.works,
+        reaction: l.reaction,
+        refusal: l.refusal,
+        residence: l.residence ?? t.residence,
+        reply: l.reply,
+        stage:
+          p && !p.result && !p.closed
+            ? a?.pass !== undefined
+              ? (a.personal ? (a.pass ? "通過試鏡 · " : "未通過試鏡 · ") : "") +
+                "等待結果公布"
+              : p.active
+                ? "試鏡進行中"
+                : e?.due === w.gameDate
+                  ? "已安排試鏡"
+                  : "待進行試鏡"
+            : l.status === "待安排"
+              ? "待安排試鏡"
+              : status === "通過試鏡"
+                ? "通過試鏡 · 待簽約決策"
+                : status,
         date: l.date,
         until: l.until,
         method: l.method,

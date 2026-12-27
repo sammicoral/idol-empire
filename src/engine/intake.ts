@@ -237,7 +237,7 @@ function arrange(
 function finishTasks(w: World) {
   for (const a of w.clock!.agenda) {
     if (!a.id.startsWith("intake:") || a.level !== 2 || a.outcome) continue;
-    const [, source, kind, date] = a.id.split(":");
+    const [, source, kind, date, lead] = a.id.split(":");
     if (
       !w.intake!.reports.some(
         (l) =>
@@ -245,7 +245,9 @@ function finishTasks(w: World) {
           l.source === source &&
           (kind === "batch"
             ? l.date === date && l.status === "待處理"
-            : l.reply === date && l.status === "待安排"),
+            : (!lead || l.id === lead) &&
+              l.reply === date &&
+              l.status === "待安排"),
       )
     )
       a.outcome = "已完成";
@@ -360,7 +362,7 @@ export function processIntake(w: World) {
           agenda(
             w,
             l.source,
-            "arrange:" + date,
+            "arrange:" + date + ":" + l.id,
             talentById(w, l.talent)!.legal +
               "接受了試鏡邀約，請於今日安排日期及執行方式",
             2,

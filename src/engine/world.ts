@@ -761,7 +761,8 @@ export function generate(setup: Setup, seed: number): World {
       const v = p.profile!.skills;
       const body = generateBody(seed, p.id, p.identity!, "artist", w.gameDate);
       const bonus = bodyView(body, p.birthDate, w.gameDate, v[4]).actual - v[4];
-      if (v[4] + bonus < 75) v[4] = 75 - bonus + Math.floor((v[4] - 49) * 0.42);
+      if (v[4] + bonus < 75)
+        v[4] = 75 - bonus + Math.max(0, Math.floor((v[4] - 49) * 0.42));
     }
   }
   const potential = random(seed ^ 817).int;

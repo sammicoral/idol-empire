@@ -10,7 +10,7 @@ export function staffing(w: World, id: World["playerCompanyId"]) {
   const tier = player
     ? [0, 0, 0, 1, 2][mode]
     : ["小型及獨立公司", "中型公司", "中大型公司", "娛樂龍頭公司"].indexOf(
-        w.companies[id].profile!.size,
+        w.companies[id].profile?.size ?? "小型及獨立公司",
       );
   const roll = draw(w, id + "/scoutCount")(1, 100);
   const count = player

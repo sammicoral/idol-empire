@@ -411,7 +411,7 @@ test("自主報名按批通知、待辦及讀檔去重", () => {
       {
         title: `收到 ${batch.length} 份自主報名`,
         level: 3,
-        page: "人才招募/自主報名",
+        page: "人才招募/自主報名/報名資料/" + w.gameDate,
       },
     ]);
     expect(v.tasks.filter((t) => t.id === key)).toMatchObject([{ status }]);
@@ -519,4 +519,220 @@ test("開局僅收自主報名，翌週日玩家與 NPC 首次發掘且重讀不
   const restored = reload(next);
   const seen = intakeCommand(restored, { op: "seen" });
   expect(reports(reload(seen))).toEqual(reports(next));
+});
+
+import { discovery, fallback, scouting } from "../src/engine/intakeSelection";
+import { draw } from "../src/engine/audition";
+import { talentLooks } from "../src/engine/physique";
+import { staffing, scoutSalary } from "../src/engine/scouts";
+import { monthlyCost } from "../src/engine/finance";
+import { toastable } from "../src/platform/NoticeToast";
+
+test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
+  for (const street of [true, false]) {
+    const limits = street ? [70, 75, 80, 90] : [60, 65, 75, 85];
+    limits.forEach((v, i) => {
+      expect(discovery(street, v, v, v).grade).toBe(i);
+      expect(discovery(street, v - 0.01, v, v).grade).toBe(i - 1);
+    });
+  }
+  expect(discovery(true, 80, 60, 0)).toEqual(discovery(true, 80, 60, 99));
+  expect(fallback([[], [1], [], []], 3)).toBe(1);
+  expect(fallback([[], [1], [], []], 0)).toBe(-1);
+});
+test("十個固定世界的員工合約、有效外貌與兩地同步發掘", () => {
+  const samples: Record<string, number[]> = {};
+  let rawLow = 0;
+  for (let seed = 41; seed <= 50; seed++) {
+    const mode = seed % 5;
+    let w = game(seed, mode);
+    const player = w.playerCompanyId;
+    const all = w.intake!.scouts;
+    expect(all.filter((s) => s.company === player)).toHaveLength(
+      [0, 0, 1, 1, 2][mode],
+    );
+    for (const company of Object.values(w.companies)) {
+      const { count, range } = staffing(w, company.id);
+      const team = all.filter((s) => s.company === company.id);
+      if (
+        team.length !== count ||
+        team.some(
+          (s, i) =>
+            s.region !== (i ? "海外" : "國內") ||
+            s.paused ||
+            s.ability < range[0] ||
+            s.ability > range[1],
+        )
+      )
+        throw Error("初始配置");
+    }
+    const contracts = Object.values(w.contracts);
+    for (const s of all) {
+      const contract = contracts.find((c) => c.personId === s.person)!;
+      if (
+        contract.salaryKRW !== 1500000 + s.ability * 10000 ||
+        w.people[s.person].identity?.nationality !== "韓國"
+      )
+        throw Error("星探合約");
+    }
+    const first = all[0],
+      c = contracts.find((x) => x.personId === first.person)!;
+    const co = w.companies[c.companyId];
+    const amount = monthlyCost(w, co, [c]);
+    c.salaryKRW = 1;
+    const fixed = migrate(w);
+    expect(monthlyCost(fixed, co, [fixed.contracts[c.id]])).toBe(amount);
+    expect(amount - monthlyCost(w, co, [c])).toBe(
+      scoutSalary(first.ability) - 1,
+    );
+    expect(fixed.finance).toEqual(w.finance);
+    w = fixed;
+    for (const g of Object.values(w.groups)) {
+      if (g.brand?.gender !== "女" || g.brand.disbandedOn) continue;
+      for (const key of g.membershipIds) {
+        const p = w.people[w.memberships[key].personId],
+          raw = p.profile!.skills[4];
+        if (bodyView(w.bodies![p.id], p.birthDate, w.gameDate, raw).actual < 75)
+          throw Error("有效外貌");
+        if (raw < 75) rawLow++;
+      }
+    }
+    const offers = staffOffers(w);
+    for (const o of offers.slice(
+      0,
+      2 - all.filter((s) => s.company === player).length,
+    ))
+      w = intakeCommand(w, { op: "hire", id: o.id });
+    for (const s of w.intake!.scouts.filter((s) => s.company === player))
+      w = intakeCommand(w, {
+        op: "assign",
+        id: s.person,
+        gender: s.region === "國內" ? "男" : "女",
+      });
+    const copy = migrate(JSON.parse(JSON.stringify(w)));
+    expect(copy.intake!.scouts).toEqual(w.intake!.scouts);
+    copy.gameDate = "2020-01-12";
+    processIntake(copy);
+    for (const s of copy.intake!.scouts) {
+      const i = [40, 60, 80, 90, 101].findIndex((x) => s.ability < x);
+      const sample = (samples[i] ??= Array(11).fill(0));
+      sample[0]++;
+      const rng = draw(copy, s.company + copy.gameDate + s.person);
+      const l = copy.intake!.reports.find((l) => l.discovery?.id === s.person);
+      if (rng(1, 100) > scouting[i][0]) {
+        if (l) throw Error("未通過成功率");
+        continue;
+      }
+      const street = rng(0, 1) === 0;
+      if (!l) {
+        sample[street ? 1 : 2]++;
+        continue;
+      }
+      const t = talentById(copy, l.talent)!;
+      if (
+        (t.residence === "韓國") !== (s.region === "國內") ||
+        (s.gender !== "不限" && s.gender !== t.identity.gender)
+      )
+        throw Error("地區性別");
+      const { grade } = discovery(
+        street,
+        talentLooks(copy, t).actual,
+        t.skills[5],
+        t.skills.slice(0, 4).reduce((a, b) => a + b) / 4,
+      );
+      if (grade < 0 || street !== (l.method === "街頭發掘"))
+        throw Error("門檻");
+      sample[(street ? 3 : 7) + grade]++;
+    }
+  }
+  console.log(
+    "能力檔：總判定、街/專缺人、街頭四級、專業四級",
+    JSON.stringify(samples),
+    rawLow,
+  );
+  expect(rawLow).toBeGreaterThan(0);
+});
+test("拒試回覆固定保存，重要提示排除已有結果彈窗", () => {
+  const w = game(42, 3);
+  const l = own(w)[0];
+  l.source = "星探發掘";
+  l.until = plusDays(l.date, 6);
+  l.chance = 0;
+  const next = advance(intakeCommand(w, { op: "invite", ids: [l.id] }));
+  const report = own(next)[0];
+  expect(report.refusal).toBeTruthy();
+  const notice = project(next).messages.find((m) =>
+    m.title.includes(report.refusal!),
+  )!;
+  expect(toastable(notice)).toBe(true);
+  expect(
+    toastable({ ...notice, id: "agenda:direct:company-0:lead-1:result" }),
+  ).toBe(false);
+  expect(migrate(structuredClone(next)).intake).toEqual(next.intake);
+});
+
+test("手機報名全選與半選、安排日期及原分頁完成試鏡和邀約", async ({ page }) => {
+  const world = game(42, 3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.3",
+    schemaVersion: 1,
+    name: "試鏡",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "lead.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("讀取存檔").click();
+  await page.locator(".datebar").waitFor();
+  await expect(page.locator(".noticeToast")).toHaveCount(0);
+  await page.evaluate((h) => (location.hash = h), href("人才招募/自主報名"));
+  const all = page.locator(".leadCheck input").first();
+  const first = page.locator(".intake article").first();
+  await first.locator("input").check();
+  await expect(all).toHaveJSProperty("indeterminate", true);
+  await all.check();
+  await expect(page.locator(".intake article input:checked")).toHaveCount(
+    own(world).length,
+  );
+  await all.uncheck();
+  await expect(page.locator(".intake article input:checked")).toHaveCount(0);
+  await first.locator("summary").click();
+  await expect(first).toContainText("自我介紹");
+  await expect(first.locator(".leadWork").first()).toBeVisible();
+  await first.getByText("邀請試鏡", { exact: true }).click();
+  await button("推進一日").click();
+  await page.locator("dialog").getByText("安排試鏡", { exact: true }).click();
+  await expect(button("親自試鏡")).toBeDisabled();
+  await button("試鏡日期 · 尚未安排").click();
+  await page.locator(".leadWeek button").first().click();
+  await button("確認日期").click();
+  await button("親自試鏡").click();
+  await expect(first).toContainText("已安排試鏡");
+  await button("推進一日").click();
+  await page.locator("dialog").getByText("前往試鏡").click();
+  await button("開始試鏡").click();
+  await button("通過試鏡").click();
+  await button("確定通過").click();
+  await expect(first).toContainText("等待結果公布");
+  await expect(button("發出簽約邀約")).toHaveCount(0);
+  await button("推進一日").click();
+  await button("查看試鏡結果").click();
+  await button("發出簽約邀約").click();
+  await expect(first).toContainText("等待簽約回覆");
+  await button("推進一日").click();
+  await button("查看詳細結果").click();
+  await expect(first).toContainText(/正式簽約|拒絕簽約/);
+  await expect(page.locator(".intake")).toBeVisible();
 });

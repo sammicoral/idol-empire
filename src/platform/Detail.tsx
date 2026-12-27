@@ -360,7 +360,9 @@ export function Detail({ v, item: e }: { v: View; item: Entry }) {
                     所屬公司: e.company && <Link id={e.company} v={v} />,
                     生日: e.birth,
 
-                    ...(e.kind !== "員工" && {國籍: e.nationality ?? "未有資料"}),
+                    ...(e.kind !== "員工" && {
+                      國籍: e.nationality ?? "未有資料",
+                    }),
                     ...(person && {
                       "出生地／成長地": e.facts?.["出生地／成長地"],
                       母語: e.facts?.母語,
