@@ -1,5 +1,5 @@
 import { Channels } from "./Channels";
-import { Disclosure } from "./Disclosure";
+import { keepVisible } from "./Disclosure";
 import { Prompt, type Control } from "./Audition";
 import { Recruitment } from "./Recruitment";
 import type { Options } from "../engine/recruitment";
@@ -64,15 +64,17 @@ function Sidebar({
             <Icon />
           </button>
         ) : (
-          <Disclosure
-            key={name}
-            open={focus === undefined ? active : focus === name}
-            onToggle={(e) => {
-              if (e.currentTarget.open) set(name);
-              else set((old) => (old === name ? "" : old));
-            }}
-          >
-            <summary>
+          <details key={name} open={focus === undefined ? active : focus === name}>
+            <summary
+              onClick={(event) => {
+                // Native keyboard activation also dispatches click. React owns
+                // open so queued toggle events cannot undo the latest choice.
+                event.preventDefault();
+                const summary = event.currentTarget;
+                set((old) => (old === undefined ? active : old === name) ? "" : name);
+                keepVisible(summary);
+              }}
+            >
               <Icon size={19} />
               {name}
               <ChevronDown size={15} />
@@ -87,7 +89,7 @@ function Sidebar({
                 {i === "人才招募" ? "招募中心" : i}
               </a>
             ))}
-          </Disclosure>
+          </details>
         );
       })}
     </div>
