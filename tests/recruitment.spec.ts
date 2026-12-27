@@ -1710,13 +1710,29 @@ test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", as
   await page.getByLabel("團體性別").selectOption("女團");
   await page.getByLabel("展開功能選單").click();
   const menu = page.locator("dialog .sideLinks");
-  const trigger = menu.locator("summary").filter({ hasText: "新人培育" });
-  await trigger.press("Enter");
-  await expect(menu.locator("details[open]")).toHaveCount(1);
-  await expect(menu.getByText("招募中心")).toBeVisible();
-  await trigger.press("Enter");
-  await expect(menu.locator("details[open]")).toHaveCount(0);
-  await trigger.click();
+  async function exercise(side: typeof menu) {
+    const trigger = side.locator("summary").filter({ hasText: "新人培育" });
+    const database = side.locator("summary").filter({ hasText: "產業資料庫" });
+    const opened = side.locator("details[open] > summary");
+    await expect(opened).toHaveText(["產業資料庫"]);
+    await trigger.press("Enter");
+    await expect(opened).toHaveText(["新人培育"]);
+    await expect(side.getByText("招募中心")).toBeVisible();
+    await trigger.press("Enter");
+    await expect(opened).toHaveCount(0);
+    await trigger.press("Space");
+    await expect(opened).toHaveText(["新人培育"]);
+    await trigger.press("Space");
+    await expect(opened).toHaveCount(0);
+    await database.click();
+    await expect(opened).toHaveText(["產業資料庫"]);
+    await database.click();
+    await expect(opened).toHaveCount(0);
+    await database.click();
+    await trigger.click();
+    await expect(opened).toHaveText(["新人培育"]);
+  }
+  await exercise(menu);
   await menu.getByText("招募中心").click();
   await expect(page.locator(".pageTitle h2")).toHaveText("招募中心");
   await page.getByLabel("返回上一頁").click();
@@ -1725,6 +1741,10 @@ test("V0.2.1.2.11 匯入後選單互斥且保留背景篩選與團體排序", as
   await expect(page.getByLabel("排序", { exact: true })).toHaveValue(
     "人氣等級",
   );
+  await page.setViewportSize({width:1440,height:900});
+  await exercise(page.locator("aside .sideLinks"));
+  await expect(page.getByLabel("團體性別")).toHaveValue("女團");
+  await expect(page.getByLabel("排序", {exact:true})).toHaveValue("人氣等級");
 });
 
 test("390px 招募中心卡片全寬、垂直排列與單線分隔", async ({ page }, info) => {
