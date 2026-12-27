@@ -142,8 +142,15 @@ test("星探聘用、地區、暫停與每月首個週日", () => {
   let w = game(43);
   const initial = own(w).length;
   const offers = staffOffers(w);
-  for (const o of offers.slice(0, 2))
+  const taken = new Set(Object.values(w.people).map((p) => p.legalName));
+  for (const o of offers) {
+    expect(taken.has(o.legal)).toBe(false);
+    taken.add(o.legal);
+  }
+  for (const o of offers.slice(0, 2)) {
+    expect(staffOffers(w)).toContainEqual(o);
     w = intakeCommand(w, { op: "hire", id: o.id });
+  }
   validate(w);
   const [s, s2] = w.intake!.scouts.filter(
     (s) => s.company === w.playerCompanyId,

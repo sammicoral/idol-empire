@@ -101,11 +101,14 @@ const tongues: Record<string, string> = {
   印尼: "印尼語",
   加拿大: "英語",
 };
-export function identityFactory(seed: number) {
+export function identityFactory(seed: number, reserved: string[] = []) {
   const { int } = random(seed);
   const pick = <T>(a: readonly T[]) => a[int(0, a.length - 1)];
   const fixed = core.flatMap((c) => c[9]);
-  const used = new Set(fixed.map((m) => key(m.legal))),
+  const used = new Set([
+      ...fixed.map((m) => key(m.legal)),
+      ...reserved.map(key),
+    ]),
     stages = new Set(fixed.map((m) => key(m.stage)));
   const family = Object.keys(n.family);
   return (

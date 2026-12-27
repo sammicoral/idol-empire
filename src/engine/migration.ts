@@ -2,7 +2,7 @@ import { correctPayroll } from "./scouts";
 import { initializeIntake } from "./intake";
 import { refreshBodies } from "./physique";
 import { upgradeReports, initializeRecruitment } from "./recruitment";
-import { initializeNPC } from "./npc";
+import { initializeNPC, syncPayroll } from "./npc";
 import { activity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
 import type { World } from "./model";
@@ -14,11 +14,12 @@ export function migrate(input: World) {
     world = { ...world };
     refreshBodies(world);
   }
+  const previous = world.contracts;
   if (!world.intake) {
     world = { ...world };
-    initializeIntake(world, false);
-  }
-  world = correctPayroll(world);
+    initializeIntake(world);
+  } else world = correctPayroll(world);
+  if (previous !== world.contracts) syncPayroll(world, previous, !input.npc);
   if (!world.clock?.target) return world;
   const clock = { ...world.clock };
   if (clock.pending || world.recruitment?.events.some((e) => e.process?.popup))

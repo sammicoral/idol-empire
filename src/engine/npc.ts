@@ -1,5 +1,5 @@
 import type { Company, World } from "./model";
-import { unit } from "../data/balance";
+import { rules, unit } from "../data/balance";
 import { founders, liquidity as L, type Traits } from "../data/balance/npc";
 import { policies } from "../data/content/business";
 import { rank, type Grade } from "../data/content/core";
@@ -283,6 +283,35 @@ export function initializeNPC(w: World) {
     };
   }
   w.npc = states;
+}
+// Salary migration is not a management review. Preserve decisions and past periods.
+export function syncPayroll(
+  w: World,
+  previous: World["contracts"],
+  newBaseline: boolean,
+) {
+  if (!w.npc) return;
+  const index = contractIndex(w);
+  const npc = { ...w.npc };
+  for (const [id, list] of index) {
+    const s = npc[id];
+    if (!s || !list.some((c) => previous[c.id]?.salaryKRW !== c.salaryKRW))
+      continue;
+    const { finance } = assess(w, w.companies[id], list);
+    npc[id] = {
+      ...s,
+      current: { ...s.current, finance },
+      trend:
+        newBaseline || w.gameDate === rules.start
+          ? { ...s.trend, stability: Math.min(36, finance.runway) }
+          : s.trend,
+      plan: {
+        ...s.plan,
+        required: { reserve: reserve(s.traits) * finance.monthly },
+      },
+    };
+  }
+  w.npc = npc;
 }
 // Reviews only affect internal intentions. No project execution commands exist yet.
 function review(

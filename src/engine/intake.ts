@@ -292,7 +292,7 @@ export function intakeCommand(w: World, input: Input) {
   finishTasks(next);
   return next;
 }
-export function processIntake(w: World) {
+export function processIntake(w: World, opening = false) {
   if (!w.intake || !w.recruitment) return;
   w.intake = structuredClone(w.intake);
   w.recruitment = { ...w.recruitment };
@@ -375,7 +375,7 @@ export function processIntake(w: World) {
   }
   if (weekday(date) === 0 && s.last !== date) {
     s.last = date;
-    receive(w);
+    receive(w, opening);
   }
   finishTasks(w);
 }
@@ -383,11 +383,9 @@ import { manageScout } from "./scouts";
 import { receive } from "./intakeSelection";
 
 import { correctPayroll, initialScouts } from "./scouts";
-export function initializeIntake(w: World, fresh: boolean) {
+export function initializeIntake(w: World) {
   if (w.intake) return;
   w.intake = newIntake();
-  // Opening Sunday receives applications before any company starts scouting.
-  if (fresh) processIntake(w);
   initialScouts(w);
   w.contracts = correctPayroll(w).contracts;
 }

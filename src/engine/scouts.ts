@@ -65,8 +65,16 @@ export function correctPayroll(w: World) {
 export function staffOffers(w: World) {
   const key = w.gameDate.slice(0, 7);
   const int = draw(w, "scouts/" + key);
-  const names = identityFactory(int(1, 1e9));
+  const seed = int(1, 1e9);
+  const hired = new Set(Object.values(w.people).map((p) => p.scoutHire));
+  const reserved = [
+    ...Object.values(w.people).map((p) => p.legalName),
+    ...(w.recruitment?.pool ?? []).map((t) => t.legal),
+    ...Object.values(w.recruitment?.candidates ?? {}).map((t) => t.legal),
+  ];
+  // Separate name streams keep the other offers stable after a hire.
   return Array.from({ length: 4 }, (_, i) => {
+    const names = identityFactory(seed + i, reserved);
     const years = int(24, 54),
       ability = int(20, 100);
     const { legal, identity } = names(
@@ -76,6 +84,7 @@ export function staffOffers(w: World) {
       undefined,
       false,
     );
+    if (!hired.has(key + "-" + i)) reserved.push(legal);
     return {
       id: key + "-" + i,
       legal,
@@ -84,7 +93,7 @@ export function staffOffers(w: World) {
       ability,
       salary: scoutSalary(ability),
     };
-  }).filter((x) => !Object.values(w.people).some((p) => p.scoutHire === x.id));
+  }).filter((x) => !hired.has(x.id));
 }
 export function staffView(w: World) {
   const staff =

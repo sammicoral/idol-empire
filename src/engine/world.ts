@@ -1,5 +1,5 @@
 import { reserveScouts } from "./scouts";
-import { initializeIntake } from "./intake";
+import { initializeIntake, processIntake } from "./intake";
 import { bodyView, generateBody, refreshBodies } from "./physique";
 import { initializeRecruitment } from "./recruitment";
 import { initialClock } from "./time";
@@ -144,7 +144,6 @@ function chooseBrand(
 }
 export function generate(setup: Setup, seed: number): World {
   const { int, state } = random(seed),
-    staffNames = identityFactory(seed ^ 35912),
     names = identityFactory(seed ^ 1741);
   if (!validCEO(setup.ceo)) throw Error("請輸入有效的 CEO 姓名");
   const s = scenarios[setup.mode];
@@ -280,8 +279,6 @@ export function generate(setup: Setup, seed: number): World {
           member,
           !!date,
         );
-    if (role === "staff" && birth)
-      Object.assign(birth, staffNames(0, gender, birthYear, undefined, false));
     const trainingStartOn = date
       ? +date.slice(0, 4) - 1 + date.slice(4)
       : role === "trainee"
@@ -807,7 +804,25 @@ export function generate(setup: Setup, seed: number): World {
   bts.grade = opening[4];
   bts.gradeStep = 99;
   w.rngState = state();
-  initializeNPC(w);
+  // Resolve staff names last so even archived artists keep their original name stream.
+  const staffNames = identityFactory(
+    seed ^ 35912,
+    Object.values(w.people)
+      .filter((p) => !p.roles.includes("staff"))
+      .map((p) => p.legalName),
+  );
+  for (const p of Object.values(w.people)) {
+    if (!p.roles.includes("staff")) continue;
+    const name = staffNames(
+      0,
+      p.identity!.gender,
+      Number(p.birthDate.slice(0, 4)),
+      undefined,
+      false,
+    );
+    p.legalName = name.legal;
+    p.identity = name.identity;
+  }
   w.recruitment ??= initializeRecruitment(w);
   refreshBodies(w);
   // Condition the opening cast only. Do not change skills, ceilings or the world RNG.
@@ -844,6 +859,9 @@ export function generate(setup: Setup, seed: number): World {
       );
     }
   }
-  initializeIntake(w, true);
+  initializeIntake(w);
+  initializeNPC(w);
+  // Opening applications need funded companies, but scouts start next Sunday.
+  processIntake(w, true);
   return w;
 }

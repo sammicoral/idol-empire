@@ -347,13 +347,13 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     if (scout) notify(w, source, "新星探報告");
   }
 }
-export function receive(w: World) {
+export function receive(w: World, opening = false) {
   const r = w.recruitment!;
   const pool = [...r.pool, ...Object.values(r.candidates)].filter(
     (t) =>
       !w.people[t.id] && t.until > w.gameDate && age(t.birth, w.gameDate) <= 18,
   );
-  for (const scout of w.intake!.scouts)
+  for (const scout of opening ? [] : w.intake!.scouts)
     if (!scout.paused) batch(w, scout.company, pool, scout);
   if (+w.gameDate.slice(8) <= 7) {
     batch(w, w.playerCompanyId, pool);
