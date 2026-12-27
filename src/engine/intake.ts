@@ -71,7 +71,7 @@ export type Input =
   | {
       op: "schedule";
       id: string;
-      days: number;
+      days?: number;
       personal: boolean;
       accompany?: boolean;
     }
@@ -229,7 +229,7 @@ function arrange(
         " " +
         (personal ? "親自" : "部門") +
         "試鏡 · " +
-        p.end.replaceAll("-", ".") +
+        (personal ? date : p.end).replaceAll("-", ".") +
         " 公布結果",
       l.auto ? 3 : 4,
     );
@@ -277,7 +277,13 @@ export function intakeCommand(w: World, input: Input) {
   } else if (input.op === "schedule") {
     const l = owned.find((l) => l.id === input.id);
     if (!l) throw Error("無此報告");
-    arrange(next, l, input.days, input.personal, input.accompany);
+    arrange(
+      next,
+      l,
+      input.days ?? (input.personal ? 0 : draw(w, l.id + "/day")(1, 7)),
+      input.personal,
+      input.accompany,
+    );
   } else if ("ids" in input) {
     for (const id of input.ids) {
       const l = owned.find((l) => l.id === id);
@@ -409,13 +415,18 @@ export function closeRivals(w: World) {
       const a = p.entries[id];
       a.lost = w.gameDate;
       if (e.companyId === w.playerCompanyId)
-        agenda(
-          w,
-          e.source ?? "星探發掘",
-          "lost-" + id,
-          r.candidates[id].legal + " 已與其他公司簽約",
-          3,
-        );
+        w.clock!.agenda.push({
+          id: e.id + ":lost-" + id,
+          companyId: e.companyId,
+          date: w.gameDate,
+          level: 3,
+          kind: "招募",
+          title:
+            (e.source ?? e.name) +
+            " · " +
+            r.candidates[id].legal +
+            " 已與其他公司簽約",
+        });
     }
     if (
       Object.values(p.entries).every(

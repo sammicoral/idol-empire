@@ -156,7 +156,17 @@ export function identityFactory(seed: number, reserved: string[] = []) {
         } else if (k <= 3) {
           const books = [n.japanese, n.china, n.taiwan],
             families = [n.jpFamily, n.cnFamily, n.twFamily];
-          given = era(books[k - 1][sex]);
+          given =
+            k === 3 && born >= 1997
+              ? pick([
+                  ...n.taiwan[sex].slice(30),
+                  ...n.words(
+                    sex
+                      ? "子晴 佩妤 宜庭 品妤 芷涵 佳蓁 宥庭 詠晴 佳穎 昀庭 采潔 以涵 苡安 芷瑜 佳芸 語彤 采恩 欣庭 冠伶 予晴"
+                      : "承翰 柏宇 冠廷 宥翔 宥辰 昱廷 品睿 子謙 承恩 柏勳 宏宇 家豪 宥廷 哲宇 宗翰 昱翔 宇恩 柏翰 佑安 奕辰",
+                  ),
+                ])
+              : era(books[k - 1][sex]);
           legal = pick(families[k - 1]) + given;
           local = legal;
         } else if (k === 4) {

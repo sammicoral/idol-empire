@@ -861,7 +861,7 @@ export function generate(setup: Setup, seed: number): World {
   }
   initializeIntake(w);
   initializeNPC(w);
-  // Opening applications need funded companies, but scouts start next Sunday.
+  // Mark the opening Sunday processed without generating reports.
   processIntake(w, true);
   return w;
 }

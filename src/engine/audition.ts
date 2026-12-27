@@ -854,7 +854,7 @@ function schedule(
     date,
     title:
       e.source && ["completed", "result"].includes(suffix)
-        ? w.recruitment!.candidates[e.candidateIds![0]].legal + "的" + label
+        ? e.name + "的" + label
         : e.name + " · " + label,
     kind: "招募",
     level,
@@ -915,7 +915,10 @@ export function progress(w: World, e: Audition) {
       }
     p.result = today;
     if (!e.source) p.popup = "試鏡結果";
-    else if (e.companyId === w.playerCompanyId)
+    else if (
+      e.companyId === w.playerCompanyId &&
+      !p.entries[e.candidateIds![0]].personal
+    )
       notify(w, e.source, "試鏡結果公布", e.id);
     p.deadline = plusDays(today, 6);
     const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
@@ -1091,6 +1094,10 @@ export function command(w: World, key: string, c: Command): World {
         next.clock.agenda.find(
           (a) => a.id === key + ":trial:" + (day.index - 1),
         )!.outcome = "已完成";
+      if (e.source) {
+        p.end = w.gameDate;
+        progress(next, e);
+      }
     } else fail();
   } else if (c.type === "start") {
     if (p.days && daily(p, w.gameDate)?.next !== c.id) fail();
@@ -1248,7 +1255,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
-      log: p?.active === t.id || (e.source && a.personal) ? a.log : {},
+      log: p?.active === t.id ? a.log : {},
       comment:
         p?.result && a.personal === false
           ? (

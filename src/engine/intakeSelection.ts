@@ -91,6 +91,28 @@ export function fallback<T>(groups: T[][], grade: number) {
   while (grade >= 0 && !groups[grade].length) grade--;
   return grade;
 }
+// The stored first reaction and invitation chance share the same interest score.
+export function trialChance(score: number) {
+  const points = [
+    [0, 5],
+    [45, 55],
+    [65, 86],
+    [100, 98],
+  ];
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      [end, high] = points[i];
+    if (score <= end) return y + ((score - x) * (high - y)) / (end - x);
+  }
+  return 98;
+}
+export function streetEligible(w: World, t: Talent) {
+  const b = w.bodies?.[t.id];
+  if (!b) return true;
+  return b.kind === "height"
+    ? age(t.birth, w.gameDate) < 18 || Math.round(b.adult) >= 170
+    : b.category !== 4;
+}
 function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
   const source: Channel = scout ? "星探發掘" : "自主報名";
   const s = w.intake!,
@@ -127,6 +149,7 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
   for (const t of pool) {
     if (
       cooling.has(t.id) ||
+      (street && !streetEligible(w, t)) ||
       (!scout && (active.get(t.id) ?? 0) >= 3) ||
       (scout &&
         ((scout.region === "國內") !== (t.residence === "韓國") ||
@@ -197,16 +220,20 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     const pick = (a: string[]) => a[write(0, a.length - 1)];
     const motives = [
       pick([
-        "想跟著老師有系統地練習。",
-        "希望能有人指出我練習時沒注意到的問題。",
+        "自己練久了，有時候連哪裡不對都聽不出來，想請老師指點。",
+        "我想試試跟別人一起排練，學著配合大家的節奏。",
+        "想知道自己離站上舞台還有多遠。",
+        "比起一個人摸索，我更希望有固定的練習目標。",
+        "想學怎麼把一首歌從頭到尾完整地表演出來。",
+        "我想找出最適合自己的風格，試試以前沒接觸過的曲子。",
+        artists
+          ? "我很好奇你們的藝人平常怎麼準備舞台，也想跟著學。"
+          : "想在新團隊裡一起從頭開始。",
+        score >= 60
+          ? "我很在意去哪裡受訓，你們公司的口碑讓我想來試試。"
+          : "我想認真試一次，看看自己能不能走表演這條路。",
       ]),
-      artists
-        ? "看過公司藝人的舞台，也想學習他們的表演方式。"
-        : "想和剛起步的團隊一起成長。",
-      score >= 60
-        ? "公司的口碑讓我想來試一試。"
-        : "希望找到適合自己的出道機會。",
-    ].slice(0, int(1, 3));
+    ];
     const venue = street
       ? pick(["商業街區", "購物中心", "公共廣場"])
       : pick(
@@ -260,34 +287,65 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     const { style } = traits(w, t);
     const intro =
       style === "謹慎"
-        ? "我有點緊張，還是決定把影片寄出來。"
+        ? pick([
+            "寄出前我又看了好幾次影片。",
+            "平常不太敢在大家面前表演，對著鏡頭反而自在些。",
+            "有點不好意思，先讓你們看看我練的片段。",
+          ])
         : age(t.birth, date) < 15
-          ? "嗨！我是" + t.legal + "，這是我最近最喜歡練的片段！"
+          ? pick([
+              "嗨，我是" + t.legal + "！",
+              "我一聽到喜歡的歌就停不下來！",
+              "這段是我最近最愛練的！",
+            ])
           : style === "外向"
-            ? "大家好！我叫" + t.legal + "，很開心有機會介紹自己。"
-            : "您好，我是" + t.legal + "。";
-    const practice = t.trainedOn
-      ? "以前當過練習生，現在想再挑戰一次。"
-      : pick(
-          [
-            [
-              "我會錄下自己的歌聲，回頭聽哪裡該換氣。",
-              "練歌時我喜歡先把旋律哼熟。",
-            ],
-            ["我喜歡把舞步拆開，一拍一拍學。", "我會對著鏡子反覆練轉身。"],
-            ["我常放慢伴奏練咬字。", "我會跟著鼓點試不同的押韻。"],
-          ][best],
-        );
+            ? pick([
+                "哈囉！我叫" + t.legal + "。",
+                "先說好，講到音樂我就會話很多！",
+                "我最開心的時候就是有人願意看我表演。",
+              ])
+            : pick([
+                "我是" + t.legal + "。",
+                "",
+                "比起說自己擅長什麼，我比較想直接表演給你們看。",
+              ]);
+    const practice = pick(
+      [
+        [
+          "我最喜歡唱慢歌，尤其是最後一句慢慢收尾的地方。",
+          "有時一句歌詞換個唱法，感覺就完全不同了。",
+          "我喜歡把伴奏關掉，聽自己有沒有唱偏。",
+          "我常邊走邊哼歌，回家才發現一路都在唱同一句。",
+          "聽到合聲就想跟著唱另一個聲部。",
+        ],
+        [
+          "看舞台影片時，我第一眼總是看腳步。",
+          "我習慣先慢慢數拍子，熟了才跟原速。",
+          "我喜歡拿同一段舞配不同的歌，試試看哪個更順。",
+          "等車的時候我也會偷偷比一下手勢。",
+          "每次學會一個轉身，我都想趕快接著跳下一段。",
+        ],
+        [
+          "我最愛找聽起來很像、意思卻完全不同的字來押韻。",
+          "我常拿今天發生的小事配著節拍念。",
+          "有時候故意空一拍，下一句反而更有力。",
+          "聽歌時我會先注意每一句怎麼收尾。",
+          "我喜歡試著把一大串詞念清楚，再一點點加快。",
+        ],
+      ][best],
+    );
     const description = scout
       ? observation
       : intro +
         practice +
-        (t.creation !== null ? "這次也附上了自己的創作。" : "") +
-        (t.support >= 3 && write(0, 1) ? "家人也很支持我。" : "") +
-        (draw(w, t.id + "/idol")(0, 100) > 70
-          ? "我真的很想站上舞台。"
-          : write(0, 1)
-            ? motives.at(-1)
+        (t.trainedOn
+          ? "我以前當過練習生，還想再試一次。"
+          : t.support >= 3 && write(0, 1)
+            ? pick([
+                "家裡知道我報名，還幫我加油了。",
+                "家人也支持我來試試。",
+                "",
+              ])
             : "");
     const l: Lead = {
       id: "lead-" + ++s.serial,
@@ -319,7 +377,7 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
           }),
       estimates,
       motives: scout ? [] : motives,
-      chance: scout ? interest : 100,
+      chance: scout ? trialChance(interest) : 100,
       status: "待處理",
     };
     s.reports.push(l);
@@ -348,12 +406,13 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
   }
 }
 export function receive(w: World, opening = false) {
+  if (opening || w.gameDate === "2020-01-05") return;
   const r = w.recruitment!;
   const pool = [...r.pool, ...Object.values(r.candidates)].filter(
     (t) =>
       !w.people[t.id] && t.until > w.gameDate && age(t.birth, w.gameDate) <= 18,
   );
-  for (const scout of opening ? [] : w.intake!.scouts)
+  for (const scout of w.intake!.scouts)
     if (!scout.paused) batch(w, scout.company, pool, scout);
   if (+w.gameDate.slice(8) <= 7) {
     batch(w, w.playerCompanyId, pool);
