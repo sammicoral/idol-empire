@@ -3,7 +3,64 @@ import type { Input } from "./intake";
 import { draw } from "./audition";
 import { identityFactory } from "./identity";
 import { age, plusMonths } from "./calendar";
-import { rates } from "../data/balance/operations";
+export const scoutSalary = (ability: number) => 1500000 + ability * 10000;
+export function staffing(w: World, id: World["playerCompanyId"]) {
+  const player = id === w.playerCompanyId,
+    mode = w.settings.mode;
+  const tier = player
+    ? [0, 0, 0, 1, 2][mode]
+    : ["小型及獨立公司", "中型公司", "中大型公司", "娛樂龍頭公司"].indexOf(
+        w.companies[id].profile!.size,
+      );
+  const roll = draw(w, id + "/scoutCount")(1, 100);
+  const count = player
+    ? [0, 0, 1, 1, 2][mode]
+    : [
+        Number(roll > 70),
+        Number(roll > 15) + Number(roll > 90),
+        1 + Number(roll > 40),
+        2,
+      ][tier];
+  return {
+    count,
+    range: [
+      [20, 65],
+      [35, 80],
+      [50, 90],
+      [70, 95],
+    ][tier],
+  };
+}
+// Reserve only missing slots during generation, before staff are assigned.
+export function reserveScouts(w: World, owners: World["playerCompanyId"][]) {
+  const slots = Object.values(w.companies).map((c) => ({
+    id: c.id,
+    need: staffing(w, c.id).count,
+  }));
+  const spare: number[] = [];
+  owners.forEach((id, i) => {
+    const slot = slots.find((x) => x.id === id)!;
+    if (slot.need) slot.need--;
+    else if (id !== w.playerCompanyId) spare.push(i);
+  });
+  for (const { id, need } of slots)
+    for (let n = 0; n < need; n++) owners[spare.pop()!] = id;
+}
+export function correctPayroll(w: World) {
+  let contracts = w.contracts;
+  for (const s of w.intake?.scouts ?? []) {
+    const c = Object.values(contracts).find(
+      (c) =>
+        c.kind === "staff" && c.status === "active" && c.personId === s.person,
+    );
+    const salaryKRW = scoutSalary(s.ability);
+    if (c && c.salaryKRW !== salaryKRW) {
+      if (contracts === w.contracts) contracts = { ...contracts };
+      contracts[c.id] = { ...c, salaryKRW };
+    }
+  }
+  return contracts === w.contracts ? w : { ...w, contracts };
+}
 
 export function staffOffers(w: World) {
   const key = w.gameDate.slice(0, 7);
@@ -13,7 +70,7 @@ export function staffOffers(w: World) {
     const years = int(24, 54),
       ability = int(20, 100);
     const { legal, identity } = names(
-      int(0, 3),
+      0,
       int(0, 1) ? "女" : "男",
       +key.slice(0, 4) - years,
       undefined,
@@ -25,7 +82,7 @@ export function staffOffers(w: World) {
       identity,
       years,
       ability,
-      salary: 1500000 + ability * 10000,
+      salary: scoutSalary(ability),
     };
   }).filter((x) => !Object.values(w.people).some((p) => p.scoutHire === x.id));
 }
@@ -41,11 +98,7 @@ export function staffView(w: World) {
       ...s,
       name: p.legalName,
       age: age(p.birthDate, w.gameDate),
-      nationality: p.identity?.nationality ?? "未記錄",
-      salary:
-        contract.salaryKRW ??
-        rates.staffBase +
-          (Number(p.id.slice(7)) % rates.staffSteps) * rates.staffStep,
+      salary: contract.salaryKRW ?? scoutSalary(s.ability),
     };
   });
 }
@@ -58,16 +111,16 @@ export function initialScouts(w: World) {
       c.personId === w.recruitment?.supervisorId
     )
       continue;
-    const player = c.companyId === w.playerCompanyId;
-    if (
-      player ? w.settings.mode < 3 : !w.companies[c.companyId].profile?.listed
-    )
-      continue;
-    if (w.intake!.scouts.some((s) => s.company === c.companyId)) continue;
+    const { count, range } = staffing(w, c.companyId);
+    const used = w.intake!.scouts.filter(
+      (s) => s.company === c.companyId,
+    ).length;
+    if (used >= count) continue;
+    const ability = draw(w, c.personId + "/staff")(range[0], range[1]);
     w.intake!.scouts.push({
       person: c.personId,
-      ability: draw(w, c.personId + "/staff")(40, 95),
-      region: "國內",
+      ability,
+      region: used ? "海外" : "國內",
       gender: "不限",
       paused: false,
       company: c.companyId,

@@ -136,7 +136,7 @@ export function Channels({
                 {s.name} · {s.paused ? "暫停中" : "發掘中"}
               </strong>
               <p>
-                {s.age} 歲 · {s.nationality} · 星探能力 {s.ability}
+                {s.age} 歲 · 星探能力 {s.ability}
                 <br />
                 月薪 {amount(s.salary)}
               </p>
@@ -205,7 +205,7 @@ export function Channels({
                     {o.legal} · 星探能力 {o.ability}
                   </strong>
                   <p>
-                    {o.years} 歲 · {o.identity.nationality} · 月薪{" "}
+                    {o.years} 歲 · 月薪{" "}
                     {amount(o.salary)}
                   </p>
                   <button

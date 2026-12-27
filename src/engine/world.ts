@@ -1,3 +1,4 @@
+import { reserveScouts } from "./scouts";
 import { initializeIntake } from "./intake";
 import { bodyView, generateBody, refreshBodies } from "./physique";
 import { initializeRecruitment } from "./recruitment";
@@ -143,6 +144,7 @@ function chooseBrand(
 }
 export function generate(setup: Setup, seed: number): World {
   const { int, state } = random(seed),
+    staffNames = identityFactory(seed ^ 35912),
     names = identityFactory(seed ^ 1741);
   if (!validCEO(setup.ceo)) throw Error("請輸入有效的 CEO 姓名");
   const s = scenarios[setup.mode];
@@ -278,6 +280,8 @@ export function generate(setup: Setup, seed: number): World {
           member,
           !!date,
         );
+    if (role === "staff" && birth)
+      Object.assign(birth, staffNames(0, gender, birthYear, undefined, false));
     const trainingStartOn = date
       ? +date.slice(0, 4) - 1 + date.slice(4)
       : role === "trainee"
@@ -651,6 +655,15 @@ export function generate(setup: Setup, seed: number): World {
         role === "staff" ? "核心職員" : "練習生",
       );
   }
+  const employees = Object.values(w.contracts).filter(
+    (c) => c.kind === "staff",
+  );
+  const owners = employees.map((c) => c.companyId);
+  reserveScouts(w, owners);
+  employees.forEach((c, i) => {
+    c.companyId = owners[i];
+    w.people[c.personId].trainedBy = owners[i];
+  });
   // Append after all active IDs, including trainees and staff.
   pending.length = 0;
   const past = stream(509);
@@ -746,7 +759,9 @@ export function generate(setup: Setup, seed: number): World {
     for (const mid of g.membershipIds) {
       const p = w.people[w.memberships[mid].personId];
       const v = p.profile!.skills;
-      if (v[4] < 75) v[4] = 75 + Math.floor((v[4] - 49) * 0.42);
+      const body = generateBody(seed, p.id, p.identity!, "artist", w.gameDate);
+      const bonus = bodyView(body, p.birthDate, w.gameDate, v[4]).actual - v[4];
+      if (v[4] + bonus < 75) v[4] = 75 - bonus + Math.floor((v[4] - 49) * 0.42);
     }
   }
   const potential = random(seed ^ 817).int;
@@ -771,6 +786,7 @@ export function generate(setup: Setup, seed: number): World {
     }
     if (
       !p.archived &&
+      w.groups[c.groupId!]?.brand?.gender !== "女" &&
       strength(p.profile.skills, p.profile) <
         initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
     )
