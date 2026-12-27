@@ -1,3 +1,4 @@
+import { SortDirection } from "./SortDirection";
 import { Disclosure } from "./Disclosure";
 import { age } from "../engine/calendar";
 import { focusName, gameDateText } from "./format";
@@ -8,7 +9,7 @@ import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
 import { Modal, StopDates } from "./Common";
-import { href } from "./routes";
+import { href, goTo } from "./routes";
 import { amount } from "./format";
 type Event = View["recruitment"]["events"][number];
 type Applicant = NonNullable<Event["candidates"]>[number];
@@ -18,15 +19,7 @@ export type Control = {
 };
 type Props = Control & { e: Event };
 export const link = (id: string) => href("人才招募/" + id);
-function Bio({
-  t,
-  trial = false,
-  screen = false,
-}: {
-  t: Applicant;
-  trial?: boolean;
-  screen?: boolean;
-}) {
+function Bio({ t, trial = false }: { t: Applicant; trial?: boolean }) {
   return (
     <span className="candidateBio">
       <Portrait
@@ -40,7 +33,7 @@ function Bio({
         {t.gender} · {t.age} 歲 · {t.nationality}
         <br />
         外貌 {t.appearanceText}
-        {(trial || screen) && " · " + t.physique}
+        {trial && " · " + t.physique}
       </span>
     </span>
   );
@@ -120,8 +113,19 @@ function ResultLines({
     </div>
   );
 }
-function Interaction({ t, k }: { t: Applicant; k: string }) {
-  const question = questions[actions.提問.indexOf(k)];
+function Interaction({
+  t,
+  k,
+  source,
+}: {
+  t: Applicant;
+  k: string;
+  source?: string;
+}) {
+  const question =
+    source === "星探發掘" && k === "選擇公司的原因"
+      ? "為什麼願意接受這次試鏡邀約？"
+      : questions[actions.提問.indexOf(k)];
   return (
     <div className="exchange">
       <b>{question ?? k}</b>
@@ -150,7 +154,7 @@ function Interaction({ t, k }: { t: Applicant; k: string }) {
     </div>
   );
 }
-function Details({ t, e }: { t: Applicant; e: Event }) {
+export function Details({ t, e }: { t: Applicant; e: Event }) {
   const a = t.record;
   const active = e.active === t.id;
   const Profile = active ? Disclosure : "div";
@@ -200,6 +204,13 @@ function Details({ t, e }: { t: Applicant; e: Event }) {
               </div>
             ))}
           </div>
+          {!active &&
+            e.source &&
+            Object.keys(a.log)
+              .reverse()
+              .map((k) => (
+                <Interaction source={e.source} key={k} t={t} k={k} />
+              ))}
           {a.comment && (
             <p>
               {a.evaluator?.name || "部門"}評語：{a.comment}
@@ -259,7 +270,7 @@ function Trial({ e, busy, send }: Props) {
             <Details t={t} e={e} />
             <div className="latest" aria-live="polite">
               {current ? (
-                <Interaction t={t} k={current} />
+                <Interaction source={e.source} t={t} k={current} />
               ) : (
                 <small>選擇下方操作開始互動</small>
               )}
@@ -268,7 +279,7 @@ function Trial({ e, busy, send }: Props) {
               <Disclosure>
                 <summary>查看完整紀錄（{keys.length}）</summary>
                 {keys.map((k) => (
-                  <Interaction key={k} t={t} k={k} />
+                  <Interaction source={e.source} key={k} t={t} k={k} />
                 ))}
               </Disclosure>
             )}
@@ -365,7 +376,11 @@ function Trial({ e, busy, send }: Props) {
                       void run({ type: "act", action: k });
                     }}
                   >
-                    {k === "選擇公司的原因" ? "選擇本公司的原因" : k}
+                    {k === "選擇公司的原因"
+                      ? e.source === "星探發掘"
+                        ? "願意接受試鏡邀約的原因"
+                        : "選擇本公司的原因"
+                      : k}
                     {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
                   </button>
                 ))}
@@ -384,19 +399,57 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     if (!batch) {
       const alert = v.intake.alert;
       if (!alert) return null;
+      const batchReports = v.intake.reports.filter(
+        (l) => l.source === "星探發掘" && l.date === v.date,
+      );
       async function dismiss(open: boolean) {
         if (control.busy || !alert) return;
         await control.send("", { type: "intake", input: { op: "seen" } });
-        if (open) location.hash = link(alert.page);
+        if (open)
+          goTo(
+            link(
+              alert.title === "新星探報告"
+                ? "星探發掘/星探報告/" + v.date
+                : alert.title === "試鏡邀請已接受"
+                  ? alert.page + "/試鏡與簽約/" + v.date
+                  : alert.page,
+            ),
+          );
       }
       return (
         <Modal focusTitle title={alert.title} close={() => dismiss(false)}>
-          <p>
-            {alert.count} 位候選人
-            {alert.title === "試鏡邀請已接受"
-              ? "已接受邀請，請於今日安排試鏡。"
-              : ""}
-          </p>
+          {alert.title === "新星探報告" ? (
+            <>
+              <p>
+                本週星探共發掘到{alert.count}
+                位候選人，詳細資料已提交至新人培育部門。
+              </p>
+              {batchReports.every((l) => l.discovery) &&
+                batchReports.length > 0 && (
+                  <p>
+                    國內{" "}
+                    {
+                      batchReports.filter((l) => l.discovery?.region === "國內")
+                        .length
+                    }{" "}
+                    位 · 海外{" "}
+                    {
+                      batchReports.filter((l) => l.discovery?.region === "海外")
+                        .length
+                    }{" "}
+                    位
+                  </p>
+                )}
+              <p>處理期限 {gameDateText(batchReports[0]?.until)}</p>
+            </>
+          ) : (
+            <p>
+              {alert.count} 位候選人
+              {alert.title === "試鏡邀請已接受"
+                ? "已接受邀請，請於今日安排試鏡。"
+                : ""}
+            </p>
+          )}
           <div className="stopActions">
             <button disabled={control.busy} onClick={() => dismiss(false)}>
               稍後處理
@@ -425,7 +478,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     const close = async (open: boolean) => {
       if (control.busy) return;
       await control.send(batch.id, { type: "closeReplies" });
-      if (open) location.hash = link(batch.id);
+      if (open) goTo(link(batch.id));
     };
     return (
       <Modal focusTitle title="練習生簽約結果" close={() => close(false)}>
@@ -608,7 +661,7 @@ export function Report({
       <div data-disclosure-row="" className="applicant" key={t.id}>
         <Disclosure>
           <summary>
-            <Bio t={t} screen={!e.end && !e.result} />
+            <Bio t={t} />
             <small>
               {a
                 ? a.pass === undefined
@@ -908,9 +961,7 @@ export function Report({
                   <option key={k}>{k}</option>
                 ))}
               </select>
-              <button onClick={() => flip(!asc)}>
-                {asc ? "升冪" : "降冪"}
-              </button>
+              <SortDirection asc={asc} onClick={() => flip(!asc)} />
             </div>
           )}
           {editing && (

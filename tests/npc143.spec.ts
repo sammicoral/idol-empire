@@ -219,3 +219,34 @@ test("已核資舊檔保留零元及超出新區間的金額", () => {
   expect(upgraded.companies).toEqual(w.companies);
   expect(migrate(upgraded)).toBe(upgraded);
 });
+
+test("星探舊薪資遷移同步預算，不改歷史帳目或重複調整", () => {
+  const w = game();
+  const scout = w.intake!.scouts.find((s) => s.company !== w.playerCompanyId)!;
+  const id = scout.company;
+  const legacy = structuredClone(w);
+  const contract = Object.values(legacy.contracts).find(
+    (c) => c.personId === scout.person,
+  )!;
+  contract.salaryKRW = 5000000;
+  const state = legacy.npc![id];
+  state.current.finance.monthly += 1;
+  state.current.finance.runway = state.trend.stability = 1;
+  state.plan.required.reserve += 1;
+  const fixed = migrate(legacy);
+  expect(fixed.npc).toEqual(w.npc);
+  expect(fixed.contracts).toEqual(w.contracts);
+  expect(contract.salaryKRW).toBe(5000000);
+  expect(state.trend.stability).toBe(1);
+  const draft = begin(fixed, "week");
+  runner(draft)(7);
+  const history = structuredClone(draft.finance);
+  const npc = structuredClone(draft.npc);
+  const old = structuredClone(draft);
+  old.contracts[contract.id].salaryKRW = 5000000;
+  const restored = migrate(old);
+  expect(restored.finance).toEqual(history);
+  expect(restored.npc![id].trend).toEqual(npc![id].trend);
+  expect(migrate(restored).npc).toEqual(restored.npc);
+  expect(migrate(draft).npc).toEqual(npc);
+});

@@ -33,7 +33,7 @@ export function publicProfile(
   );
   if (body.detail && (own || body.label === "身高"))
     facts[body.label] = body.detail;
-  if (id) {
+  if (id && !p.roles.includes("staff")) {
     Object.assign(facts, {
       性別: id.gender,
       背景: id.background,
@@ -42,7 +42,7 @@ export function publicProfile(
     });
     if (id.local !== p.legalName) facts.原文姓名 = id.local;
   }
-  if (!id) facts["出生地／成長地"] = "未記錄／未記錄";
+  if (!id && !p.roles.includes("staff")) facts["出生地／成長地"] = "未記錄／未記錄";
   if (p.birthSpelling) {
     if (p.birthSpelling.local !== p.legalName)
       facts.原文姓名 = p.birthSpelling.local;
@@ -70,7 +70,7 @@ export function publicProfile(
   }
   return {
     facts,
-    nationality: id?.nationality,
+    nationality: p.roles.includes("staff") ? undefined : id?.nationality,
     grade,
     relative,
     average:

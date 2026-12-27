@@ -117,7 +117,7 @@ export function Recruitment({
               {
                 pending.filter(
                   (t) =>
-                    t.page === "人才招募/" + x ||
+                    t.page.startsWith("人才招募/" + x) ||
                     events.some(
                       (e) => e.source === x && t.page === "人才招募/" + e.id,
                     ),

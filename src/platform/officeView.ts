@@ -6,6 +6,7 @@ import { generalNoticeDays } from "../data/balance/operations";
 import { displayName } from "../engine/displayName";
 
 export type Notice = {
+  deadline?: string;
   id: string;
   date: string;
   title: string;
@@ -120,11 +121,20 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       a.personId && members.has(a.personId) ? a.personId : undefined;
     const g = a.groupId ?? (person ? members.get(person)?.groupId : null);
     const group = g && w.groups[g]?.companyId === owner ? g : undefined;
+    const [, source, kind] = a.id.split(":");
+    const tab =
+      kind === "batch"
+        ? source === "自主報名"
+          ? "報名資料"
+          : "星探報告"
+        : source === "星探發掘" && kind.startsWith("lead-")
+          ? "歷史紀錄"
+          : "試鏡與簽約";
     return {
       person,
       group,
       page: a.id.startsWith("intake:")
-        ? "人才招募/" + a.id.split(":")[1]
+        ? ["人才招募", source, tab, a.id.split(":").at(-1)].join("/")
         : a.id.startsWith("direct:")
           ? "人才招募/" + a.id.split(":").slice(0, 3).join(":")
           : a.id.startsWith("audition:")
@@ -157,9 +167,18 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
   for (const a of agenda) {
     if (a.date > today || a.outcome === "取消" || a.outcome === "未執行")
       continue;
+    // A direct report task changes with the workflow. Its immutable scheduled,
+    // trial, publication and response events supply the notification history.
+    if (
+      a.id.startsWith("direct:") &&
+      a.id.endsWith(":report") &&
+      agenda.some((x) => x.id.endsWith(":scheduled:" + a.id.split(":")[2]))
+    )
+      continue;
     const count = batches.get(a.id);
     messages.push({
       id: "agenda:" + a.id,
+      ...(count ? { deadline: a.deadline } : {}),
       date: a.date,
       title: count ? `收到 ${count} 份自主報名` : a.title,
       category:

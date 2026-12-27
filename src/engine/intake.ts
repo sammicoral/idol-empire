@@ -23,6 +23,16 @@ export type Lead = {
   method: string;
   estimates: Record<number, [number, number]>;
   description: string;
+  residence?: string;
+  discovery?: {
+    id: string;
+    name: string;
+    region: Scout["region"];
+    place: string;
+  };
+  works?: Partial<Record<number, string>>;
+  reaction?: string;
+  refusal?: string;
   motives: string[];
   chance: number;
   status:
@@ -208,11 +218,26 @@ function arrange(
   r.events = [...r.events, e];
   l.status = "已安排";
   l.event = id;
+  if (l.company === w.playerCompanyId)
+    agenda(
+      w,
+      l.source,
+      "scheduled:" + l.id,
+      t.legal +
+        "的試鏡已安排 · " +
+        date.replaceAll("-", ".") +
+        " " +
+        (personal ? "親自" : "部門") +
+        "試鏡 · " +
+        p.end.replaceAll("-", ".") +
+        " 公布結果",
+      l.auto ? 3 : 4,
+    );
 }
 function finishTasks(w: World) {
   for (const a of w.clock!.agenda) {
     if (!a.id.startsWith("intake:") || a.level !== 2 || a.outcome) continue;
-    const [, source, kind, date] = a.id.split(":");
+    const [, source, kind, date, lead] = a.id.split(":");
     if (
       !w.intake!.reports.some(
         (l) =>
@@ -220,7 +245,9 @@ function finishTasks(w: World) {
           l.source === source &&
           (kind === "batch"
             ? l.date === date && l.status === "待處理"
-            : l.reply === date && l.status === "待安排"),
+            : (!lead || l.id === lead) &&
+              l.reply === date &&
+              l.status === "待安排"),
       )
     )
       a.outcome = "已完成";
@@ -265,7 +292,7 @@ export function intakeCommand(w: World, input: Input) {
   finishTasks(next);
   return next;
 }
-export function processIntake(w: World) {
+export function processIntake(w: World, opening = false) {
   if (!w.intake || !w.recruitment) return;
   w.intake = structuredClone(w.intake);
   w.recruitment = { ...w.recruitment };
@@ -297,14 +324,36 @@ export function processIntake(w: World) {
     } else if (l.status === "待回覆" && l.reply === date) {
       if (draw(w, l.id + "/accept")(1, 10000) > l.chance * 100) {
         l.status = "拒絕試鏡";
+        const t = talentById(w, l.talent)!;
+        const replies =
+          draw(w, t.id + "/idol")(0, 100) < 35
+            ? [
+                "我還沒想過要當偶像，這次先不去了。",
+                "想過之後，覺得舞台可能不是我想走的路。",
+              ]
+            : t.support < 2
+              ? [
+                  "家裡還有些顧慮，暫時沒辦法參加。",
+                  "和家人談過了，現在不太方便去試鏡。",
+                ]
+              : l.chance < 55
+                ? [
+                    "我還沒準備好參加正式試鏡，謝謝你們。",
+                    "我想多練一段時間，這次就先婉拒了。",
+                  ]
+                : [
+                    "很謝謝你們邀請，我考慮後決定先不參加。",
+                    "抱歉，這次沒辦法赴約，謝謝你們願意給我機會。",
+                  ];
+        l.refusal = replies[draw(w, l.id + "/reply")(0, 1)];
         l.coolUntil = plusDays(date, 180);
         if (own)
           agenda(
             w,
             l.source,
             l.id,
-            talentById(w, l.talent)!.legal + " 婉拒試鏡",
-            4,
+            t.legal + "婉拒了試鏡邀約 · " + l.refusal,
+            3,
           );
       } else {
         l.status = "待安排";
@@ -313,8 +362,9 @@ export function processIntake(w: World) {
           agenda(
             w,
             l.source,
-            "arrange:" + date,
-            "安排" + l.source + "試鏡",
+            "arrange:" + date + ":" + l.id,
+            talentById(w, l.talent)!.legal +
+              "接受了試鏡邀約，請於今日安排日期及執行方式",
             2,
             date,
           );
@@ -325,20 +375,19 @@ export function processIntake(w: World) {
   }
   if (weekday(date) === 0 && s.last !== date) {
     s.last = date;
-    receive(w);
+    receive(w, opening);
   }
   finishTasks(w);
 }
 import { manageScout } from "./scouts";
 import { receive } from "./intakeSelection";
 
-import { initialScouts } from "./scouts";
-export function initializeIntake(w: World, fresh: boolean) {
+import { correctPayroll, initialScouts } from "./scouts";
+export function initializeIntake(w: World) {
   if (w.intake) return;
   w.intake = newIntake();
-  // Opening Sunday receives applications before any company starts scouting.
-  if (fresh) processIntake(w);
   initialScouts(w);
+  w.contracts = correctPayroll(w).contracts;
 }
 // Resolve competing processes on the same draft, before exposing results.
 export function closeRivals(w: World) {

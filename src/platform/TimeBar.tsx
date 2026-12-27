@@ -1,7 +1,7 @@
 import { lockLead } from "../engine/intake";
 import { signingDeadline, resolveSigning } from "../engine/signingDeadline";
 import { gameDateText } from "./format";
-import { href } from "./routes";
+import { href, goTo } from "./routes";
 import { blockingAudition, daily } from "../engine/audition";
 import { useEffect, useRef, useState } from "react";
 import { Lock, ChevronsRight } from "lucide-react";
@@ -57,11 +57,12 @@ export function TimeBar({
   const [hidden, hide] = useState<string>();
   async function handleBlock() {
     if (!block && lead) {
-      location.hash = href("人才招募/" + lead.source);
+      goTo(href("人才招募/" + lead.source + "/試鏡與簽約/" + lead.id));
       return;
     }
     if (!block || busy || pending) return;
-    if (day?.next && !block.process?.active)
+    if (block.source) goTo(destination!);
+    else if (day?.next && !block.process?.active)
       await send(block.id, { type: "start", id: day.next });
     else {
       if (block.process?.reviewDue) await send(block.id, { type: "dismiss" });
@@ -109,7 +110,7 @@ export function TimeBar({
         status("儲存簽約安排");
         await commit();
         if (choice === "handle" && due && mounted.current)
-          location.hash = href("人才招募/" + due.id);
+          goTo(href("人才招募/" + due.id));
         return;
       }
       // The paused date is already durable. Commit the waiver and remaining days together.

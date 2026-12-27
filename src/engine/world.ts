@@ -1,4 +1,5 @@
-import { initializeIntake } from "./intake";
+import { reserveScouts } from "./scouts";
+import { initializeIntake, processIntake } from "./intake";
 import { bodyView, generateBody, refreshBodies } from "./physique";
 import { initializeRecruitment } from "./recruitment";
 import { initialClock } from "./time";
@@ -651,6 +652,15 @@ export function generate(setup: Setup, seed: number): World {
         role === "staff" ? "核心職員" : "練習生",
       );
   }
+  const employees = Object.values(w.contracts).filter(
+    (c) => c.kind === "staff",
+  );
+  const owners = employees.map((c) => c.companyId);
+  reserveScouts(w, owners);
+  employees.forEach((c, i) => {
+    c.companyId = owners[i];
+    w.people[c.personId].trainedBy = owners[i];
+  });
   // Append after all active IDs, including trainees and staff.
   pending.length = 0;
   const past = stream(509);
@@ -746,7 +756,10 @@ export function generate(setup: Setup, seed: number): World {
     for (const mid of g.membershipIds) {
       const p = w.people[w.memberships[mid].personId];
       const v = p.profile!.skills;
-      if (v[4] < 75) v[4] = 75 + Math.floor((v[4] - 49) * 0.42);
+      const body = generateBody(seed, p.id, p.identity!, "artist", w.gameDate);
+      const bonus = bodyView(body, p.birthDate, w.gameDate, v[4]).actual - v[4];
+      if (v[4] + bonus < 75)
+        v[4] = 75 - bonus + Math.max(0, Math.floor((v[4] - 49) * 0.42));
     }
   }
   const potential = random(seed ^ 817).int;
@@ -771,6 +784,7 @@ export function generate(setup: Setup, seed: number): World {
     }
     if (
       !p.archived &&
+      w.groups[c.groupId!]?.brand?.gender !== "女" &&
       strength(p.profile.skills, p.profile) <
         initialMinimum(p, w.companies[p.debutCompanyId ?? c.companyId], grade)
     )
@@ -790,7 +804,25 @@ export function generate(setup: Setup, seed: number): World {
   bts.grade = opening[4];
   bts.gradeStep = 99;
   w.rngState = state();
-  initializeNPC(w);
+  // Resolve staff names last so even archived artists keep their original name stream.
+  const staffNames = identityFactory(
+    seed ^ 35912,
+    Object.values(w.people)
+      .filter((p) => !p.roles.includes("staff"))
+      .map((p) => p.legalName),
+  );
+  for (const p of Object.values(w.people)) {
+    if (!p.roles.includes("staff")) continue;
+    const name = staffNames(
+      0,
+      p.identity!.gender,
+      Number(p.birthDate.slice(0, 4)),
+      undefined,
+      false,
+    );
+    p.legalName = name.legal;
+    p.identity = name.identity;
+  }
   w.recruitment ??= initializeRecruitment(w);
   refreshBodies(w);
   // Condition the opening cast only. Do not change skills, ceilings or the world RNG.
@@ -827,6 +859,9 @@ export function generate(setup: Setup, seed: number): World {
       );
     }
   }
-  initializeIntake(w, true);
+  initializeIntake(w);
+  initializeNPC(w);
+  // Opening applications need funded companies, but scouts start next Sunday.
+  processIntake(w, true);
   return w;
 }

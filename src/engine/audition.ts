@@ -143,7 +143,7 @@ function potentials(t: Pick<Talent, "potentials" | "creationPotential">) {
 }
 const focusIndex = (e: Audition) =>
   ["Vocal", "Dance", "Rap", "", "", "創作"].indexOf(e.focus);
-function traits(w: World, t: Talent) {
+export function traits(w: World, t: Talent) {
   const int = draw(w, t.id + "/個性");
   const list = values(t);
   return {
@@ -303,6 +303,19 @@ function act(w: World, e: Audition, id: string, k: string) {
         c.status === "active" &&
         (c.kind === "artist" || c.kind === "solo"),
     ).length;
+    if (q === 1 && e.source === "星探發掘") {
+      const idol = draw(w, t.id + "/idol")(0, 100);
+      a.log[k] =
+        (idol < 35
+          ? "我原本沒打算走這條路，"
+          : t.support >= 3
+            ? "跟家人聊過，大家都鼓勵我來試試。"
+            : "收到邀請後我想了好一陣子。") +
+        (artists
+          ? "看過公司藝人的舞台後，我也想知道自己能不能做到。"
+          : "星探介紹了公司，我想親自了解這裡的培訓方式。");
+      return;
+    }
     a.log[k] = interview(
       {
         ...t,
@@ -508,7 +521,9 @@ export function updateDays(w: World, e: Audition) {
     }
   }
   const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
-  task.title = e.name + " · 試鏡進行中，" + p.end + " 公布結果";
+  task.title = e.source
+    ? e.name + " · 已安排試鏡 " + p.days![0].date.replaceAll("-", ".")
+    : e.name + " · 試鏡進行中，" + p.end + " 公布結果";
   if (daily(p, w.gameDate)?.next) delete w.clock!.target;
 }
 export function gradeMidpoint(label: string) {
@@ -837,7 +852,10 @@ function schedule(
     companyId: e.companyId,
     id: e.id + ":" + suffix,
     date,
-    title: e.name + " · " + label,
+    title:
+      e.source && ["completed", "result"].includes(suffix)
+        ? w.recruitment!.candidates[e.candidateIds![0]].legal + "的" + label
+        : e.name + " · " + label,
     kind: "招募",
     level,
     source: "系統",
@@ -861,6 +879,15 @@ export function progress(w: World, e: Audition) {
   if (!p.end || p.closed) return;
   if (p.days && !p.result) {
     const day = p.days.find((d) => d.date === plusDays(today, -1));
+    if (
+      day &&
+      e.source &&
+      e.companyId === w.playerCompanyId &&
+      !day.personal.length &&
+      !p.entries[day.ids[0]].lost
+    ) {
+      schedule(w, e, "completed", today, "試鏡已完成", 3);
+    }
     if (day)
       delegate(
         w,
@@ -892,6 +919,9 @@ export function progress(w: World, e: Audition) {
       notify(w, e.source, "試鏡結果公布", e.id);
     p.deadline = plusDays(today, 6);
     const task = w.clock!.agenda.find((a) => a.id === e.id + ":report")!;
+    if (e.source && e.companyId === w.playerCompanyId) {
+      schedule(w, e, "result", today, "試鏡結果已公布", 3);
+    }
     task.title = e.name + " · 查看試鏡結果及邀約";
     if (Object.values(p.entries).some((a) => a.pass))
       task.deadline = p.deadline;
@@ -942,7 +972,10 @@ export function progress(w: World, e: Audition) {
     const agenda = w.clock!.agenda.find(
       (x) => x.id === e.id + ":answers:" + today,
     )!;
-    agenda.title = `練習生簽約結果 · ${e.name} · ${accepted + rejected} 位候選人已回覆簽約邀請，${accepted} 人接受、${rejected} 人拒絕。查看詳細結果`;
+    agenda.title = e.source
+      ? w.recruitment!.candidates[e.candidateIds![0]].legal +
+        (accepted ? "接受了簽約邀約" : "婉拒了簽約邀約")
+      : `練習生簽約結果 · ${e.name} · ${accepted + rejected} 位候選人已回覆簽約邀請，${accepted} 人接受、${rejected} 人拒絕。查看詳細結果`;
   }
   finish(w, e);
 }
@@ -1190,8 +1223,8 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
       portrait: a.portrait,
       overall: a.overall,
       focus: a.focus,
-      estimates: a.estimates,
-      grades: a.grades,
+      estimates: e.source ? {} : a.estimates,
+      grades: e.source ? [] : a.grades,
       log: {},
     };
   }
@@ -1215,7 +1248,7 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
     ...bio,
     record: {
       ...safe,
-      log: p?.active === t.id ? a.log : {},
+      log: p?.active === t.id || (e.source && a.personal) ? a.log : {},
       comment:
         p?.result && a.personal === false
           ? (
@@ -1226,7 +1259,9 @@ export function reportView(e: Audition, t: Talent, unlocked: boolean) {
             )
           : undefined,
       hasCreation:
-        awaitingResult || p?.active === t.id || a.pass !== undefined
+        (awaitingResult && !e.source) ||
+        p?.active === t.id ||
+        a.pass !== undefined
           ? t.creation !== null
           : undefined,
       awaitingResult,

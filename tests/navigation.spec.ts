@@ -29,6 +29,13 @@ async function checkOpening(page: Page, seed: 22 | 43) {
   const bar = page.locator(".datebar");
   await expect(bar).toContainText("2020.01.05");
   await expect(report).toHaveCount(0);
+  if (seed === 43) {
+    const toast = page.locator(".noticeToast");
+    await expect(toast).toContainText("收到新的自主報名");
+    await toast.getByRole("button", { name: /查看報名資料/ }).click();
+    await expect(page.locator(".intake")).toBeVisible();
+    await expect(toast).toHaveCount(0);
+  }
   await openAndCloseMenu(page);
   await bar.getByRole("button", { name: "推進至下週日", exact: true }).click();
   await expect(bar).toContainText("2020.01.12");

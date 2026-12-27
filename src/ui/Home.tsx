@@ -50,6 +50,7 @@ export function Home() {
   const confirmed = useRef<World | undefined>(undefined);
   const gate = useRef(false);
   const [busy, setBusy] = useState(false);
+  const fresh=useRef(false);
   const generation = useRef("");
   const [notice, notify] = useState("");
   function lock(value: boolean) {
@@ -119,6 +120,7 @@ export function Home() {
   const [preview, setPreview] = useState<string>();
   const [status, setStatus] = useState("讀取存檔中…");
   function activate(w: World, key: string, sessionKey?: string) {
+    fresh.current=false;
     generation.current = sessionKey ?? crypto.randomUUID();
     identify(key);
     save(w);
@@ -286,6 +288,7 @@ export function Home() {
             <ColorContext.Provider value={(color) => change({ color })}>
               <Layout
                 key={generation.current}
+                fresh={fresh.current}
                 sessionKey={generation.current}
                 management={
                   <Library
@@ -374,7 +377,7 @@ export function Home() {
               color={color}
               preview={setPreview}
               cancel={home}
-              done={enter}
+              done={(w,k)=>{enter(w,k);fresh.current=true}}
             />
           ) : (
             <section>

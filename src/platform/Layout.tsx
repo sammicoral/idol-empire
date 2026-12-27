@@ -1,3 +1,4 @@
+import { NoticeToast } from "./NoticeToast";
 import { Channels } from "./Channels";
 import { keepVisible } from "./Disclosure";
 import { Prompt, type Control } from "./Audition";
@@ -64,14 +65,19 @@ function Sidebar({
             <Icon />
           </button>
         ) : (
-          <details key={name} open={focus === undefined ? active : focus === name}>
+          <details
+            key={name}
+            open={focus === undefined ? active : focus === name}
+          >
             <summary
               onClick={(event) => {
                 // Native keyboard activation also dispatches click. React owns
                 // open so queued toggle events cannot undo the latest choice.
                 event.preventDefault();
                 const summary = event.currentTarget;
-                set((old) => (old === undefined ? active : old === name) ? "" : name);
+                set((old) =>
+                  (old === undefined ? active : old === name) ? "" : name,
+                );
                 keepVisible(summary);
               }}
             >
@@ -106,6 +112,7 @@ export function Layout({
   recruit,
   busy,
   sessionKey,
+  fresh,
   decide,
 }: {
   v: View;
@@ -118,6 +125,7 @@ export function Layout({
   recruit: (o: Options) => Promise<void>;
   busy: boolean;
   sessionKey: string;
+  fresh?: boolean;
   decide: Decide;
 }) {
   const { prefs, change, failed } = usePrefs();
@@ -191,11 +199,12 @@ export function Layout({
       ? v.recruitment.events.find((e) => e.id === route.split("/")[1])
       : undefined;
   const channel =
-    route === "星探" || route === "人才招募/星探發掘"
+    event?.source ??
+    (route === "星探" || route.split("/")[1] === "星探發掘"
       ? "星探發掘"
-      : route === "人才招募/自主報名"
+      : route.split("/")[1] === "自主報名"
         ? "自主報名"
-        : undefined;
+        : undefined);
   const title =
     channel ??
     item?.name ??
@@ -223,7 +232,16 @@ export function Layout({
     const item = v.byId.get(page);
     if (item) return <Detail key={item.id} item={item} v={v} />;
     if (channel)
-      return <Channels source={channel} v={v} busy={busy} send={send} />;
+      return (
+        <Channels
+          target={event?.id ?? route.split("/")[3]}
+          initial={event ? "試鏡與簽約" : route.split("/")[2]}
+          source={channel}
+          v={v}
+          busy={busy}
+          send={send}
+        />
+      );
     if (page === "人才招募")
       return (
         <Recruitment
@@ -351,6 +369,18 @@ export function Layout({
             </a>
           </div>
           {dateBar}
+          <NoticeToast
+            fresh={fresh}
+            messages={messages}
+            paused={
+              busy ||
+              drawer ||
+              !!v.intake.alert ||
+              v.recruitment.events.some(
+                (e) => !!(e.popup || e.repliesOn || e.active),
+              )
+            }
+          />
         </div>
         <div
           className="content"

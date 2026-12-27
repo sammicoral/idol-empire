@@ -1,3 +1,4 @@
+import { SortDirection } from "./SortDirection";
 import { Disclosure } from "./Disclosure";
 import { gameDateText } from "./format";
 import { useMemo, useState } from "react";
@@ -252,9 +253,11 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
       </div>
       <div className="taskPair">
         共 {rows.length} 筆
-        <button onClick={() => sort(!oldest)}>
-          建立日期 {oldest ? "↑" : "↓"}
-        </button>
+        <SortDirection
+          asc={oldest}
+          label={"建立日期 " + (oldest ? "↑" : "↓")}
+          onClick={() => sort(!oldest)}
+        />
       </div>
       {error && <p role="alert">未能儲存決定，請重新載入後再試。</p>}
       {!rows.length && (
@@ -265,15 +268,17 @@ export function Tasks({ v, decide }: { v: View; decide: Decide }) {
           (x) => t.page === "人才招募/" + x.id,
         );
         const subject = e?.name ?? v.byId.get(t.person ?? t.group ?? "")?.name;
-        const title = e
-          ? t.id.includes(":trial:")
-            ? gameDateText(t.title.replace(e.name + " · ", ""))
-            : e.result
-              ? "查看試鏡結果及邀約"
-              : e.end
-                ? "公開選秀試鏡進行中"
-                : "查看候選人報告"
-          : gameDateText(t.title);
+        const title = e?.source
+          ? gameDateText(t.title)
+          : e
+            ? t.id.includes(":trial:")
+              ? gameDateText(t.title.replace(e.name + " · ", ""))
+              : e.result
+                ? "查看試鏡結果及邀約"
+                : e.end
+                  ? "公開選秀試鏡進行中"
+                  : "查看候選人報告"
+            : gameDateText(t.title);
         const action = e
           ? e.closed
             ? "查看招募歷史"
