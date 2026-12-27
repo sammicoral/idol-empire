@@ -2304,3 +2304,30 @@ body:has(dialog[open]) {
 .noticeToast span {color:var(--ink)}
 .platform .toolbar:has(.noticeToast) {flex-wrap:wrap}
 .platform .toolbar .noticeToast {flex:1 0 100%;max-width:100%}
+
+/* Shared intake summaries keep the disclosure aligned to the identity row. */
+.platform .intake .panel summary {padding:6px 0}
+.platform .intake .panel summary::after {content:none}
+.intake summary .candidateBio {display:flex;align-items:center;gap:10px;width:100%}
+.intake summary .candidateBio::after {content:"⌄";margin-left:auto;padding-inline:6px;color:var(--accent);font-size:20px}
+.intake details[open]>summary .candidateBio::after {transform:rotate(180deg)}
+.intake .leadData {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 10px;color:var(--muted);font-size:13px;line-height:1.55;margin:8px 0}
+.intake .leadData b {text-align:right;color:var(--ink);font-weight:550}
+.intake .leadDatum {display:contents}
+.intake .leadData>b:first-of-type {color:var(--accent)}
+.intake .leadPay {white-space:nowrap;justify-content:space-between;margin:6px 0}
+.intake .leadPay select {width:auto;flex:1}
+.intake .autoInvite {border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.intake .autoInvite summary {display:flex;justify-content:space-between;align-items:center}
+.intake .autoInvite b {color:var(--accent);font-size:14px}
+.platform .intake .leadSort {align-items:center}
+.platform .intake .leadSort select,.platform button.sortIcon,.platform .channels button.sortIcon {box-sizing:border-box;height:44px;margin:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.platform .intake .panel .channels button,.platform .leadWeek button {border:1px solid var(--line);border-radius:9px;min-height:44px}
+.platform .intake .channels button.pauseScout {color:#885403;background:#fff1cf}
+.platform .intake .channels button.resumeScout {color:#205e43;background:#def3e7}
+[data-theme=dark] .intake .channels button.pauseScout {color:#ffd692;background:#513a1f}
+[data-theme=dark] .intake .channels button.resumeScout {color:#abedcf;background:#183f33}
+.platform .recruit .planActions button {text-align:center;justify-content:center;align-items:center;gap:0}
+.platform .recruit .trialProgress {font-weight:700}
+.platform .recruit .planHelp {font-size:13px;line-height:1.5;color:var(--muted);margin:4px 0 10px}
+.platform .skillToggle .total {padding-block:10px}

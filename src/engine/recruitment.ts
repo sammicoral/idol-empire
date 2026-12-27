@@ -837,6 +837,13 @@ export function validateRecruitment(w: World) {
   for (const e of r.events) {
     const p = e.process;
     if (!p) continue;
+    const single = e.source && p.entries?.[e.candidateIds![0]];
+    const immediate =
+      single &&
+      single.personal &&
+      p.result &&
+      p.result === single.decided &&
+      p.days?.[0]?.date === p.result;
     if (
       (p.repliesOn !== undefined &&
         (!validDate(p.repliesOn) ||
@@ -850,7 +857,11 @@ export function validateRecruitment(w: World) {
       (p.accompany && p.manager === undefined) ||
       (p.end &&
         (!validDate(p.end) ||
-          p.end < plusDays(e.due, e.source ? 2 : sizes[e.size].evaluation) ||
+          p.end <
+            plusDays(
+              e.due,
+              e.source ? (immediate ? 1 : 2) : sizes[e.size].evaluation,
+            ) ||
           (!p.closed && !!p.result !== p.end <= w.gameDate))) ||
       (p.allowance !== undefined &&
         ![0, 500000, 1000000].includes(p.allowance)) ||
@@ -883,7 +894,12 @@ export function validateRecruitment(w: World) {
     if (p.days) {
       const n = e.source ? 1 : trialDays[e.size];
       if (!p.end || !Array.isArray(p.days) || p.days.length !== n) fail();
-      const expected = distribute(e.candidateIds!, n, plusDays(p.end!, -n), []);
+      const expected = distribute(
+        e.candidateIds!,
+        n,
+        plusDays(p.end!, immediate ? 0 : -n),
+        [],
+      );
       for (const [i, d] of p.days.entries()) {
         if (
           d.date !== expected[i].date ||

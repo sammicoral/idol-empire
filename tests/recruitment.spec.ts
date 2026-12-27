@@ -1399,14 +1399,28 @@ test("報名抽樣固定且不讀實力，名單不足時不補人", () => {
       ),
     ).toEqual(ids);
   }
-  // Only two domestic candidates remain eligible. Reports must retain their references.
-  for (const t of domestic.slice(2)) t.until = plusDays(base.gameDate, 7);
-  const broken = structuredClone(base);
-  const referenced = broken.intake!.reports[0].talent;
+  // Isolate the first application batch from the January scarcity fixture.
+  expect(base.intake!.reports).toHaveLength(0);
+  let february = structuredClone(base);
+  for (let i = 0; i < 4; i++) february = advanceDeadline(february, "week");
+  expect(february.gameDate).toBe("2020-02-02");
+  validate(february);
+  const application = february.intake!.reports.find(
+    (l) =>
+      l.source === "自主報名" &&
+      l.date === february.gameDate &&
+      february.recruitment!.pool.some((t) => t.id === l.talent),
+  );
+  expect(application).toBeDefined();
+  const referenced = application!.talent;
+  const broken = structuredClone(february);
   broken.recruitment!.pool = broken.recruitment!.pool.filter(
     (t) => t.id !== referenced,
   );
   expect(() => migrate(broken)).toThrow("招募資料異常");
+
+  // Only two domestic candidates remain eligible at the January screening.
+  for (const t of domestic.slice(2)) t.until = plusDays(base.gameDate, 7);
   const w = begin(
     launch(base, { ...opts, region: "國內", gender: "不限" }),
     "week",

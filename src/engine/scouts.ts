@@ -8,7 +8,7 @@ export function staffing(w: World, id: World["playerCompanyId"]) {
   const player = id === w.playerCompanyId,
     mode = w.settings.mode;
   const tier = player
-    ? [0, 0, 0, 1, 2][mode]
+    ? [0, 0, 0, 1, 3][mode]
     : ["小型及獨立公司", "中型公司", "中大型公司", "娛樂龍頭公司"].indexOf(
         w.companies[id].profile?.size ?? "小型及獨立公司",
       );

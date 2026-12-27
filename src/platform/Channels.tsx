@@ -44,31 +44,33 @@ export function Channels({
   const [error, fail] = useState("");
   const [confirm, ask] = useState<Input>();
   const [escort, setEscort] = useState<Record<string, boolean>>({});
-  const [days, setDays] = useState<Record<string, number>>({});
+  const [department, delegate] = useState<Row>();
   const [calendar, show] = useState<Row>();
   const [waiver, waive] = useState<Row>();
-  const focus = target ? reports.find(
-    (l) =>
-      l.id === target ||
-      l.event === target ||
-      l.talentKey === target ||
-      (initial === "試鏡與簽約" ? l.reply : l.date) === target,
-  ) : undefined;
+  const focus = target
+    ? reports.find(
+        (l) =>
+          l.id === target ||
+          l.event === target ||
+          l.talentKey === target ||
+          (initial === "試鏡與簽約" ? l.reply : l.date) === target,
+      )
+    : undefined;
   useEffect(() => {
+    function reveal(id?: string) {
+      if (!id) return;
+      const card = document.getElementById(id);
+      const d = card?.querySelector("details");
+      if (d && target?.includes("lead-")) d.open = true;
+      card?.scrollIntoView({ block: "center" });
+    }
     function jump() {
       if (initial && tabs.includes(initial)) setTab(initial);
       filter("不限");
-      requestAnimationFrame(() =>
-        document
-          .getElementById(focus?.id ?? "")
-          ?.scrollIntoView({ block: "center" }),
-      );
+      requestAnimationFrame(() => reveal(focus?.id));
     }
     if (target && !window.history.state?.visit) jump();
-    else if (target && focus)
-      requestAnimationFrame(() =>
-        document.getElementById(focus.id)?.scrollIntoView({ block: "center" }),
-      );
+    else if (target && focus) requestAnimationFrame(() => reveal(focus.id));
     window.addEventListener("intake-target", jump);
     return () => window.removeEventListener("intake-target", jump);
   }, [target]);
@@ -94,10 +96,10 @@ export function Channels({
               )) &&
             (!l.closed ||
               l.id === focus?.id ||
+              (!!target && l.reply === target) ||
               v.recruitment.events.find((e) => e.id === l.event)?.closedOn ===
                 v.date)
-          : (l.status === "待處理" ||
-              (!scout && l.date === target && !!l.auto)) &&
+          : (l.status === "待處理" || l.date === target) &&
             (scout || gender === "不限" || gender === l.gender),
     )
     .sort((a, b) => (value(a) - value(b)) * (asc ? 1 : -1));
@@ -111,6 +113,7 @@ export function Channels({
     try {
       await send("", { type: "intake", input });
       ask(undefined);
+      delegate(undefined);
       if ("ids" in input)
         choose(selected.filter((id) => !input.ids.includes(id)));
     } catch {
@@ -154,8 +157,34 @@ export function Channels({
           v={v}
           row={calendar}
           close={() => show(undefined)}
-          select={(n) => setDays({ ...days, [calendar.id]: n })}
+          select={(n) =>
+            act({
+              op: "schedule",
+              id: calendar.id,
+              days: n,
+              personal: true,
+              accompany: escort[calendar.id],
+            })
+          }
         />
+      )}
+      {department && (
+        <Modal title="確認委派試鏡" close={() => delegate(undefined)}>
+          <p>
+            由部門在明日起七天內安排 {department.name} 的試鏡，翌日公布結果。
+          </p>
+          <div className="stopActions">
+            <button onClick={() => delegate(undefined)}>取消</button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                act({ op: "schedule", id: department.id, personal: false })
+              }
+            >
+              確認委派
+            </button>
+          </div>
+        </Modal>
       )}
       {waiver && (
         <Modal title="確認放棄錄取" close={() => waive(undefined)}>
@@ -255,6 +284,7 @@ export function Channels({
                   ))}
                 </select>
                 <button
+                  className={s.paused ? "resumeScout" : "pauseScout"}
                   disabled={busy}
                   onClick={() =>
                     act({ op: "assign", id: s.person, paused: !s.paused })
@@ -295,9 +325,9 @@ export function Channels({
         <>
           {tab === "報名資料" && (
             <>
-              <Disclosure>
+              <Disclosure className="autoInvite">
                 <summary>
-                  部門自動邀請 · {auto && manager ? "已啟用" : "關閉"}
+                  部門自動邀請 <b>{auto && manager ? "開啟" : "關閉"}</b>
                 </summary>
                 {!manager ? (
                   <p>需聘有新人培育部門主管</p>
@@ -418,7 +448,7 @@ export function Channels({
               const event = v.recruitment.events.find((e) => e.id === l.event);
               const t = event?.candidates?.[0];
               const latest = !!(
-                trials &&
+                (trials || historyTab) &&
                 event &&
                 t &&
                 (event.result || t.record?.personal)
@@ -458,24 +488,54 @@ export function Channels({
                           外貌 {l.looks.text}
                         </span>
                       </span>
-                      <small>
-                        {l.method} · {l.stage}
-                      </small>
-                      {!scout &&
-                        !trials &&
-                        Object.entries(l.estimates).map(([i, r]) => (
-                          <small key={i}>
-                            {skills[+i]}預估 {r.join("–")}
-                          </small>
-                        ))}
-                      <small>
-                        {trials && event
-                          ? date(l.trial) +
-                            " 試鏡 · " +
-                            date(event.end) +
-                            " 公布結果"
-                          : date(l.date) + " 至 " + date(l.until)}
-                      </small>
+                      <span className="leadData">
+                        <span>狀態</span>
+                        <b>{l.stage}</b>
+                        {!scout && !trials && (
+                          <>
+                            <span>提交作品</span>
+                            <b>{l.method}</b>
+                          </>
+                        )}
+                        {!trials &&
+                          !historyTab &&
+                          Object.entries(l.estimates).map(([i, r]) => (
+                            <span className="leadDatum" key={i}>
+                              <span>{skills[+i]}預估</span>
+                              <b>{r.join("–")}</b>
+                            </span>
+                          ))}
+                        {l.trial && event ? (
+                          <>
+                            <span>試鏡日期</span>
+                            <b>{date(l.trial)}</b>
+                            <span>執行方式</span>
+                            <b>{l.personal ? "親自試鏡" : "部門試鏡"}</b>
+                            {!t?.record?.lost && (
+                              <>
+                                <span>結果公布</span>
+                                <b>
+                                  {date(
+                                    event.result ||
+                                      (l.personal ? l.trial : event.end),
+                                  )}
+                                </b>
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span>{scout ? "報告" : "報名"}日期</span>
+                            <b>{date(l.date)}</b>
+                            {l.status === "待處理" && (
+                              <>
+                                <span>處理期限</span>
+                                <b>{date(l.until)}</b>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </span>
                     </summary>
                     {latest ? (
                       <Details t={t!} e={event!} />
@@ -498,16 +558,16 @@ export function Channels({
                         {scout ? (
                           <>
                             <h4>發掘資訊</h4>
-                            <p>
-                              {l.discovery
-                                ? [
-                                    l.discovery.name,
-                                    l.discovery.region,
-                                    l.method,
-                                    l.discovery.place,
-                                  ].join(" · ")
-                                : l.method + " · 星探及地點未記錄"}
-                            </p>
+                            {l.discovery ? (
+                              <div className="leadData">
+                                <span>發掘星探</span>
+                                <b>{l.discovery.name}</b>
+                                <span>發掘地點</span>
+                                <b>{l.discovery.place}</b>
+                              </div>
+                            ) : (
+                              <p>{l.method} · 星探及地點未記錄</p>
+                            )}
                           </>
                         ) : (
                           <>
@@ -542,23 +602,24 @@ export function Channels({
                             )}
                           </>
                         )}
-                        <small>
-                          {scout ? "報告" : "報名"}日期 {date(l.date)} · 期限{" "}
-                          {date(l.until)}
-                        </small>
                       </>
                     )}
-                    {l.refusal && <p>{l.refusal}</p>}
+                    {l.refusal && (
+                      <>
+                        <h4>試鏡邀約回覆</h4>
+                        <p>{l.refusal}</p>
+                      </>
+                    )}
+                    {scout && l.event && !latest && (
+                      <>
+                        <h4>試鏡邀約回覆</h4>
+                        <p>已接受試鏡邀約</p>
+                      </>
+                    )}
                   </Disclosure>
                   {l.status === "待處理" && actions([l.id])}
                   {trials && l.status === "待安排" && (
                     <>
-                      <button onClick={() => show(l)}>
-                        試鏡日期 ·{" "}
-                        {days[l.id]
-                          ? date(plusDays(v.date, days[l.id]))
-                          : "尚未安排"}
-                      </button>
                       {manager && (
                         <label>
                           <input
@@ -575,16 +636,8 @@ export function Channels({
                         {[true, false].map((personal) => (
                           <button
                             key={String(personal)}
-                            disabled={busy || !days[l.id]}
-                            onClick={() =>
-                              act({
-                                op: "schedule",
-                                id: l.id,
-                                personal,
-                                accompany: escort[l.id],
-                                days: days[l.id],
-                              })
-                            }
+                            disabled={busy}
+                            onClick={() => (personal ? show(l) : delegate(l))}
                           >
                             {personal ? "親自試鏡" : "交由部門"}
                           </button>
@@ -592,7 +645,7 @@ export function Channels({
                       </div>
                     </>
                   )}
-                  {trials && event && t && (
+                  {trials && event && t && !t.record?.lost && (
                     <TrialActions
                       e={event}
                       busy={busy}
@@ -630,11 +683,16 @@ function TrialActions({
   if (e.result && a?.pass && !a.waived && !a.lost)
     return (
       <>
+        <div className="leadData">
+          <span>簽約意願</span>
+          <b>{a.willingness?.[(e.allowance ?? pay) / 500000]}</b>
+          <span>邀約期限</span>
+          <b>{date(e.deadline)}</b>
+        </div>
         <small>
-          邀約截至 {date(e.deadline)} ·
           三年合約，提供宿舍、禁止戀愛、不保證出道，未成年需監護人同意。
         </small>
-        <label>
+        <label className="leadPay">
           每月津貼
           <select
             disabled={busy || e.allowance !== undefined}
@@ -643,12 +701,12 @@ function TrialActions({
           >
             {[0, 500000, 1000000].map((n) => (
               <option value={n} key={n}>
-                {n / 10000}萬韓元
+                {n / 10000} 萬韓元
               </option>
             ))}
           </select>
         </label>
-        <p>簽約意願 · {a.willingness?.[(e.allowance ?? pay) / 500000]}</p>
+
         <div className="channels">
           <button disabled={busy} onClick={waive}>
             放棄錄取

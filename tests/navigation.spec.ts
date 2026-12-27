@@ -29,13 +29,7 @@ async function checkOpening(page: Page, seed: 22 | 43) {
   const bar = page.locator(".datebar");
   await expect(bar).toContainText("2020.01.05");
   await expect(report).toHaveCount(0);
-  if (seed === 43) {
-    const toast = page.locator(".noticeToast");
-    await expect(toast).toContainText("收到新的自主報名");
-    await toast.getByRole("button", { name: /查看報名資料/ }).click();
-    await expect(page.locator(".intake")).toBeVisible();
-    await expect(toast).toHaveCount(0);
-  }
+  await expect(page.locator(".noticeToast")).toHaveCount(0);
   await openAndCloseMenu(page);
   await bar.getByRole("button", { name: "推進至下週日", exact: true }).click();
   await expect(bar).toContainText("2020.01.12");
@@ -44,6 +38,19 @@ async function checkOpening(page: Page, seed: 22 | 43) {
     await report.getByRole("button", { name: "稍後處理" }).click();
   }
   await expect(report).toHaveCount(0);
+  if (seed === 43) {
+    for (const day of ["2020.01.19", "2020.01.26", "2020.02.02"]) {
+      await bar.getByRole("button", { name: "推進至下週日" }).click();
+      await expect(bar.locator("time")).toContainText(day);
+      await expect(bar.locator("progress")).toHaveCount(0);
+      if (await report.count()) await report.getByText("稍後處理").click();
+    }
+    const toast = page.locator(".noticeToast");
+    await expect(toast).toContainText("收到新的自主報名");
+    await toast.getByRole("button", { name: /查看報名資料/ }).click();
+    await expect(page.locator(".intake")).toBeVisible();
+    await expect(toast).toHaveCount(0);
+  }
   await openAndCloseMenu(page);
 }
 

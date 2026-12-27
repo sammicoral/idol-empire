@@ -4,7 +4,7 @@ import { age } from "../engine/calendar";
 import { focusName, gameDateText } from "./format";
 import { questions } from "../engine/interview";
 import { useVisitState } from "./visit";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Portrait } from "./Directory";
 import { actions, skills, type Command } from "../engine/audition";
 import type { View } from "./view";
@@ -204,13 +204,6 @@ export function Details({ t, e }: { t: Applicant; e: Event }) {
               </div>
             ))}
           </div>
-          {!active &&
-            e.source &&
-            Object.keys(a.log)
-              .reverse()
-              .map((k) => (
-                <Interaction source={e.source} key={k} t={t} k={k} />
-              ))}
           {a.comment && (
             <p>
               {a.evaluator?.name || "部門"}評語：{a.comment}
@@ -378,7 +371,7 @@ function Trial({ e, busy, send }: Props) {
                   >
                     {k === "選擇公司的原因"
                       ? e.source === "星探發掘"
-                        ? "願意接受試鏡邀約的原因"
+                        ? "接受試鏡邀約的原因"
                         : "選擇本公司的原因"
                       : k}
                     {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
@@ -402,6 +395,17 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
       const batchReports = v.intake.reports.filter(
         (l) => l.source === "星探發掘" && l.date === v.date,
       );
+      const results = v.recruitment.events.filter(
+        (x) =>
+          x.source &&
+          x.result ===
+            (v.recruitment.events.find((r) => r.id === alert.page)?.result ??
+              v.date) &&
+          !x.candidates?.[0].record?.personal,
+      );
+      const passed = results.filter(
+        (x) => x.candidates?.[0].record?.pass,
+      ).length;
       async function dismiss(open: boolean) {
         if (control.busy || !alert) return;
         await control.send("", { type: "intake", input: { op: "seen" } });
@@ -421,7 +425,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
           {alert.title === "新星探報告" ? (
             <>
               <p>
-                本週星探共發掘到{alert.count}
+                本週星探共發掘到 {alert.count}{" "}
                 位候選人，詳細資料已提交至新人培育部門。
               </p>
               {batchReports.every((l) => l.discovery) &&
@@ -441,6 +445,19 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                   </p>
                 )}
               <p>處理期限 {gameDateText(batchReports[0]?.until)}</p>
+            </>
+          ) : alert.title === "試鏡結果公布" && results.length ? (
+            <>
+              <p>
+                共 {results.length} 位 · 通過 {passed} 位 · 未通過{" "}
+                {results.length - passed} 位
+              </p>
+              {results.map((x) => (
+                <p key={x.id}>
+                  {x.name} ·{" "}
+                  {x.candidates?.[0].record?.pass ? "通過試鏡" : "未通過試鏡"}
+                </p>
+              ))}
             </>
           ) : (
             <p>
@@ -572,12 +589,22 @@ export function Report({
   send,
   preview,
   today,
-}: Props & { preview?: boolean; today?: string }) {
+  target,
+}: Props & { target?: string; preview?: boolean; today?: string }) {
   const [sort, order] = useVisitState("reportSort", "預估綜合實力"),
     [asc, flip] = useVisitState("reportAsc", false);
   const [chosen, select] = useState<string[]>([]),
     [accompany, set] = useState(false);
   const [limit, more] = useVisitState("reportLimit", 12);
+  useEffect(() => {
+    if (!target?.startsWith("lost-")) return;
+    const el = document.getElementById(target);
+    const d = el?.querySelector("details");
+    if (d) {
+      d.open = true;
+      el?.scrollIntoView({ block: "center" });
+    }
+  }, [target]);
   const [editing, edit] = useState(false);
   const [waiver, waive] = useState<Applicant>();
   const submitting = useRef(false);
@@ -634,7 +661,23 @@ export function Report({
   function row(t: Applicant) {
     const a = t.record,
       waiting = eligible(t);
-    if (a?.lost) return <div key={t.id}>{t.name} · 已與其他公司簽約</div>;
+    if (a?.lost)
+      return (
+        <div
+          id={"lost-" + t.id}
+          className="applicant"
+          data-disclosure-row=""
+          key={t.id}
+        >
+          <Disclosure>
+            <summary>
+              <Bio t={t} />
+              <small>已與其他公司簽約</small>
+            </summary>
+            <Details e={e} t={t} />
+          </Disclosure>
+        </div>
+      );
     if (!e.result && (a?.pass !== undefined || a?.awaitingResult))
       return (
         <div data-disclosure-row="" className="applicant decided" key={t.id}>
@@ -738,8 +781,8 @@ export function Report({
   function rows(items: Applicant[]) {
     return (
       <>
-        {items.slice(0, limit).map(row)}
-        {items.length > limit && (
+        {items.slice(0, target ? items.length : limit).map(row)}
+        {!target && items.length > limit && (
           <button className="moreApplicants" onClick={() => more(limit + 12)}>
             顯示更多（剩餘 {items.length - limit} 位）
           </button>
@@ -748,6 +791,9 @@ export function Report({
     );
   }
   const passed = list.filter((t) => t.record?.pass),
+    withdrawn = list.filter(
+      (t) => t.record?.lost && t.record.pass === undefined,
+    ),
     failed = list.filter((t) => t.record?.pass === false);
   return (
     <section className="recruit eventReport">
@@ -803,6 +849,7 @@ export function Report({
               </div>
             ))}
           </div>
+          {withdrawn.length > 0 && rows(withdrawn)}
           {passed.length > 0 && (
             <>
               <Disclosure>
@@ -860,7 +907,7 @@ export function Report({
                     run({ type: "invite", ids: selected, allowance })
                   }
                 >
-                  發出簽約邀約（{selected.length}人）
+                  發出簽約邀約（{selected.length} 人）
                 </button>
               )}
             </>
@@ -876,7 +923,7 @@ export function Report({
             <p>舊版選秀 · 未記錄試鏡結果</p>
           ) : (
             <>
-              <p>
+              <p className="trialProgress">
                 {e.scheduled ? "試鏡進行中" : "試鏡完成"} {e.completed} /{" "}
                 {list.length}{" "}
                 {e.end && " · " + gameDateText(e.end) + " 公布結果"}
@@ -904,7 +951,7 @@ export function Report({
                   ) : (
                     <small>無主管，委派時採基本評估。</small>
                   )}
-                  <p>
+                  <p className="planHelp">
                     勾選親自試鏡的人選，其餘交由部門。親自試鏡期間暫停時間。
                   </p>
                   <div className="planActions">
