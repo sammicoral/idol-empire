@@ -257,7 +257,7 @@ for (const width of [320, 768, 1440])
   test("CEO、練習生比較、公司名單與作品 " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await page.goto("./");
-    // A large company can receive real scouting reports on opening Sunday.
+    // Previously saved reports can still be pending after a reload.
     const reports = page.getByRole("dialog", { name: "新星探報告" });
     await page.addLocatorHandler(reports, async () => {
       await reports.getByRole("button", { name: "稍後處理" }).click();

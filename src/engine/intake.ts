@@ -336,8 +336,9 @@ import { initialScouts } from "./scouts";
 export function initializeIntake(w: World, fresh: boolean) {
   if (w.intake) return;
   w.intake = newIntake();
-  initialScouts(w);
+  // Opening Sunday receives applications before any company starts scouting.
   if (fresh) processIntake(w);
+  initialScouts(w);
 }
 // Resolve competing processes on the same draft, before exposing results.
 export function closeRivals(w: World) {

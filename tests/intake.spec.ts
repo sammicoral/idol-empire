@@ -308,6 +308,7 @@ test("十個固定種子開局及身材一年變化、共享名額", () => {
       const i = Number(ability === 95);
       const d = {
         ...w,
+        gameDate: "2020-01-12",
         intake: {
           ...w.intake!,
           last: undefined,
@@ -328,16 +329,16 @@ test("十個固定種子開局及身材一年變化、共享名額", () => {
       processIntake(d);
       const l = own(d).find((l) => l.source === "星探發掘");
       if (l) {
-        expect(l.until).toBe("2020-01-11");
+        expect(l.until).toBe("2020-01-18");
         reports[i]++;
         const t = talentById(d, l.talent)!;
         quality[i] += t.skills.slice(0, 4).reduce((a, b) => a + b, 0) / 4;
         const dropped = intakeCommand(d, { op: "drop", ids: [l.id] });
         expect(own(dropped).find((x) => x.id === l.id)?.coolUntil).toBe(
-          plusDays(w.gameDate, 90),
+          plusDays(d.gameDate, 90),
         );
       }
-      const apps = own(d).filter((l) => l.source === "自主報名");
+      const apps = head;
       if (i === 0)
         for (const a of apps)
           sample[group] += Math.max(
@@ -485,4 +486,37 @@ test("身材每月獨立雙向波動、限幅及12與36月比較", () => {
   expect(Math.abs(sum / n)).toBeLessThan(0.005);
   expect(positive / n).toBeGreaterThan(0.45);
   expect(positive / n).toBeLessThan(0.55);
+});
+
+test("開局僅收自主報名，翌週日玩家與 NPC 首次發掘且重讀不重複", () => {
+  const w = game(43, 4);
+  const reports = (d: W) =>
+    d.intake!.reports.filter((l) => l.source === "星探發掘");
+  expect(w.gameDate).toBe("2020-01-05");
+  expect(own(w).some((l) => l.source === "自主報名")).toBe(true);
+  expect(reports(w)).toHaveLength(0);
+  expect(w.intake!.alerts).toHaveLength(0);
+  const reload = (d: W) => {
+    const copy = migrate(JSON.parse(JSON.stringify(d)));
+    processIntake(copy);
+    expect(copy.intake).toEqual(d.intake);
+    expect(copy.clock!.agenda).toEqual(d.clock!.agenda);
+    return copy;
+  };
+  let next = reload(w);
+  for (let i = 0; i < 6; i++) {
+    next = advance(next);
+    expect(reports(next)).toHaveLength(0);
+  }
+  next = advance(next);
+  expect(next.gameDate).toBe("2020-01-12");
+  expect(reports(next).every((l) => l.date === next.gameDate)).toBe(true);
+  expect(reports(next).some((l) => l.company === w.playerCompanyId)).toBe(true);
+  expect(reports(next).some((l) => l.company !== w.playerCompanyId)).toBe(true);
+  expect(
+    next.intake!.alerts.filter((a) => a.title === "新星探報告"),
+  ).toHaveLength(1);
+  const restored = reload(next);
+  const seen = intakeCommand(restored, { op: "seen" });
+  expect(reports(reload(seen))).toEqual(reports(next));
 });
