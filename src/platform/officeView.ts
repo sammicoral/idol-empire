@@ -122,6 +122,23 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
     const g = a.groupId ?? (person ? members.get(person)?.groupId : null);
     const group = g && w.groups[g]?.companyId === owner ? g : undefined;
     const [, source, kind] = a.id.split(":");
+    const lost = a.id.split(":").at(-1)!;
+    if (lost.startsWith("lost-")) {
+      const id = lost.slice(5);
+      const matches = w.recruitment?.events.filter(
+        (e) =>
+          e.companyId === owner &&
+          e.process?.entries[id]?.lost === a.date &&
+          (a.id.startsWith("intake:") || a.id.startsWith(e.id + ":")),
+      );
+      if (matches?.length === 1)
+        return {
+          person,
+          group,
+          page: "人才招募/" + matches[0].id + "/" + lost,
+        };
+      return { person, group, page: "人才招募" };
+    }
     const tab =
       kind === "batch"
         ? source === "自主報名"
@@ -180,7 +197,11 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       id: "agenda:" + a.id,
       ...(count ? { deadline: a.deadline } : {}),
       date: a.date,
-      title: count ? `收到 ${count} 份自主報名` : a.title,
+      title: count
+        ? `收到 ${count} 份自主報名`
+        : a.id.startsWith("intake:") && !a.title.includes(a.id.split(":")[1])
+          ? a.id.split(":")[1] + " · " + a.title
+          : a.title,
       category:
         a.kind ?? (a.id.startsWith("payment:") ? "財務" : labels[a.level]),
       level: count ? 3 : a.level,
@@ -236,7 +257,19 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
         }
         if (!step) break;
       }
-      if (a.deadline && a.deadline !== a.date)
+      if (
+        a.deadline &&
+        a.deadline !== a.date &&
+        taskStatus(a, today) === "待處理" &&
+        !w.recruitment?.events.some(
+          (e) =>
+            a.id === e.id + ":report" &&
+            e.process?.result &&
+            !Object.values(e.process.entries).some(
+              (x) => x.pass && !x.offer && !x.waived && !x.lost,
+            ),
+        )
+      )
         add({
           date: a.deadline,
           title: a.title,

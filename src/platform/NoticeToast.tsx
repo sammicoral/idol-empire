@@ -44,7 +44,7 @@ export function NoticeToast({
   }
   useEffect(() => {
     if (!current || paused) return;
-    const id = window.setTimeout(close, 6000);
+    const id = window.setTimeout(close, 5000);
     return () => window.clearTimeout(id);
   }, [current, paused]);
   if (!current || paused) return null;

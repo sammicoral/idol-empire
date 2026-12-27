@@ -18,11 +18,13 @@ export function Recruitment({
   v,
   send,
   eventId,
+  target,
   submit,
   busy,
 }: {
   send: Control["send"];
   eventId?: string;
+  target?: string;
   v: View;
   submit: (options: Options) => Promise<void>;
   busy: boolean;
@@ -43,7 +45,14 @@ export function Recruitment({
   const event = events.find((e) => e.id === eventId);
   if (event)
     return (
-      <Report today={v.date} key={event.id} e={event} busy={busy} send={send} />
+      <Report
+        target={target}
+        today={v.date}
+        key={event.id}
+        e={event}
+        busy={busy}
+        send={send}
+      />
     );
   const ongoing = events.filter((e) => !e.closed && !e.source);
   const active = ongoing[0];

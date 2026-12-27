@@ -16,7 +16,7 @@ export function intakeView(w: World) {
       const p = e?.process,
         a = p?.entries[l.talent];
       const status = a?.lost
-        ? "已失效"
+        ? "已與其他公司簽約"
         : a?.offer?.reply === "接受"
           ? "正式簽約"
           : a?.offer?.reply === "拒絕"

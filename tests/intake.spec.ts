@@ -770,3 +770,90 @@ test("手機報名全選與半選、安排日期及原分頁完成試鏡和邀�
   await expect(first).toContainText(/正式簽約|拒絕簽約/);
   await expect(page.locator(".intake")).toBeVisible();
 });
+
+import { streetEligible, trialChance } from "../src/engine/intakeSelection";
+import { closeRivals } from "../src/engine/intake";
+test("街頭資格邊界、星探意願曲線", () => {
+  const w = game();
+  const t = w.recruitment!.pool[0];
+  t.birth = "2008-01-05";
+  w.bodies![t.id] = {
+    kind: "figure",
+    category: 4,
+    index: 0,
+    build: 1,
+    stability: 1,
+    month: "2020-01",
+  };
+  expect(streetEligible(w, t)).toBe(false);
+  w.bodies![t.id] = { kind: "height", adult: 169, curve: 0 };
+  t.birth = "2002-01-06";
+  expect(streetEligible(w, t)).toBe(true);
+  t.birth = "2002-01-05";
+  expect(streetEligible(w, t)).toBe(false);
+  w.bodies![t.id] = { kind: "height", adult: 170, curve: 0 };
+  expect(streetEligible(w, t)).toBe(true);
+  expect([0, 45, 55, 65, 100].map(trialChance)).toEqual([5, 55, 70.5, 86, 98]);
+});
+test("不指定日期委派、期限清除及他社通知定位", () => {
+  let w = february();
+  const l = own(w)[0];
+  const deadline = (x: W) =>
+    project(x)
+      .calendar(l.until, l.until)
+      .filter((a) => a.category === "決策期限" && a.page?.includes("自主報名"));
+  expect(deadline(w)).toHaveLength(1);
+  w = intakeCommand(w, { op: "invite", ids: own(w).map((x) => x.id) });
+  expect(deadline(w)).toHaveLength(0);
+  w = advance(w);
+  for (const r of own(w))
+    w = intakeCommand(w, { op: "schedule", personal: false, id: r.id });
+  expect(lockLead(w)).toBeUndefined();
+  const event = w.recruitment!.events.find(
+    (x) =>
+      x.candidateIds?.includes(l.talent) && x.companyId === w.playerCompanyId,
+  )!;
+  const d = event.process!.days![0].date;
+  expect(d > w.gameDate && d <= plusDays(w.gameDate, 7)).toBe(true);
+  validate(w);
+  // Simulate ownership changing before this trial, without generating another world.
+  Object.assign(w.people, { [l.talent]: Object.values(w.people)[0] });
+  closeRivals(w);
+  const msg = project(w).messages.find((x) =>
+    x.title.includes("已與其他公司簽約"),
+  );
+  expect(msg?.page).toBe("人才招募/" + event.id + "/lost-" + l.talent);
+});
+
+import { appeal } from "../src/engine/intakeSelection";
+test("首週星探實例反應共用意願，舊報告維持原機率", () => {
+  const w = advance(game(43, 4), "week");
+  const reports = w.intake!.reports.filter((l) => l.discovery);
+  expect(reports.length).toBeGreaterThan(0);
+  let before = 0,
+    after = 0;
+  for (const l of reports) {
+    const t = talentById(w, l.talent)!;
+    const scout = w.intake!.scouts.find((s) => s.person === l.discovery!.id)!;
+    const score =
+      0.4 * draw(w, t.id + "/idol")(0, 100) +
+      0.25 * appeal(w, l.company).reputation +
+      0.15 * t.support * 25 +
+      0.1 * draw(w, l.company + t.id + "/preference")(0, 100) +
+      0.1 * scout.ability;
+    expect(l.chance).toBeCloseTo(trialChance(score));
+    expect(l.reaction).toMatch(
+      score >= 65 ? /很想|很感興趣/ : score >= 45 ? /先了解|聽聽/ : /猶豫|把握/,
+    );
+    before += score;
+    after += l.chance;
+  }
+  console.log(
+    "Reports / old / new",
+    reports.length,
+    before / reports.length,
+    after / reports.length,
+  );
+  reports[0].chance = 33;
+  expect(migrate(structuredClone(w)).intake).toEqual(w.intake);
+});

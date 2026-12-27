@@ -178,6 +178,7 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
   }
   for (const g of groups) g.sort((a, b) => b.rank - a.rank);
   const received: Lead[] = [];
+  const usedLines = new Set<string>();
   for (let n = 0; n < count; n++) {
     const available = scout
       ? weights
@@ -218,8 +219,15 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
       0.1 * (scout?.ability ?? 0);
     const write = draw(w, company + t.id + date + "/copy");
     const pick = (a: string[]) => a[write(0, a.length - 1)];
+    const freshLine = (lines: string[]) => {
+      const unused = lines.filter((line) => !usedLines.has(line));
+      const chosen = pick(unused.length ? unused : lines);
+      usedLines.add(chosen);
+      return chosen;
+    };
     const motives = [
-      pick([
+      freshLine([
+        "我想學會在台上臨時出錯的時候，怎麼接著演下去。",
         "自己練久了，有時候連哪裡不對都聽不出來，想請老師指點。",
         "我想試試跟別人一起排練，學著配合大家的節奏。",
         "想知道自己離站上舞台還有多遠。",
@@ -287,29 +295,29 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     const { style } = traits(w, t);
     const intro =
       style === "謹慎"
-        ? pick([
+        ? freshLine([
             "寄出前我又看了好幾次影片。",
             "平常不太敢在大家面前表演，對著鏡頭反而自在些。",
             "有點不好意思，先讓你們看看我練的片段。",
           ])
         : age(t.birth, date) < 15
-          ? pick([
+          ? freshLine([
               "嗨，我是" + t.legal + "！",
               "我一聽到喜歡的歌就停不下來！",
               "這段是我最近最愛練的！",
             ])
           : style === "外向"
-            ? pick([
+            ? freshLine([
                 "哈囉！我叫" + t.legal + "。",
                 "先說好，講到音樂我就會話很多！",
                 "我最開心的時候就是有人願意看我表演。",
               ])
-            : pick([
+            : freshLine([
                 "我是" + t.legal + "。",
                 "",
                 "比起說自己擅長什麼，我比較想直接表演給你們看。",
               ]);
-    const practice = pick(
+    const practice = freshLine(
       [
         [
           "我最喜歡唱慢歌，尤其是最後一句慢慢收尾的地方。",

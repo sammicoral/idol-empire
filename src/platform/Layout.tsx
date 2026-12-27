@@ -247,6 +247,7 @@ export function Layout({
         <Recruitment
           send={send}
           eventId={route.split("/")[1]}
+          target={route.split("/")[2]}
           v={v}
           submit={recruit}
           busy={busy}
