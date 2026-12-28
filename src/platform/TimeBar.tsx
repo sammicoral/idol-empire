@@ -61,7 +61,7 @@ export function TimeBar({
       return;
     }
     if (!block || busy || pending) return;
-    if (block.source) goTo(destination!);
+    if (block.source && block.source !== "星探發掘") goTo(destination!);
     else if (day?.next && !block.process?.active)
       await send(block.id, { type: "start", id: day.next });
     else {

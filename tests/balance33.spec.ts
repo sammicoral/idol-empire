@@ -303,8 +303,22 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440])
     await expect(page.locator(".total")).toHaveCount(0);
     await buttons.first().click();
     await expect(page.locator(".total")).toHaveCount(1);
-    await page.getByLabel("表格模式").click();
+    await expect(page.getByLabel("表格模式")).toHaveCount(0);
+    await expect(page.getByLabel("卡片模式")).toHaveCount(0);
+    const control = page.locator(".traineeSort");
+    const select = (await control.locator("select").boundingBox())!;
+    const direction = (await control.locator("button").boundingBox())!;
+    expect([select.y,select.height]).toEqual([direction.y,direction.height]);
+    expect(direction.x).toBeGreaterThan(select.x);
+    const arrow = buttons.first().locator("svg");
+    const center = async () => arrow.evaluate(svg=>{
+      const rect=svg.getBoundingClientRect();
+      const button=svg.closest("button")!.getBoundingClientRect();
+      return [rect.x-button.x+rect.width/2,rect.y-button.y+rect.height/2];
+    });
+    const beforeClose=await center();
     await buttons.first().click();
+    expect(await center()).toEqual(beforeClose);
     await fits();
     await page.reload();
     await expect(page.locator(".page")).toHaveAttribute("style", /#F5C518/);

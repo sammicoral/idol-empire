@@ -102,7 +102,21 @@ const tongues: Record<string, string> = {
   加拿大: "英語",
 };
 export function identityFactory(seed: number, reserved: string[] = []) {
-  const { int } = random(seed);
+  // Adjacent offer seeds otherwise land in the same first LCG bucket.
+  function stream(salt: number) {
+    let x = seed ^ salt;
+    x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+    return random(x ^ (x >>> 16)).int;
+  }
+  const int = stream(1741),
+    familyDraw = stream(35912);
+  function surnameOf(names: string[], leading: number[] = []) {
+    let roll = familyDraw(0, 9999);
+    for (let i = 0; i < leading.length; i++)
+      if ((roll -= leading[i]) < 0) return names[i];
+    return names[familyDraw(leading.length, names.length - 1)];
+  }
   const pick = <T>(a: readonly T[]) => a[int(0, a.length - 1)];
   const fixed = core.flatMap((c) => c[9]);
   const used = new Set([
@@ -145,7 +159,10 @@ export function identityFactory(seed: number, reserved: string[] = []) {
         );
       for (let attempt = 0; attempt < 128; attempt++) {
         if (k === 0) {
-          const surname = pick(family),
+          const surname = surnameOf(
+              family,
+              [2150, 1470, 840, 470, 430, 240, 210, 210, 200, 170],
+            ),
             g = era(n.korean[sex]),
             syllables = [...g].map((c) => n.syllable[c]);
           given = syllables.map((x) => x.zh).join("");
@@ -167,7 +184,15 @@ export function identityFactory(seed: number, reserved: string[] = []) {
                   ),
                 ])
               : era(books[k - 1][sex]);
-          legal = pick(families[k - 1]) + given;
+          legal =
+            surnameOf(
+              families[k - 1],
+              [
+                [310, 285, 245, 225, 205, 185, 175, 165, 155, 145],
+                [720, 710, 680, 540, 450, 310, 220, 210, 200, 190],
+                [1100, 830, 600, 530, 510, 410, 400, 320, 290, 270],
+              ][k - 1],
+            ) + given;
           local = legal;
         } else if (k === 4) {
           const mix = pick([
@@ -179,17 +204,24 @@ export function identityFactory(seed: number, reserved: string[] = []) {
           background = mix[0];
           country = mix[1];
           given = pick(n.western[sex]);
-          legal = given + " " + pick(n.words(mix[2]));
+          legal = given + " " + surnameOf(n.words(mix[2]));
           local = roman = legal;
         } else if (k === 5) {
           given = pick(n.thai[sex]);
-          legal = given + " " + pick(n.thaiFamily);
+          legal = given + " " + surnameOf(n.thaiFamily);
           local = roman = legal;
         } else {
           const [origin, , families, men, women] = pick(n.other);
           country = background = origin;
           given = pick(sex ? women : men);
-          const last = pick(families);
+          const last = surnameOf(
+            families,
+            origin === "越南"
+              ? [3600, 1200, 950, 700, 500]
+              : origin === "菲律賓"
+                ? [850, 800, 750, 700, 650]
+                : [],
+          );
           legal =
             origin === "越南"
               ? last + " " + (sex ? "Thị" : "Văn") + " " + given

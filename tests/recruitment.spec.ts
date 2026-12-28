@@ -1105,6 +1105,8 @@ test("自選項目固定，表現力與魅力按互動累積，舊檔不重抽",
 
 test("三種試鏡日程平均分配，部門逐日判定、到期才公布", () => {
   const base = game();
+  // Keep this schedule fixture free of rival signings before the last audition day.
+  for (const scout of base.intake!.scouts) scout.paused = true;
   for (const [size, count, expected] of [
     ["小型", 8, [3, 3, 2]],
     ["中型", 16, [4, 3, 3, 3, 3]],

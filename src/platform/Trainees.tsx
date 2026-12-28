@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Disclosure } from "./Disclosure";
 import { useDisclosure } from "./visit";
 
@@ -51,6 +52,7 @@ export function traineeRows(
         ? Number(x == null) - Number(y == null)
         : (+x - +y) * (desc ? -1 : 1);
     });
+  else if (order === "人氣等級" ? !desc : desc) rows.reverse();
   return rows;
 }
 export function TraineeFilters({
@@ -111,18 +113,16 @@ export function Summary({
   open,
   toggle,
   e,
-  role,
   title,
 }: {
   open: boolean;
   toggle: (button: HTMLButtonElement) => void;
   title?: React.ReactNode;
   e: Entry;
-  role?: "cell";
 }) {
   return (
     <>
-      <span role={role}>
+      <span>
         {title}
         {[e.facts?.性別, e.age + " 歲", e.facts?.背景]
           .filter(Boolean)
@@ -131,12 +131,12 @@ export function Summary({
         練習{" "}
         {e.trainingMonths == null ? "未有資料" : e.trainingMonths + " 個月"}
       </span>
-      <div role={role} className="skillToggle">
+      <div className="skillToggle">
         <button
           aria-expanded={open}
           onClick={(event) => toggle(event.currentTarget)}
         >
-          能力值 <span aria-hidden>{open ? "⌃" : "⌄"}</span>
+          能力值 <ChevronDown size={18} aria-hidden />
         </button>
         {open && (
           <>

@@ -140,7 +140,7 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
       return { person, group, page: "人才招募" };
     }
     const tab =
-      kind === "batch"
+      kind === "batch" || kind === "ending"
         ? source === "自主報名"
           ? "報名資料"
           : "星探報告"

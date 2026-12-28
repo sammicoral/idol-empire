@@ -1,3 +1,4 @@
+import { SigningReply } from "./SigningReply";
 import { SortDirection } from "./SortDirection";
 import { useEffect, useState } from "react";
 import { useVisitState } from "./visit";
@@ -37,7 +38,7 @@ export function Channels({
           ? "星探報告"
           : tabs[0],
   );
-  const [sort, order] = useVisitState("sortLead", "日期"),
+  const [sort, order] = useVisitState("applicationOrder", "年齡"),
     [asc, flip] = useVisitState("leadAsc", false);
   const [gender, filter] = useVisitState("leadGender", "不限");
   const [selected, choose] = useVisitState<string[]>("batch", []);
@@ -77,11 +78,13 @@ export function Channels({
   const historyTab = tab === "歷史紀錄",
     trials = tab === "試鏡與簽約";
   const value = (l: Row) =>
-    sort === "年齡"
-      ? l.age
-      : sort === "外貌"
-        ? l.looks.actual
-        : Date.parse(l.date);
+    scout || trials
+      ? Date.parse(l.date)
+      : sort === "年齡"
+        ? l.age
+        : sort === "外貌"
+          ? l.looks.actual
+          : Date.parse(l.date);
   const rows = reports
     .filter((l) =>
       historyTab
@@ -414,7 +417,7 @@ export function Channels({
                   value={sort}
                   onChange={(e) => order(e.target.value)}
                 >
-                  {["日期", "年齡", "外貌"].map((x) => (
+                  {["年齡", "外貌"].map((x) => (
                     <option key={x}>{x}</option>
                   ))}
                 </select>
@@ -442,6 +445,7 @@ export function Channels({
               )}
             </>
           )}
+          {!scout && !trials && !!rows.length && actions(ids)}
           {!rows.length && <p>目前沒有資料</p>}
           <div>
             {rows.map((l) => {
@@ -657,7 +661,6 @@ export function Channels({
               );
             })}
           </div>
-          {!scout && !trials && !!rows.length && actions(ids)}
         </>
       )}
     </section>
@@ -673,13 +676,7 @@ function TrialActions({
   const [pay, set] = useState(500000);
   const { id, record: a } = e.candidates![0];
   const offer = a?.offer;
-  if (e.closed || offer)
-    return offer ? (
-      <p>
-        {offer.message}
-        {offer.reason && <small>{offer.reason}</small>}
-      </p>
-    ) : null;
+  if (e.closed || offer) return offer ? <SigningReply {...offer} /> : null;
   if (e.result && a?.pass && !a.waived && !a.lost)
     return (
       <>

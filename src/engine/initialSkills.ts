@@ -95,3 +95,31 @@ export function balanceInitial(p: Person, minimum: number, offset = 0) {
     v[best]++;
   }
 }
+
+// Opening trainees only. Keep the existing ceilings, looks and charm draws intact.
+export function trainOpeningRoster(
+  profile: NonNullable<Person["profile"]>,
+  tier: number,
+  tenure: number,
+  past: Draw,
+) {
+  const weeks = (tenure * 52) / 12;
+  const hours = weeks * past(15, 20);
+  const focus = past(0, 3);
+  const efficiency = ([0.7, 0.9, 1, 1.15][tier] * past(80, 120)) / 100;
+  // Replace sampleSkills' flat one-year allowance with selection and past lessons.
+  for (let j = 0; j < 4; j++) {
+    const specialty = j === focus;
+    const entry =
+      profile.skills[j] -
+      8 +
+      past(0, 6) +
+      tier * 5 +
+      (specialty ? past(8, 16) : 0);
+    const gain = hours * (specialty ? 0.4 : 0.2) * 0.025 * efficiency;
+    profile.skills[j] = Math.max(
+      0,
+      Math.min(profile.potentialBySkill![j], Math.round(entry + gain)),
+    );
+  }
+}

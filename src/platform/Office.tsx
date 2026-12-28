@@ -155,7 +155,6 @@ export function Preferences({
 }: Config & { dark: boolean; toggle: () => void; only?: boolean }) {
   const switches = {
     artists: "藝人預設表格模式",
-    trainees: "練習生預設表格模式",
     collapsed: "收合桌面選單",
     badge: "顯示未讀通知數量",
   };
