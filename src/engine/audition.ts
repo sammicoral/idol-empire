@@ -1097,6 +1097,18 @@ export function command(w: World, key: string, c: Command): World {
       if (e.source) {
         p.end = w.gameDate;
         progress(next, e);
+        if (
+          e.source === "星探發掘" &&
+          !next.recruitment.events.some(
+            (x) =>
+              x.companyId === w.playerCompanyId &&
+              x.source === e.source &&
+              daily(x.process, w.gameDate)?.next,
+          )
+        ) {
+          next.intake = structuredClone(w.intake!);
+          notify(next, e.source, "星探試鏡結果公布", e.id);
+        }
       }
     } else fail();
   } else if (c.type === "start") {

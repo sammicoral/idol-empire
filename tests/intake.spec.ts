@@ -570,17 +570,35 @@ test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
   for (const street of [true, false]) {
     const limits = street ? [70, 75, 80, 90] : [60, 65, 75, 85];
     limits.forEach((v, i) => {
-      expect(discovery(street, v, v, v).grade).toBe(i);
-      expect(discovery(street, v - 0.01, v, v).grade).toBe(i - 1);
+      const looks = street ? v : (v * 100 - 35 * 80 - 20 * 60 - 15 * 60) / 30;
+      expect(discovery(street, looks, street ? v : 60, 60, 80).grade).toBe(i);
+      expect(
+        discovery(street, looks - 0.01, street ? v : 60, 60, 80).grade,
+      ).toBe(i - 1);
     });
   }
-  expect(discovery(true, 80, 60, 0)).toEqual(discovery(true, 80, 60, 99));
+  expect(discovery(true, 80, 60, 0, 0)).toEqual(
+    discovery(true, 80, 60, 99, 99),
+  );
+  expect(discovery(false, 70, 65, 42.5, 95)).toEqual({ score: 72.5, grade: 1 });
+  expect(
+    discovery(false, 70, 65, (82 + 76 + 40 + 40) / 4, 76).grade,
+  ).toBeGreaterThanOrEqual(0);
+  expect(discovery(false, 100, 100, 93.5, 74).grade).toBe(-1);
+  expect(discovery(false, 20, 20, 30, 75).grade).toBe(-1);
   expect(fallback([[], [1], [], []], 3)).toBe(1);
   expect(fallback([[], [1], [], []], 0)).toBe(-1);
 });
 test("十個固定世界的員工合約、有效外貌與兩地同步發掘", () => {
   const samples: Record<string, number[]> = {};
-  let rawLow = 0;
+  let rawLow = 0,
+    specialists = 0,
+    notTop = 0;
+  const surnames: string[] = [];
+  const traineeMeans: number[] = [];
+  const poolMeans: number[] = [];
+  const employees = new Map<string, Set<string>>();
+
   for (let seed = 41; seed <= 50; seed++) {
     const mode = seed % 5;
     let w = game(seed, mode);
@@ -636,7 +654,27 @@ test("十個固定世界的員工合約、有效外貌與兩地同步發掘", ()
         if (raw < 75) rawLow++;
       }
     }
+    for (const c of Object.values(w.contracts)) {
+      if (c.kind !== "staff") continue;
+      const names = employees.get(c.companyId) ?? new Set<string>();
+      names.add(w.people[c.personId].legalName[0]);
+      employees.set(c.companyId, names);
+    }
+    if (mode === 4)
+      for (const t of w.recruitment!.pool)
+        poolMeans.push(t.skills.slice(0, 4).reduce((a, b) => a + b) / 4);
     const offers = staffOffers(w);
+    for (const month of ["2020-01-05", "2020-02-02", "2020-03-01"])
+      for (const o of staffOffers({ ...w, gameDate: month }))
+        surnames.push(o.legal[0]);
+    if (mode === 4)
+      for (const c of Object.values(w.contracts))
+        if (c.companyId === player && c.kind === "trainee")
+          traineeMeans.push(
+            w.people[c.personId]
+              .profile!.skills.slice(0, 4)
+              .reduce((a, b) => a + b) / 4,
+          );
     for (const o of offers.slice(
       0,
       2 - all.filter((s) => s.company === player).length,
@@ -673,11 +711,22 @@ test("十個固定世界的員工合約、有效外貌與兩地同步發掘", ()
         (s.gender !== "不限" && s.gender !== t.identity.gender)
       )
         throw Error("地區性別");
+      const k = ["聲樂|歌唱", "舞蹈", "Rap|饒舌"].findIndex((re) =>
+        new RegExp(re).test(l.discovery!.place),
+      );
+      if (!street) {
+        expect(k).toBeGreaterThanOrEqual(0);
+        expect(t.skills[k]).toBeGreaterThanOrEqual(75);
+        if (Math.min(...t.skills.slice(0, 4)) <= t.skills[k] - 30)
+          specialists++;
+        if (Math.max(...t.skills.slice(0, 4)) > t.skills[k]) notTop++;
+      }
       const { grade } = discovery(
         street,
         talentLooks(copy, t).actual,
         t.skills[5],
         t.skills.slice(0, 4).reduce((a, b) => a + b) / 4,
+        t.skills[k] ?? 0,
       );
       if (grade < 0 || street !== (l.method === "街頭發掘"))
         throw Error("門檻");
@@ -689,6 +738,21 @@ test("十個固定世界的員工合約、有效外貌與兩地同步發掘", ()
     JSON.stringify(samples),
     rawLow,
   );
+  const mean = (values: number[]) =>
+    values.reduce((a, b) => a + b) / values.length;
+  expect(mean(traineeMeans)).toBeGreaterThan(mean(poolMeans));
+  expect(
+    [...employees.values()].filter((set) => set.size > 1).length,
+  ).toBeGreaterThan(1);
+  console.log({
+    poolMean: mean(poolMeans),
+    specialists,
+    notTop,
+    common: surnames.filter((x) => "金李朴".includes(x)).length,
+    total: surnames.length,
+    traineeMean: traineeMeans.reduce((a, b) => a + b) / traineeMeans.length,
+  });
+  expect(new Set(surnames).size).toBeGreaterThan(10);
   expect(rawLow).toBeGreaterThan(0);
 });
 test("拒試回覆固定保存，重要提示排除已有結果彈窗", () => {
@@ -735,6 +799,11 @@ test("手機報名全選與半選、安排日期及原分頁完成試鏡和邀�
   await page.locator(".datebar").waitFor();
   await expect(page.locator(".noticeToast")).toHaveCount(0);
   await page.evaluate((h) => (location.hash = h), href("人才招募/自主報名"));
+  await expect(page.getByLabel("報名排序").locator("option")).toHaveText([
+    "年齡",
+    "外貌",
+  ]);
+  await expect(page.getByLabel("報名排序")).toHaveValue("年齡");
   const all = page.locator(".leadCheck input").first();
   const first = page.locator(".intake article").first();
   await first.locator("input").check();
@@ -856,4 +925,96 @@ test("首週星探實例反應共用意願，舊報告維持原機率", () => {
   );
   reports[0].chance = 33;
   expect(migrate(structuredClone(w)).intake).toEqual(w.intake);
+});
+
+test("自主報名最後一天只提示一次，逐日與跨週不中斷", () => {
+  const base = advance(february(), "week");
+  const due = own(base).filter(
+    (l) => l.source === "自主報名" && l.status === "待處理",
+  );
+  expect(due.length).toBeGreaterThan(0);
+  const alerts = (w: W) =>
+    project(w).messages.filter((n) =>
+      n.id.startsWith("agenda:intake:自主報名:ending:"),
+    );
+  const week = advance(base, "week");
+  expect(week.gameDate).toBe("2020-02-16");
+  expect(alerts(week)).toMatchObject([
+    {
+      date: "2020-02-15",
+      level: 3,
+      title: `自主報名將於今日到期，尚有 ${due.length} 位報名者未處理。`,
+    },
+  ]);
+  expect(toastable(alerts(week)[0])).toBe(true);
+  let day = base;
+  for (let i = 0; i < 6; i++) day = advance(day);
+  expect(day.gameDate).toBe("2020-02-15");
+  processIntake(day);
+  expect(alerts(migrate(structuredClone(day)))).toEqual(alerts(week));
+  const dropped = intakeCommand(base, {
+    op: "drop",
+    ids: due.map((l) => l.id),
+  });
+  expect(alerts(advance(dropped, "week"))).toHaveLength(0);
+});
+
+test("星探捷徑直接試鏡並於當日顯示結果及簽約入口", async ({ page }) => {
+  let world = advance(game(43, 4), "week");
+  const l = own(world).find((a) => a.discovery && canInvite(world, a))!;
+  l.chance = 100;
+  world = advance(intakeCommand(world, { op: "invite", ids: [l.id] }));
+  while (world.intake!.alerts.length)
+    world = intakeCommand(world, { op: "seen" });
+  world = advance(
+    intakeCommand(world, { op: "schedule", id: l.id, days: 1, personal: true }),
+  );
+  const e = blockingAudition(world)!;
+  const failed = command(
+    command(world, e.id, { type: "start", id: l.talent }),
+    e.id,
+    { type: "decide", pass: false },
+  );
+  expect(failed.intake!.alerts).toMatchObject([{ title: "星探試鏡結果公布" }]);
+  expect(world.intake!.alerts).toHaveLength(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  const file = {
+    format: "idol-empire/save",
+    version: 1,
+    gameVersion: "0.2.1.3",
+    schemaVersion: 1,
+    name: "星探",
+    world,
+    exportedAt: new Date().toISOString(),
+    checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
+  };
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "scout.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click({ timeout: 8000 });
+  await click("讀取存檔");
+  await click("前往試鏡");
+  const pass = page.getByRole("button", { name: "通過試鏡", exact: true });
+  await expect(pass).toBeVisible();
+  expect((await pass.boundingBox())!.x).toBeGreaterThan(
+    (await page
+      .getByRole("button", { name: "未通過試鏡", exact: true })
+      .boundingBox())!.x,
+  );
+  await click("通過試鏡");
+  await click("確定通過");
+  await expect(
+    page.getByRole("dialog", { name: "星探試鏡結果公布" }),
+  ).toContainText("通過 1 位");
+  await click("邀請簽約");
+  await expect(
+    page.getByRole("button", { name: "發出簽約邀約" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "推進一日" })).toBeEnabled();
 });

@@ -780,9 +780,6 @@
   color: var(--accent);
   font-size: 16px;
 }
-.trainees .line {
-  grid-template-columns: 1fr 1fr minmax(220px, 1.4fr);
-}
 .companies .line {
   grid-template-columns: 2fr 1fr 1fr;
 }
@@ -821,11 +818,6 @@
   border-radius: 50%;
   padding: 0;
 }
-@media (max-width: 900px) {
-  .trainees .line .skillToggle {
-    grid-column: 1/-1;
-  }
-}
 @media (max-width: 600px) {
   .companies .line {
     grid-template-columns: 1fr 1fr;
@@ -833,27 +825,12 @@
   .companies .identity {
     grid-column: 1/-1;
   }
-  .trainees .line .avatar {
-    display: inline-flex;
-  }
 }
 .platform .filters select {
   flex: 1 1 160px;
   max-width: 100%;
   min-width: min(145px, 100%);
   text-overflow: ellipsis;
-}
-@media (max-width: 900px) {
-  .trainees .line {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .trainees .line .skillGrid {
-    grid-column: 1/-1;
-  }
-  .trainees .headings {
-    display: none;
-  }
 }
 @media (max-width: 600px) {
   .filters .query,
@@ -1492,9 +1469,6 @@
 .line .personPhoto {
   --side: 44px;
 }
-.trainees .line .personPhoto {
-  display: grid;
-}
 .candidateBio,
 .speaker,
 .candidateActions {
@@ -1525,7 +1499,6 @@
   display: none;
 }
 .applicant > details > summary:after {
-  content: "⌄";
   grid-area: 1/2;
   color: var(--accent);
   font-size: 20px;
@@ -1557,9 +1530,6 @@
 }
 @media (max-width: 600px) {
   .entity .identity:has(.personPhoto) {
-    grid-column: 1/-1;
-  }
-  .trainees .line .identity {
     grid-column: 1/-1;
   }
   .trial .trialTabs button {
@@ -1759,8 +1729,8 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
-.officeDigest > * + * {
-  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+.officeDigest > a + a {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .officeDigest div {
   display: flex;
@@ -1776,8 +1746,7 @@
 .member .avatar.personPhoto {
   --side: 64px;
 }
-.trainee .avatar.personPhoto,
-.trainees .line .avatar.personPhoto {
+.trainee .avatar.personPhoto {
   --side: 72px;
 }
 .platform .entity.trainee {
@@ -2289,7 +2258,7 @@ body:has(dialog[open]) {
 }
 .platform .intake summary {position:relative;list-style:none;padding-right:24px;min-height:44px;cursor:pointer}
 .intake summary::-webkit-details-marker {display:none}
-.intake summary:after {position:absolute;right:2px;top:8px;content:"⌄";color:var(--accent);font-size:20px}
+.intake summary:after {position:absolute;right:2px;top:calc(50% - 9px);color:var(--accent)}
 .intake details[open]>summary:after {transform:rotate(180deg)}
 .intake article {scroll-margin-block:170px;overflow-wrap:anywhere}
 .intake .leadCheck {display:flex;align-items:center;gap:8px}
@@ -2309,7 +2278,7 @@ body:has(dialog[open]) {
 .platform .intake .panel summary {padding:6px 0}
 .platform .intake .panel summary::after {content:none}
 .intake summary .candidateBio {display:flex;align-items:center;gap:10px;width:100%}
-.intake summary .candidateBio::after {content:"⌄";margin-left:auto;padding-inline:6px;color:var(--accent);font-size:20px}
+.intake summary .candidateBio::after {margin-left:auto;color:var(--accent)}
 .intake details[open]>summary .candidateBio::after {transform:rotate(180deg)}
 .intake .leadData {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 10px;color:var(--muted);font-size:13px;line-height:1.55;margin:8px 0}
 .intake .leadData b {text-align:right;color:var(--ink);font-weight:550}
@@ -2331,3 +2300,24 @@ body:has(dialog[open]) {
 .platform .recruit .trialProgress {font-weight:700}
 .platform .recruit .planHelp {font-size:13px;line-height:1.5;color:var(--muted);margin:4px 0 10px}
 .platform .skillToggle .total {padding-block:10px}
+
+.metric .officeDigest > div > b,
+.metric .officeDigest > b { color:var(--accent);font-size:16px }
+.metric .officeDigest > b { padding-top:18px }
+.metric .officeDigest > a > b { color:var(--ink);font-weight:700 }
+.signingReply small { display:block;color:var(--muted);margin-block:4px }
+.filters .traineeSort { display:flex;align-items:center;gap:8px;flex:1 1 200px;min-width:0 }
+.platform .filters .traineeSort select { min-height:44px;height:44px;min-width:0;margin:0;box-sizing:border-box }
+@media(max-width:600px){
+  .filters .traineeSort {flex:1 0 100%;width:100%;font-size:16px}
+}
+.skillToggle [aria-expanded=true] svg { transform:rotate(180deg) }
+/* Symmetric chevron box avoids the text baseline moving on rotation. */
+.applicant > details > summary:after,
+.intake summary:after,
+.intake summary .candidateBio::after {
+  content:"";width:18px;height:18px;padding:0;flex:0 0 18px;
+  background:currentColor;
+  clip-path:polygon(15% 37%,23% 29%,50% 56%,77% 29%,85% 37%,50% 71%);
+  align-self:center;transform-origin:center;
+}

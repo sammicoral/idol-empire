@@ -353,8 +353,9 @@ for (const width of [320, 768, 1440])
     await page.getByLabel("最低年齡").fill("18");
     await page.getByLabel("排序").selectOption("綜合實力");
     await page.getByRole("button",{name:"由高至低"}).click();
-    await page.getByLabel("表格模式").click();
-    await expect(page.locator(".trainees")).toBeVisible();
+    await expect(page.getByLabel("表格模式")).toHaveCount(0);
+    await expect(page.locator(".trainee").first()).toBeVisible();
+    await expect(page.getByLabel("最低年齡")).toHaveValue("18");
     for (const route of [
       "練習生",
       "公司資料庫",

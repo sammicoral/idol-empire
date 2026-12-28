@@ -379,6 +379,23 @@ export function processIntake(w: World, opening = false) {
       }
     }
   }
+  const ending = new Map<string, number>();
+  for (const l of s.reports)
+    if (
+      l.company === w.playerCompanyId &&
+      l.source === "自主報名" &&
+      l.status === "待處理" &&
+      l.until === date
+    )
+      ending.set(l.date, (ending.get(l.date) ?? 0) + 1);
+  for (const [batch, count] of ending)
+    agenda(
+      w,
+      "自主報名",
+      "ending:" + batch,
+      `自主報名將於今日到期，尚有 ${count} 位報名者未處理。`,
+      3,
+    );
   if (weekday(date) === 0 && s.last !== date) {
     s.last = date;
     receive(w, opening);

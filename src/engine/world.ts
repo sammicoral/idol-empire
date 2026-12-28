@@ -1,3 +1,5 @@
+import { months } from "./calendar";
+import { companySizes } from "./companySize";
 import { reserveScouts } from "./scouts";
 import { initializeIntake, processIntake } from "./intake";
 import { bodyView, generateBody, refreshBodies } from "./physique";
@@ -9,7 +11,12 @@ import { historicalHits } from "./hits";
 import { initializeNPC } from "./npc";
 import { businessPlan } from "../data/content/business";
 import { strategy } from "./aliases";
-import { sampleSkills, appearance, balanceInitial } from "./initialSkills";
+import {
+  trainOpeningRoster,
+  sampleSkills,
+  appearance,
+  balanceInitial,
+} from "./initialSkills";
 import { validCEO } from "./ceo";
 import { initialMinimum, ceiling, strength } from "./ability";
 import { chooseLeader, internationalWeight } from "./roster";
@@ -792,6 +799,23 @@ export function generate(setup: Setup, seed: number): World {
     p.profile.potentialBySkill = p.profile.skills.map((s) =>
       ceiling(s, p.identity?.aliasType === "指定" ? corePotential : potential),
     );
+    if (c.kind === "trainee" && p.trainingStartOn) {
+      const tier =
+        c.companyId === w.playerCompanyId
+          ? [0, 0, 0, 1, 3][setup.mode]
+          : Math.max(
+              0,
+              companySizes.indexOf(
+                w.companies[c.companyId].profile?.size ?? "",
+              ),
+            );
+      trainOpeningRoster(
+        p.profile,
+        tier,
+        months(p.trainingStartOn, w.gameDate),
+        random(Math.imul(seed ^ Number(p.id.slice(7)), 0x9e3779b1)).int,
+      );
+    }
   }
   catalogue(w, acts, int);
   if (Object.keys(w.songs).length !== r.songs) throw Error("初始曲庫數量錯誤");

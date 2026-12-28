@@ -149,12 +149,7 @@ export function Directory({
 }) {
   const items = v.lists[page],
     history = page === "產業歷史";
-  const key =
-    page === "練習生"
-      ? "trainees"
-      : page === "個人藝人" || page === "藝人資料庫"
-        ? "artists"
-        : null;
+  const key = page === "個人藝人" || page === "藝人資料庫" ? "artists" : null;
   const disclosure = useDisclosure("filters");
   const [expanded, expand] = useVisitState("expandedTrainee", "");
   function skillsToggle(id: string) {
@@ -174,7 +169,8 @@ export function Directory({
   const companies = page === "公司資料庫" || page === "競爭公司",
     groups = page === "團體資料庫";
   const groupList = groups || page === "旗下團體";
-  const tabular = companies || (key ? prefs[key] : table);
+  const tabular =
+    page !== "練習生" && (companies || (key ? prefs[key] : table));
   const [criteria, setCriteria] = useVisitState<Record<string, string>>(
     "criteria",
     {},
@@ -193,7 +189,7 @@ export function Directory({
     活動狀態: (e) => String(e.facts?.活動狀態 ?? ""),
   };
   const [f, update] = useVisitState("f", defaults),
-    [desc, reverse] = useVisitState("desc", true);
+    [desc, reverse] = useVisitState("desc", false);
   const training = page === "練習生";
   const filtered = useMemo(
     () =>
@@ -220,7 +216,7 @@ export function Directory({
     : [...new Set([...selectable, ...retired].map((e) => e.tag))].sort();
   function row(e: Entry) {
     const role = tabular ? "cell" : undefined;
-    if (training && !tabular)
+    if (training)
       return (
         <>
           <span className="cardPortrait">
@@ -245,24 +241,36 @@ export function Directory({
           <Link v={v} id={e.id} />
           <GradeBadge item={e} />
         </span>
-        {training ? (
-          <Summary {...skillsToggle(e.id)} e={e} role={role} />
-        ) : (
-          <>
-            <span role={role}>
-              {history ? e.kind + " · " : ""}
-              {e.tag}
-              {e.age != null ? " · " + e.age + " 歲" : ""}
-            </span>
-            {!companies && (
-              <span role={role}>{id && <Link v={v} id={id} />}</span>
-            )}
-            <span role={role}>{gameDateText(e.date)}</span>
-          </>
-        )}
+        <span role={role}>
+          {history ? e.kind + " · " : ""}
+          {e.tag}
+          {e.age != null ? " · " + e.age + " 歲" : ""}
+        </span>
+        {!companies && <span role={role}>{id && <Link v={v} id={id} />}</span>}
+        <span role={role}>{gameDateText(e.date)}</span>
       </>
     );
   }
+  const sorting = (
+    <select
+      aria-label="排序"
+      value={order}
+      onChange={(e) => {
+        sort(e.target.value);
+        if (training) reverse(e.target.value !== "名稱");
+        set(0);
+      }}
+    >
+      {[
+        "名稱",
+        ...(items.some((e) => e.grade) ? ["人氣等級"] : []),
+        ...(training ? ["日期"] : ["日期由新到舊", "日期由舊到新"]),
+        ...(training ? numeric : items[0]?.age != null ? ["年齡"] : []),
+      ].map((s) => (
+        <option key={s}>{s}</option>
+      ))}
+    </select>
+  );
   const category = (
     <select
       aria-label="篩選"
@@ -355,35 +363,28 @@ export function Directory({
         ) : (
           category
         )}
-        <select
-          aria-label="排序"
-          value={order}
-          onChange={(e) => {
-            sort(e.target.value);
-            set(0);
-          }}
-        >
-          {[
-            "名稱",
-            ...(items.some((e) => e.grade) ? ["人氣等級"] : []),
-            "日期由新到舊",
-            "日期由舊到新",
-            ...(training ? numeric : items[0].age != null ? ["年齡"] : []),
-          ].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        {training && numeric.includes(order) && (
-          <SortDirection
-            asc={!desc}
-            label={desc ? "由高至低" : "由低至高"}
-            onClick={() => {
-              reverse(!desc);
-              set(0);
-            }}
-          />
+        {training ? (
+          <div className="traineeSort">
+            {sorting}
+            <SortDirection
+              asc={!desc}
+              label={
+                numeric.includes(order)
+                  ? desc
+                    ? "由高至低"
+                    : "由低至高"
+                  : undefined
+              }
+              onClick={() => {
+                reverse(!desc);
+                set(0);
+              }}
+            />
+          </div>
+        ) : (
+          sorting
         )}
-        {!companies && !groupList && (
+        {!training && !companies && !groupList && (
           <div className="pair">
             {[LayoutGrid, Table2].map((Icon, i) => (
               <button
@@ -427,18 +428,14 @@ export function Directory({
         </div>
       ) : tabular ? (
         <div
-          className={
-            training ? "rows trainees" : companies ? "rows companies" : "rows"
-          }
+          className={companies ? "rows companies" : "rows"}
           role="table"
           aria-label={page}
         >
           <div className="line headings" role="row">
-            {(training
-              ? ["本名", "基本資料", "能力值"]
-              : companies
-                ? ["公司名稱", "分類", "成立日期"]
-                : ["名稱", "分類", "關聯", "日期"]
+            {(companies
+              ? ["公司名稱", "分類", "成立日期"]
+              : ["名稱", "分類", "關聯", "日期"]
             ).map((k) => (
               <span key={k} role="columnheader">
                 {k}

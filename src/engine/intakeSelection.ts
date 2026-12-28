@@ -77,15 +77,16 @@ export function discovery(
   looks: number,
   charm: number,
   performance: number,
+  specialty: number,
 ) {
   const score =
     (street
       ? 70 * looks + 30 * charm
-      : 25 * looks + 15 * charm + 60 * performance) / 100;
+      : 30 * looks + 15 * charm + 20 * performance + 35 * specialty) / 100;
   const grade =
     (street ? [70, 75, 80, 90] : [60, 65, 75, 85]).filter((n) => score >= n)
       .length - 1;
-  return { grade, score };
+  return { grade: !street && specialty < 75 ? -1 : grade, score };
 }
 export function fallback<T>(groups: T[][], grade: number) {
   while (grade >= 0 && !groups[grade].length) grade--;
@@ -123,6 +124,18 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     scouting[[40, 60, 80, 90, 101].findIndex((n) => (scout?.ability ?? 0) < n)];
   if (scout && int(1, 100) > chance) return;
   const street = scout && int(0, 1) === 0;
+  const venues = [
+    ["聲樂教室", "歌唱比賽"],
+    ["舞蹈教室", "校園舞蹈展演"],
+    ["Rap 練習室", "饒舌交流活動"],
+  ];
+  const venueDraw =
+    scout && !street
+      ? draw(w, company + date + scout.person + "/venue")
+      : undefined;
+  const discipline = venueDraw?.(0, 2);
+  const professionalPlace =
+    discipline === undefined ? undefined : venues[discipline][venueDraw!(0, 1)];
   const { score, tier, reputation, artists } = appeal(w, company);
   const count = scout ? 1 : int(volumes[tier][0], volumes[tier][1]);
   if (!count) return;
@@ -159,7 +172,13 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     const looks = talentLooks(w, t).actual,
       charm = t.skills[5],
       performance = mean(t.skills.slice(0, 4));
-    const discoveryScore = discovery(!!street, looks, charm, performance);
+    const discoveryScore = discovery(
+      !!street,
+      looks,
+      charm,
+      performance,
+      t.skills[discipline ?? 0],
+    );
     const match = scout
       ? discoveryScore.score
       : 0.25 * looks + 0.15 * charm + 0.6 * performance;
@@ -190,9 +209,9 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
     const grade = scout ? fallback(groups, picked) : picked;
     if (grade < 0) break;
     const { t, preference } = groups[grade].pop()!;
-    const best = t.skills
-      .slice(0, 3)
-      .indexOf(Math.max(...t.skills.slice(0, 3)));
+    const best =
+      discipline ??
+      t.skills.slice(0, 3).indexOf(Math.max(...t.skills.slice(0, 3)));
     const method = scout
       ? street
         ? "街頭發掘"
@@ -242,15 +261,10 @@ function batch(w: World, company: Company, pool: Talent[], scout?: Scout) {
           : "我想認真試一次，看看自己能不能走表演這條路。",
       ]),
     ];
+    // Preserve the existing copy stream for non-scout applications.
     const venue = street
       ? pick(["商業街區", "購物中心", "公共廣場"])
-      : pick(
-          [
-            ["聲樂教室", "歌唱比賽"],
-            ["舞蹈教室", "校園舞蹈展演"],
-            ["Rap 練習室", "饒舌交流活動"],
-          ][best],
-        );
+      : (professionalPlace ?? pick(venues[best]));
     const reaction = pick(
       interest >= 65
         ? [

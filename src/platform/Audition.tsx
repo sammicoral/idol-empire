@@ -1,3 +1,4 @@
+import { SigningReply } from "./SigningReply";
 import { SortDirection } from "./SortDirection";
 import { Disclosure } from "./Disclosure";
 import { age } from "../engine/calendar";
@@ -300,7 +301,7 @@ function Trial({ e, busy, send }: Props) {
 
             <small>決定後不可重新試鏡</small>
             <div className="channels">
-              {[true, false].map((pass) => (
+              {[false, true].map((pass) => (
                 <button
                   className={pass ? "auditionCTA" : ""}
                   key={String(pass)}
@@ -395,13 +396,16 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
       const batchReports = v.intake.reports.filter(
         (l) => l.source === "星探發掘" && l.date === v.date,
       );
+      const personalScout = alert.title === "星探試鏡結果公布";
       const results = v.recruitment.events.filter(
         (x) =>
           x.source &&
           x.result ===
             (v.recruitment.events.find((r) => r.id === alert.page)?.result ??
               v.date) &&
-          !x.candidates?.[0].record?.personal,
+          (personalScout
+            ? x.source === "星探發掘" && x.candidates?.[0].record?.personal
+            : !x.candidates?.[0].record?.personal),
       );
       const passed = results.filter(
         (x) => x.candidates?.[0].record?.pass,
@@ -416,7 +420,10 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                 ? "星探發掘/星探報告/" + v.date
                 : alert.title === "試鏡邀請已接受"
                   ? alert.page + "/試鏡與簽約/" + v.date
-                  : alert.page,
+                  : personalScout
+                    ? (results.find((x) => x.candidates?.[0].record?.pass)
+                        ?.id ?? alert.page)
+                    : alert.page,
             ),
           );
       }
@@ -446,7 +453,8 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                 )}
               <p>處理期限 {gameDateText(batchReports[0]?.until)}</p>
             </>
-          ) : alert.title === "試鏡結果公布" && results.length ? (
+          ) : (personalScout || alert.title === "試鏡結果公布") &&
+            results.length ? (
             <>
               <p>
                 共 {results.length} 位 · 通過 {passed} 位 · 未通過{" "}
@@ -471,13 +479,17 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
             <button disabled={control.busy} onClick={() => dismiss(false)}>
               稍後處理
             </button>
-            <button disabled={control.busy} onClick={() => dismiss(true)}>
-              {alert.title === "新星探報告"
-                ? "查看星探報告"
-                : alert.title === "試鏡結果公布"
-                  ? "查看試鏡結果"
-                  : "安排試鏡"}
-            </button>
+            {(!personalScout || passed > 0) && (
+              <button disabled={control.busy} onClick={() => dismiss(true)}>
+                {personalScout
+                  ? "邀請簽約"
+                  : alert.title === "新星探報告"
+                    ? "查看星探報告"
+                    : alert.title === "試鏡結果公布"
+                      ? "查看試鏡結果"
+                      : "安排試鏡"}
+              </button>
+            )}
           </div>
         </Modal>
       );
@@ -737,12 +749,7 @@ export function Report({
           </summary>
           <Details t={t} e={e} />
         </Disclosure>
-        {a?.offer?.message && (
-          <div className="exchange">
-            {a.offer.message}
-            {a.offer.reason && <small>主要原因 · {a.offer.reason}</small>}
-          </div>
-        )}
+        {a?.offer && <SigningReply {...a.offer} />}
         <div className="candidateActions">
           {(plan || waiting) && (
             <label>

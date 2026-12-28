@@ -224,6 +224,10 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
       await expect(main.locator(".pair,.groupItem .avatar")).toHaveCount(0);
       await expect(main.locator(".groupItem").first()).toBeVisible();
       await fits(page);
+    } else if(route==="練習生"){
+      await expect(main.getByLabel("表格模式")).toHaveCount(0);
+      await expect(main.locator(".trainee").first()).toBeVisible();
+      await fits(page);
     } else {
       await main.getByLabel("表格模式").click();
       await expect(main.getByRole("table")).toBeVisible();
@@ -233,7 +237,8 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
       await expect(main.getByRole("table")).toBeVisible();
       await main.getByLabel("卡片模式").click();
     }
-    await main.getByLabel("排序").selectOption("日期由舊到新");
+    await main.getByLabel("排序").selectOption(route==="練習生"?"日期":"日期由舊到新");
+    if(route==="練習生") await main.getByLabel("降冪").click();
     if (route !== "練習生")
       await main.getByLabel("篩選").selectOption({ index: 1 });
     else {
@@ -250,7 +255,8 @@ test("名單、作品、關聯、搜尋與返回", async ({ page }) => {
       await expect(main).toContainText("12 個月");
       await page.goBack();
       await expect(main.getByLabel("搜尋名稱")).toHaveValue(name);
-      await expect(main.getByLabel("排序")).toHaveValue("日期由舊到新");
+      await expect(main.getByLabel("排序")).toHaveValue("日期");
+      await expect(main.getByLabel("升冪")).toBeVisible();
       await expect(main.getByLabel("最低年齡")).toBeVisible();
       await expect(main.getByLabel("最低年齡")).toHaveValue("10");
     }
