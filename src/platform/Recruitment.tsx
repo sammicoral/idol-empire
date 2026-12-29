@@ -208,7 +208,7 @@ export function Recruitment({
         <section className="panel">
           <h3>規劃公開選秀</h3>
           <div className="channels">
-            {select("region", "原居住地區", regions)}
+            {select("region", "現居地", regions)}
             {select("size", "活動規模", Object.keys(sizes))}
             {select("gender", "招募性別", genders)}
             {select("focus", "招募方向", focuses)}

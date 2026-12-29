@@ -184,7 +184,7 @@ export function Details({ t, e }: { t: Applicant; e: Event }) {
               <dd>{t.physique}</dd>
             </>
           )}
-          <dt>原居住地</dt>
+          <dt>現居地</dt>
           <dd>{t.residence}</dd>
         </dl>
       </Profile>
@@ -396,15 +396,21 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
       const batchReports = v.intake.reports.filter(
         (l) => l.source === "星探發掘" && l.date === v.date,
       );
-      const personalScout = alert.title === "星探試鏡結果公布";
+      const personalSource =
+        alert.title === "星探試鏡結果公布"
+          ? "星探發掘"
+          : alert.title === "自主報名試鏡結果公布"
+            ? "自主報名"
+            : undefined;
+      const isResult = !!personalSource || alert.title === "試鏡結果公布";
+      const resultDate =
+        v.recruitment.events.find((r) => r.id === alert.page)?.result ?? v.date;
       const results = v.recruitment.events.filter(
         (x) =>
           x.source &&
-          x.result ===
-            (v.recruitment.events.find((r) => r.id === alert.page)?.result ??
-              v.date) &&
-          (personalScout
-            ? x.source === "星探發掘" && x.candidates?.[0].record?.personal
+          x.result === resultDate &&
+          (personalSource
+            ? x.source === personalSource && x.candidates?.[0].record?.personal
             : !x.candidates?.[0].record?.personal),
       );
       const passed = results.filter(
@@ -420,7 +426,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                 ? "星探發掘/星探報告/" + v.date
                 : alert.title === "試鏡邀請已接受"
                   ? alert.page + "/試鏡與簽約/" + v.date
-                  : personalScout
+                  : isResult
                     ? (results.find((x) => x.candidates?.[0].record?.pass)
                         ?.id ?? alert.page)
                     : alert.page,
@@ -453,8 +459,7 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                 )}
               <p>處理期限 {gameDateText(batchReports[0]?.until)}</p>
             </>
-          ) : (personalScout || alert.title === "試鏡結果公布") &&
-            results.length ? (
+          ) : isResult && results.length ? (
             <>
               <p>
                 共 {results.length} 位 · 通過 {passed} 位 · 未通過{" "}
@@ -475,22 +480,20 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
                 : ""}
             </p>
           )}
-          <div className="stopActions">
-            <button disabled={control.busy} onClick={() => dismiss(false)}>
-              稍後處理
-            </button>
-            {(!personalScout || passed > 0) && (
+          {(!isResult || passed > 0) && (
+            <div className="stopActions">
+              <button disabled={control.busy} onClick={() => dismiss(false)}>
+                稍後處理
+              </button>
               <button disabled={control.busy} onClick={() => dismiss(true)}>
-                {personalScout
+                {isResult
                   ? "邀請簽約"
                   : alert.title === "新星探報告"
                     ? "查看星探報告"
-                    : alert.title === "試鏡結果公布"
-                      ? "查看試鏡結果"
-                      : "安排試鏡"}
+                    : "安排試鏡"}
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </Modal>
       );
     }
@@ -561,9 +564,10 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
     );
   }
   if (e.active) return <Trial key={e.active} e={e} {...control} />;
+  const noPass = !!e.result && !e.candidates?.some((t) => t.record?.pass);
   async function dismiss(open: boolean) {
     if (control.busy) return;
-    await control.send(e!.id, { type: open ? "dismiss" : "later" });
+    await control.send(e!.id, { type: open || noPass ? "dismiss" : "later" });
     if (open) location.hash = link(e!.id);
   }
   return (
@@ -578,18 +582,20 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
         <h3>{e.name}</h3>
         <p>正式候選人 {e.candidates!.length} 位</p>
         {e.result && <Report e={e} {...control} preview />}
-        <div className="stopActions">
-          <button disabled={control.busy} onClick={() => dismiss(false)}>
-            稍後處理
-          </button>
-          <button
-            className="auditionCTA"
-            disabled={control.busy}
-            onClick={() => dismiss(true)}
-          >
-            {e.result ? "邀請簽約" : "查看候選人報告"}
-          </button>
-        </div>
+        {!noPass && (
+          <div className="stopActions">
+            <button disabled={control.busy} onClick={() => dismiss(false)}>
+              稍後處理
+            </button>
+            <button
+              className="auditionCTA"
+              disabled={control.busy}
+              onClick={() => dismiss(true)}
+            >
+              {e.result ? "邀請簽約" : "查看候選人報告"}
+            </button>
+          </div>
+        )}
       </section>
     </Modal>
   );

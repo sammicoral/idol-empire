@@ -1098,7 +1098,6 @@ export function command(w: World, key: string, c: Command): World {
         p.end = w.gameDate;
         progress(next, e);
         if (
-          e.source === "星探發掘" &&
           !next.recruitment.events.some(
             (x) =>
               x.companyId === w.playerCompanyId &&
@@ -1107,7 +1106,14 @@ export function command(w: World, key: string, c: Command): World {
           )
         ) {
           next.intake = structuredClone(w.intake!);
-          notify(next, e.source, "星探試鏡結果公布", e.id);
+          notify(
+            next,
+            e.source,
+            e.source === "星探發掘"
+              ? "星探試鏡結果公布"
+              : "自主報名試鏡結果公布",
+            e.id,
+          );
         }
       }
     } else fail();
