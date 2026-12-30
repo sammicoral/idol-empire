@@ -130,7 +130,10 @@ function marketView(w: World) {
         nationality: t.identity.nationality,
         age: age(t.birth, w.gameDate),
         residence: t.residence,
-        height: l.femaleHeight ?? parseInt(looks.detail),
+        body: looks.detail,
+        ...(t.identity.gender === "男" && looks.detail
+          ? { height: parseInt(looks.detail, 10) }
+          : {}),
         appearance: looks.actual,
         history,
         last: history.at(-1)!,
