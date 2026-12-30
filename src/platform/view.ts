@@ -1,3 +1,4 @@
+import {formalMonths} from "../engine/market"
 import {intakeView} from "./intakeView"
 import { insight } from "../engine/audition";
 import { ownedInsight, recruitmentView } from "../engine/recruitment";
@@ -7,7 +8,6 @@ import { companySize } from "../engine/companySize";
 import { hitIndex } from "../engine/hits";
 import { levels, scenarios, unit } from "../data/balance";
 import type { World } from "../engine/model";
-import { months } from "./format";
 
 import { publicProfile, type Facts } from "./publicProfile";
 import type { Grade } from "../data/content/core";
@@ -156,7 +156,7 @@ export function project(w: World, saveId?: string) {
   for (const c of Object.values(w.contracts)) {
     const p = w.people[c.personId],
       own = c.companyId === owner;
-    if (p.scoutLeft) continue;
+    if (p.scoutLeft||c.kind==="trainee"&&c.status!=="active") continue;
     if (!own && (c.kind === "trainee" || !p.debutOn)) continue;
     const age = ageAt(p.birthDate, w.gameDate);
     const kind = p.debutOn ? "藝人" : c.kind === "staff" ? "員工" : "練習生";
@@ -181,7 +181,7 @@ export function project(w: World, saveId?: string) {
       name: displayName(p),
       trainingMonths:
         own && p.trainingStartOn
-          ? months(p.trainingStartOn, w.gameDate)
+          ? formalMonths(w,p.id,p.trainingStartOn)
           : undefined,
       legal: p.legalName,
       editable:

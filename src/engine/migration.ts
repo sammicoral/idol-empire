@@ -1,7 +1,11 @@
 import { correctPayroll } from "./scouts";
 import { initializeIntake } from "./intake";
 import { refreshBodies } from "./physique";
-import { upgradeReports, initializeRecruitment } from "./recruitment";
+import {
+  openMarket,
+  upgradeReports,
+  initializeRecruitment,
+} from "./recruitment";
 import { initializeNPC, syncPayroll } from "./npc";
 import { activity, assignCareers } from "./careers";
 import { historicalHits } from "./hits";
@@ -10,6 +14,10 @@ import { validate } from "./summary";
 
 export function migrate(input: World) {
   let world = upgrade(input);
+  if (!world.recruitment?.market) {
+    world = { ...world };
+    openMarket(world);
+  }
   if (!world.bodies) {
     world = { ...world };
     refreshBodies(world);

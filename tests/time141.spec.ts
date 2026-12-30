@@ -246,7 +246,7 @@ test("安全停止、跨年提醒一次且不退訓", () => {
       (e) => e.id === c.terms?.source,
     )!;
     expect(event.companyId).toBe(c.companyId);
-    expect(["星探發掘", "自主報名"]).toContain(event.source);
+    expect(["星探發掘", "自主報名", "自由練習生市場"]).toContain(event.source);
     expect(event.process!.entries[p.id].offer).toMatchObject({
       reply: "接受",
       due: c.startOn,

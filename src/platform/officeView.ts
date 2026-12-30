@@ -144,7 +144,8 @@ export function planner(w: World, finance: ReturnType<typeof report>) {
         ? source === "自主報名"
           ? "報名資料"
           : "星探報告"
-        : source === "星探發掘" && kind.startsWith("lead-")
+        : (source === "星探發掘" || source === "自由練習生市場") &&
+            kind.startsWith("lead-")
           ? "歷史紀錄"
           : "試鏡與簽約";
     return {

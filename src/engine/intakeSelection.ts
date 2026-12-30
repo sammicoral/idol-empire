@@ -432,7 +432,10 @@ export function receive(w: World, opening = false) {
   const r = w.recruitment!;
   const pool = [...r.pool, ...Object.values(r.candidates)].filter(
     (t) =>
-      !w.people[t.id] && t.until > w.gameDate && age(t.birth, w.gameDate) <= 18,
+      !r.market?.entries[t.id] &&
+      !w.people[t.id] &&
+      t.until > w.gameDate &&
+      age(t.birth, w.gameDate) <= 18,
   );
   for (const scout of w.intake!.scouts)
     if (!scout.paused) batch(w, scout.company, pool, scout);

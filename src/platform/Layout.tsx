@@ -204,7 +204,9 @@ export function Layout({
       ? "星探發掘"
       : route.split("/")[1] === "自主報名"
         ? "自主報名"
-        : undefined);
+        : route.split("/")[1] === "自由練習生市場"
+          ? "自由練習生市場"
+          : undefined);
   const title =
     channel ??
     item?.name ??

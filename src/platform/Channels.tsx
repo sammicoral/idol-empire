@@ -1,3 +1,4 @@
+import { FreeMarket } from "./FreeMarket";
 import { SigningReply } from "./SigningReply";
 import { SortDirection } from "./SortDirection";
 import { useEffect, useState } from "react";
@@ -25,9 +26,12 @@ export function Channels({
   const { staff, offers, manager, auto } = v.intake;
   const scout = source === "星探發掘";
   const reports = v.intake.reports.filter((l) => l.source === source);
-  const tabs = scout
-    ? ["星探管理", "星探報告", "試鏡與簽約", "歷史紀錄"]
-    : ["報名資料", "試鏡與簽約"];
+  const market = source === "自由練習生市場";
+  const tabs = market
+    ? ["自由市場", "試鏡與簽約", "歷史紀錄"]
+    : scout
+      ? ["星探管理", "星探報告", "試鏡與簽約", "歷史紀錄"]
+      : ["報名資料", "試鏡與簽約"];
   const [tab, setTab] = useVisitState(
     "intakeTab",
     initial && tabs.includes(initial)
@@ -231,7 +235,9 @@ export function Channels({
           </div>
         </Modal>
       )}
-      {tab === "星探管理" ? (
+      {tab === "自由市場" ? (
+        <FreeMarket v={v} busy={busy} act={act} />
+      ) : tab === "星探管理" ? (
         <>
           {staff.length === 0 && <p>尚未聘用星探</p>}
           {staff.map((s) => (
@@ -445,7 +451,7 @@ export function Channels({
               )}
             </>
           )}
-          {!scout && !trials && !!rows.length && actions(ids)}
+          {!market && !scout && !trials && !!rows.length && actions(ids)}
           {!rows.length && <p>目前沒有資料</p>}
           <div>
             {rows.map((l) => {
@@ -495,7 +501,7 @@ export function Channels({
                       <span className="leadData">
                         <span>狀態</span>
                         <b>{l.stage}</b>
-                        {!scout && !trials && (
+                        {!market && !scout && !trials && (
                           <>
                             <span>提交作品</span>
                             <b>{l.method}</b>
@@ -529,7 +535,9 @@ export function Channels({
                           </>
                         ) : (
                           <>
-                            <span>{scout ? "報告" : "報名"}日期</span>
+                            <span>
+                              {market ? "邀請" : scout ? "報告" : "報名"}日期
+                            </span>
                             <b>{date(l.date)}</b>
                             {l.status === "待處理" && (
                               <>
@@ -559,7 +567,7 @@ export function Channels({
                           <dt>{l.looks.label}</dt>
                           <dd>{l.looks.detail}</dd>
                         </dl>
-                        {scout ? (
+                        {market ? null : scout ? (
                           <>
                             <h4>發掘資訊</h4>
                             {l.discovery ? (
@@ -583,12 +591,16 @@ export function Channels({
                             ))}
                           </>
                         )}
-                        <h4>{scout ? "能力預估" : "提交作品"}</h4>
+                        <h4>{scout || market ? "能力預估" : "提交作品"}</h4>
                         {Object.entries(l.estimates).map(([i, r]) => (
                           <div className="leadWork" key={i}>
                             <strong>
                               {skills[+i]}
-                              {scout ? "" : i === "5" ? "作品" : "影片"}
+                              {scout || market
+                                ? ""
+                                : i === "5"
+                                  ? "作品"
+                                  : "影片"}
                             </strong>
                             {l.works?.[+i] && <p>{l.works[+i]}</p>}
                             <small>預估範圍 {r.join("–")}</small>

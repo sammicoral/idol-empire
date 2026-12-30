@@ -1,3 +1,14 @@
+import {
+  marketDay,
+  checkMarket,
+  marketChannel,
+  rankOffers,
+  listing,
+  clamp,
+  exits,
+  resolveExit,
+  type Market,
+} from "./market";
 import { processIntake, talentById, closeRivals, seats } from "./intake";
 import { refreshBodies, talentLooks } from "./physique";
 import {
@@ -13,7 +24,7 @@ import {
   insight,
   type Process,
 } from "./audition";
-import { age, plusDays, plusMonths, validDate } from "./calendar";
+import { age, months, plusDays, plusMonths, validDate } from "./calendar";
 import { financeDraft, postOperation } from "./finance";
 import { identityFactory, type Draw } from "./identity";
 import { talentSkills } from "./talentSkills";
@@ -66,8 +77,12 @@ export type Audition = Options & {
   legacy?: boolean;
   candidateIds?: string[];
 };
-export type Talent = ReturnType<typeof talent> & { trainedOn?: string };
+export type Talent = Omit<ReturnType<typeof talent>, "id"> & {
+  id: import("./model").Person["id"];
+  trainedOn?: string;
+};
 export type Recruitment = {
+  market?: Market;
   supervisor?: number;
   supervisorId?: keyof World["people"];
   month: string;
@@ -96,17 +111,20 @@ function potential(int: Draw) {
 export function ownedInsight(w: World, p: import("./model").Person) {
   const t = w.recruitment?.candidates[p.id];
   if (t) return reveal(t);
+  return reveal(storedGifts(w, p));
+}
+function storedGifts(w: World, p: import("./model").Person) {
   const int = draw(w, p.id + "/洞察");
   const potentials = [0, 1, 2, 3, 5].map(
     (i) => p.profile?.potentialBySkill?.[i] ?? potential(int),
   );
   const peak = Math.max(...potentials);
-  return reveal({
+  return {
     potentials,
     creationPotential: p.profile?.creation == null ? null : potential(int),
     coreGift: peak >= 90 && int(1, 100) <= 20 ? potentials.indexOf(peak) : null,
     languageGift: int(1, 100) <= 15,
-  });
+  };
 }
 function talent(
   int: Draw,
@@ -114,15 +132,17 @@ function talent(
   date: string,
   serial: number,
   months: number,
+  marketAge?: number,
 ) {
   const origin = pick(int, [70, 8, 6, 5, 4, 3, 4]);
   const domestic = int(1, 100) <= (origin === 0 ? 68 : 10);
   const years =
+    marketAge ??
     12 +
-    pick(
-      int,
-      domestic ? [8, 12, 20, 23, 20, 11, 6] : [4, 7, 14, 19, 29, 17, 10],
-    );
+      pick(
+        int,
+        domestic ? [8, 12, 20, 23, 20, 11, 6] : [4, 7, 14, 19, 29, 17, 10],
+      );
   const birth = plusDays(plusMonths(date, -years * 12), -int(0, 364));
   const { legal, identity } = names(
     origin,
@@ -509,10 +529,10 @@ export function recruitmentDay(w: World) {
       events: r.events.map((a) => (a.id === e.id ? event : a)),
     };
   }
-  w.recruitment = r;
-
   if (w.intake) w.intake = structuredClone(w.intake);
-  for (const e of r.events) {
+  w.recruitment = r = { ...r };
+  marketDay(w);
+  for (const e of rankOffers(w, r.events)) {
     if (
       !e.process?.end ||
       e.process.closed ||
@@ -674,8 +694,12 @@ export function validateRecruitment(w: World) {
       !Number.isInteger(t.support) ||
       t.support < 0 ||
       t.support > 4 ||
-      !/^talent-[1-9]\d*$/.test(t.id) ||
-      Number(t.id.slice(7)) > r.serial ||
+      (!(/^talent-[1-9]\d*$/.test(t.id) && Number(t.id.slice(7)) <= r.serial) &&
+        !(
+          t.id.startsWith("person-") &&
+          r.market?.entries[t.id] &&
+          w.people[t.id]?.roles.includes("trainee")
+        )) ||
       ids.has(t.id) ||
       !validDate(t.birth) ||
       !validDate(t.until) ||
@@ -705,6 +729,7 @@ export function validateRecruitment(w: World) {
         !lead ||
         lead.status !== "已安排" ||
         lead.source !== e.source ||
+        (e.source === marketChannel && !r.market?.entries[lead.talent]) ||
         lead.company !== e.companyId ||
         !w.companies[e.companyId] ||
         events.has(e.id) ||
@@ -926,7 +951,13 @@ export function validateRecruitment(w: World) {
       if (
         !a ||
         (a.lost &&
-          (!signed.has(id) || !validDate(a.lost) || a.lost > w.gameDate)) ||
+          ((!signed.has(id) &&
+            !(
+              e.source === marketChannel &&
+              r.market?.entries[id]?.state === "退出"
+            )) ||
+            !validDate(a.lost) ||
+            a.lost > w.gameDate)) ||
         a.portrait !== "portrait:" + id ||
         !a.log ||
         (a.slip !== undefined && ![0, 1, 2, 5].includes(a.slip)) ||
@@ -1061,13 +1092,207 @@ export function validateRecruitment(w: World) {
     if (
       !w.companies[l.company] ||
       !validDate(l.date) ||
-      !["星探發掘", "自主報名"].includes(l.source) ||
+      !["星探發掘", "自主報名", marketChannel].includes(l.source) ||
       l.until !== plusDays(l.date, l.source === "自主報名" ? 13 : 6) ||
       !talentById(w, l.talent) ||
+      (l.source === marketChannel && !r.market?.entries[l.talent]) ||
       (l.event && !events.has(l.event))
     )
       fail();
     if (r.candidates[l.talent]) linked.add(l.talent);
   }
+  checkMarket(w, linked);
   if (linked.size !== Object.keys(r.candidates).length) fail();
+}
+
+// Allocate probability mass, never a head count. Young ages consume only
+// feasible bands. Older ages share the remaining distribution.
+const ageWeights = [1, 3, 6, 10, 17, 24, 25, 14];
+const tenureBands = [
+  [1, 5],
+  [6, 11],
+  [12, 23],
+  [24, 35],
+  [36, 47],
+  [48, 59],
+  [60, 72],
+];
+const tenureWeights = (() => {
+  const remaining = [5, 10, 25, 25, 22, 9, 4];
+  return ageWeights.map((mass, i) => {
+    const feasible = remaining.map((n, j) =>
+      tenureBands[j][0] <= (i + 1) * 12 - 1 ? n : 0,
+    );
+    const total = feasible.reduce((s, x) => s + x, 0);
+    return feasible.map((x, j) => {
+      const fraction = x / total;
+      remaining[j] -= mass * fraction;
+      return Math.round(fraction * 1e6);
+    });
+  });
+})();
+// Separate seed stream: never consume ordinary pool draws.
+export function openMarket(w: World) {
+  const old = w.recruitment!;
+  if (old.market) return;
+  const market: Market = { entries: {}, serial: 0 };
+  const r = (w.recruitment = {
+    ...old,
+    candidates: { ...old.candidates },
+    market,
+  });
+  const int = draw(w, "自由市場/" + w.gameDate),
+    names = identityFactory(int(1, 2147483647));
+  const firms = Object.values(w.companies).filter(
+    (c) => c.id !== w.playerCompanyId,
+  );
+  const count = int(30, 50);
+  for (let i = 0; i < count; i++) {
+    const years = 12 + pick(int, ageWeights);
+    const t: Talent = talent(int, names, w.gameDate, ++r.serial, 0, years);
+    const end = plusMonths(w.gameDate.slice(0, 7) + "-01", -int(0, 2));
+    const band = pick(int, tenureWeights[years - 12]);
+    const [min, high] = tenureBands[band];
+    // Move only the new recruit's birthday within their sampled age if needed.
+    const latestBirth = plusMonths(end, -144 - min);
+    if (t.birth > latestBirth) t.birth = latestBirth;
+    const max = months(plusMonths(t.birth, 144), end);
+    // 35% have at least three years. No closed companies, so 30/95
+    // of the population should have a completed final three-year term.
+    const complete = band >= 4 && int(1, 35 * 95) <= 3000;
+    const duration =
+      complete && band === 4 ? 36 : int(min, Math.min(max, high));
+    const split = complete
+      ? duration - 36
+      : duration > 36
+        ? duration - int(20, 35)
+        : duration >= 12 && int(1, 100) <= 10
+          ? int(4, duration - 4)
+          : 0;
+    const gap =
+      split && max > duration ? int(1, Math.min(5, max - duration)) : 0;
+    const history: Market["entries"][string]["history"] = [];
+    // A completed three-year term is possible only after 36 full months.
+    function period(until: string, n: number) {
+      if (n > 36) {
+        period(until, 36);
+        period(plusMonths(until, -36), n - 36);
+        return;
+      }
+      const start = plusMonths(until, -n);
+      const valid = firms.filter(
+        (c) => c.foundedOn <= start && !history.some((p) => p.company === c.id),
+      );
+      const company = valid[int(0, valid.length - 1)].id;
+      const reason =
+        n === 36 && complete && history.length === 0
+          ? exits[3]
+          : exits[pick(int, [25, 25, 15])];
+      history.unshift({ company, start, end: until, reason });
+    }
+    period(end, duration - split);
+    if (split) period(plusMonths(history[0].start, -gap), split);
+    t.trainedOn = history[0].start;
+    // A light selection bias on entry, independent of hours trained.
+    const select = draw(w, t.id + "/入選");
+    if (
+      history.some(
+        (p) => w.companies[p.company].profile?.size === "娛樂龍頭公司",
+      ) &&
+      select(1, 100) <= 20
+    ) {
+      const j = select(0, 4);
+      t.potentials[j] = Math.max(t.potentials[j], potential(select));
+      if (t.coreGift === null && t.potentials[j] >= 90 && select(1, 100) <= 20)
+        t.coreGift = j;
+    }
+    const quality = pick(int, [5, 30, 43, 19, 3]);
+    const base =
+      [50, 57, 63, 69, 73, 76, 78][band] +
+      [-17, -6, 0, 9, 16][quality] +
+      int(-8, 8) -
+      (history.at(-1)!.reason === exits[0] ? 2 : 0);
+    const center = t.skills.slice(0, 4).reduce((s, x) => s + x / 4, 0);
+    for (let j = 0; j < 4; j++)
+      t.skills[j] = clamp(base + (t.skills[j] - center) * 0.9 + int(-6, 6));
+    r.candidates[t.id] = t;
+    market.entries[t.id] = { ...listing(w, t, history), quality };
+  }
+  refreshBodies(w);
+}
+
+function formerTalent(
+  w: World,
+  p: import("./model").Person,
+  start: string,
+): Talent {
+  if (!p.identity || !p.profile) throw Error("缺少履歷");
+  return {
+    id: p.id,
+    birth: p.birthDate,
+    legal: p.legalName,
+    identity: p.identity,
+    residence: "未記錄",
+    skills: p.profile.skills,
+    creation: p.profile.creation ?? null,
+    ...storedGifts(w, p),
+    wealth: 2,
+    support: 2,
+    stamina: 80,
+    trainedOn: start,
+    until: w.gameDate,
+  };
+}
+// Called only by a confirmed departure. Keep the actual person and closed contract.
+export function releaseTrainee(
+  w: World,
+  contractId: string,
+  reason: (typeof exits)[number],
+) {
+  const c = w.contracts[contractId as keyof World["contracts"]];
+  if (
+    !c ||
+    c.kind !== "trainee" ||
+    c.status !== "active" ||
+    c.startOn >= w.gameDate ||
+    (reason === exits[3] && c.endOn !== w.gameDate)
+  )
+    throw Error("無有效離社紀錄");
+  if (reason === "公司停業") throw Error("尚無已停業公司");
+  const p = w.people[c.personId],
+    r = w.recruitment!,
+    prior = r.market!.entries[p.id],
+    profile = p.profile!;
+  const t = r.candidates[p.id] ?? formerTalent(w, p, c.startOn);
+  const current: Talent = {
+    ...t,
+    legal: p.legalName,
+    skills: [...profile.skills],
+    creation: profile.creation ?? null,
+    trainedOn: t.trainedOn ?? c.startOn,
+    until: w.gameDate,
+  };
+  const l = listing(w, current, [
+    ...(prior?.history ?? []),
+    { company: c.companyId, start: c.startOn, end: w.gameDate, reason },
+  ]);
+  l.contracts = [
+    ...(prior?.contracts ?? []),
+    { ...c, status: "ended", endOn: w.gameDate },
+  ];
+  if (prior) {
+    l.drive = prior.drive;
+    l.health = prior.health;
+    l.femaleHeight = prior.femaleHeight;
+  }
+  l.state = resolveExit(w, current, l, reason);
+  w.contracts = {
+    ...w.contracts,
+    [c.id]: { ...c, status: "ended", endOn: w.gameDate },
+  };
+  w.recruitment = {
+    ...r,
+    candidates: { ...r.candidates, [p.id]: current },
+    market: { ...r.market!, entries: { ...r.market!.entries, [p.id]: l } },
+  };
 }

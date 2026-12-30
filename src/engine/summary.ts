@@ -52,9 +52,17 @@ export function validate(w: World) {
     company.debtKRW !== mode.debt * unit ||
     artists !== mode.artists ||
     trainees !==
-      mode.trainees +
+      mode.trainees -
+        Object.values(w.recruitment?.market?.entries ?? {}).filter((l) =>
+          l.contracts?.some(
+            (c) => c.companyId === w.playerCompanyId && !c.terms,
+          ),
+        ).length +
         Object.values(w.contracts).filter(
-          (c) => c.terms && c.companyId === w.playerCompanyId,
+          (c) =>
+            c.status === "active" &&
+            c.terms &&
+            c.companyId === w.playerCompanyId,
         ).length ||
     staff !==
       mode.staff +

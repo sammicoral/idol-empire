@@ -205,3 +205,6 @@ World.bodies 依人物 ID 保存成年身高與曲線，或指數、自然傾向
 
 ### V0.2.1.3.1
 Lead 選填 residence、discovery（id、name、region、place）、reaction、works（能力索引對應作品描述）、refusal。新文字於收到資料或答覆時保存，舊檔缺漏不得以現任星探或新抽樣補造。合約 salaryKRW 僅校正現役星探，歷史交易不重算。Toast 佇列不入檔。
+
+### V0.2.1.4
+可選 recruitment.market 以 entries[人物 ID] 連結原 candidates。只存市場狀態、初始品質、估計、意願與健康、必要身高、履歷 history（公司 ID、起訖日、離開類別）及離社合約快照。空窗由相鄰起訖日期推得。last 防重入，serial 分配市場接觸 ID，auto 為獨立主管篩選設定。接觸與冷卻沿用 intake.reports，個別試鏡沿用 recruitment.events。舊檔無 market 時以存檔日期與世界種子初始化，空 entries 仍視為已初始化。
