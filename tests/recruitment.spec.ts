@@ -289,7 +289,7 @@ test("手機招募入口、實際保存、報告與詳情", async ({ page }) => 
   await expect(page.locator(".pageTitle h2")).toHaveText("練習生");
   await page.locator(".recruitEntry").click();
   await page.getByRole("button", { name: "公開選秀" }).click();
-  await page.getByLabel("原居住地區").selectOption({ label: "海外" });
+  await page.getByLabel("現居地").selectOption({ label: "海外" });
   await page.getByLabel("活動規模").selectOption({ label: "中型" });
   await expect(page.locator(".recruit")).toContainText(
     "2020 晨星 Q1 海外中型選秀",

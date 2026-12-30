@@ -79,8 +79,8 @@ test("生日修正、分類緩衝、隱藏資料與舊檔補全", () => {
   for (const a of view.lists.藝人資料庫)
     if (a.company !== view.owner) expect(a.facts?.身材).toBeUndefined();
 });
-function february() {
-  let w = game(42, 3);
+function february(seed = 42) {
+  let w = game(seed, 3);
   for (const s of w.intake!.scouts.filter(
     (s) => s.company === w.playerCompanyId,
   ))
@@ -390,7 +390,7 @@ test("十個固定種子開局及身材一年變化、共享名額", () => {
 });
 
 test("同日競爭邀約只簽一次，其他流程終止且身分不重抽", () => {
-  let w = february();
+  let w = february(43);
   const lead = own(w).find((l) => l.source === "自主報名" && canInvite(w, l))!;
   const id = lead.talent;
   const t = talentById(w, id)!;
@@ -570,13 +570,22 @@ test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
   for (const street of [true, false]) {
     const limits = street ? [70, 75, 80, 90] : [60, 65, 75, 85];
     limits.forEach((v, i) => {
-      const looks = street ? v : (v * 100 - 35 * 80 - 20 * 60 - 15 * 60) / 30;
-      expect(discovery(street, looks, street ? v : 60, 60, 80).grade).toBe(i);
-      expect(
-        discovery(street, looks - 0.01, street ? v : 60, 60, 80).grade,
-      ).toBe(i - 1);
+      const looks = street
+        ? Math.max(75, v)
+        : (v * 100 - 35 * 80 - 20 * 60 - 15 * 60) / 30;
+      const charm = street ? (v * 100 - 70 * looks) / 30 : 60;
+      expect(discovery(street, looks, charm, 60, 80).grade).toBe(i);
+      expect(discovery(street, looks, charm - 0.01, 60, 80).grade).toBe(i - 1);
     });
   }
+  for (const [looks, charm, grade] of [
+    [74, 100, -1],
+    [74.99, 100, -1],
+    [75, 60, 0],
+    [75, 50, -1],
+    [90, 30, 0],
+  ])
+    expect(discovery(true, looks, charm, 0, 0).grade).toBe(grade);
   expect(discovery(true, 80, 60, 0, 0)).toEqual(
     discovery(true, 80, 60, 99, 99),
   );
@@ -830,6 +839,7 @@ test("手機報名全選與半選、安排日期及原分頁完成試鏡和邀�
   await button("開始試鏡").click();
   await button("通過試鏡").click();
   await button("確定通過").click();
+  await button("邀請簽約").click();
   await expect(first).toContainText("待簽約決策");
   await expect(button("發出簽約邀約")).toBeEnabled();
   await button("發出簽約邀約").click();

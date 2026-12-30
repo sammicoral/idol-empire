@@ -107,19 +107,21 @@ export function trainOpeningRoster(
   const hours = weeks * past(15, 20);
   const focus = past(0, 3);
   const efficiency = ([0.7, 0.9, 1, 1.15][tier] * past(80, 120)) / 100;
-  // Replace sampleSkills' flat one-year allowance with selection and past lessons.
+  // Selection varies by cohort and individual. Replace the legacy one-year
+  // allowance before applying the actual months of lessons once.
+  const selection = [23, 29, 32, 36][tier] + past(-9, 9);
   for (let j = 0; j < 4; j++) {
     const specialty = j === focus;
     const entry =
       profile.skills[j] -
       8 +
       past(0, 6) +
-      tier * 5 +
+      selection +
       (specialty ? past(8, 16) : 0);
     const gain = hours * (specialty ? 0.4 : 0.2) * 0.025 * efficiency;
-    profile.skills[j] = Math.max(
-      0,
-      Math.min(profile.potentialBySkill![j], Math.round(entry + gain)),
-    );
+    // Ease into the existing opening ceiling rather than pinning everyone to it.
+    const limit = profile.potentialBySkill![j];
+    const gap = limit - entry - gain;
+    profile.skills[j] = Math.round(limit - 4 * Math.log1p(Math.exp(gap / 4)));
   }
 }

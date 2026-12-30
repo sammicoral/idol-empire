@@ -554,7 +554,7 @@ export function Channels({
                           </dd>
                           <dt>母語</dt>
                           <dd>{l.native}</dd>
-                          <dt>目前居住地</dt>
+                          <dt>現居地</dt>
                           <dd>{l.residence}</dd>
                           <dt>{l.looks.label}</dt>
                           <dd>{l.looks.detail}</dd>
