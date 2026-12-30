@@ -54,6 +54,8 @@ type Entry = {
     message?: string;
     reason?: string;
     guardian?: boolean;
+    deferred?: boolean;
+    decisionOn?: string;
   };
 };
 export type Process = {
@@ -779,14 +781,19 @@ function interestFor(w: World, e: Audition) {
     );
   };
 }
+import { isTaken, marketChannel, protectedTrial, markSigned } from "./market";
 function sign(w: World, e: Audition, t: Talent) {
   const id = t.id,
     date = w.gameDate;
-  if (w.people[id]) throw Error("已簽約");
+  if (isTaken(w, id)) throw Error("已簽約");
+  const previous = markSigned(w, e, t);
   const cid = ("contract-" +
     (1 +
       Math.max(
         ...Object.keys(w.contracts).map((k) => Number(k.slice(9))),
+        ...Object.values(w.recruitment?.market?.entries ?? {}).flatMap(
+          (l) => l.contracts?.map((c) => Number(c.id.slice(9))) ?? [],
+        ),
       ))) as `contract-${number}`;
   const { style, team } = traits(w, t);
   w.people = {
@@ -795,8 +802,10 @@ function sign(w: World, e: Audition, t: Talent) {
       id,
       createdOn: date,
       updatedOn: date,
-      trainedBy: e.companyId,
+
       legalName: t.legal,
+      ...previous,
+      trainedBy: e.companyId,
       birthDate: t.birth,
       roles: ["trainee"],
       trainingStartOn: date,
@@ -806,7 +815,7 @@ function sign(w: World, e: Audition, t: Talent) {
           ? e.process!.entries[id].portrait
           : null,
       identity: { ...t.identity },
-      profile: {
+      profile: previous?.profile ?? {
         skills: [...t.skills],
         creation: t.creation,
         personality: style,
@@ -935,15 +944,29 @@ export function progress(w: World, e: Audition) {
     const o = a.offer,
       t = w.recruitment!.candidates[id];
     if (a.lost) continue;
-    if (o && !o.reply && o.due === today) {
-      if (w.people[t.id]) continue;
+    if (o && !o.reply && o.due <= today) {
+      if (
+        e.source === marketChannel &&
+        e.companyId !== w.playerCompanyId &&
+        protectedTrial(w, id)
+      ) {
+        // One week to schedule, next-day department result and seven decision days.
+        // Never turn a competing offer into a refusal while it is on hold.
+        o.deferred = true;
+        continue;
+      }
+      if (isTaken(w, t.id)) continue;
+      if (o.deferred) {
+        delete o.deferred;
+        o.decisionOn = today;
+      }
       const minor = age(t.birth, today) < 19;
       if (minor) o.guardian = t.support >= 3;
       const interest = a.interest![p.allowance! / 500000];
       const yes =
         age(t.birth, today) < 20 &&
         o.guardian !== false &&
-        !w.people[t.id] &&
+        !isTaken(w, t.id) &&
         draw(w, e.id + id + "回覆")(1, 10000) <=
           100 * (a.publicCurve ? publicAcceptance(interest) : interest);
       o.reply = yes ? "接受" : "拒絕";
@@ -958,12 +981,16 @@ export function progress(w: World, e: Audition) {
   if (
     e.source &&
     e.companyId !== w.playerCompanyId &&
-    p.result === today &&
+    (e.source === marketChannel
+      ? p.result &&
+        today <= p.deadline! &&
+        !protectedTrial(w, e.candidateIds![0])
+      : p.result === today) &&
     (w.companies[e.companyId].cashKRW ?? 0) > 1e9
   ) {
     const id = e.candidateIds![0],
       a = p.entries[id];
-    if (a.pass && !a.lost && !Object.hasOwn(w.people, id)) {
+    if (a.pass && !a.lost && !a.offer && !a.waived && !isTaken(w, id)) {
       const due = plusDays(today, 1);
       p.allowance = 500000;
       a.offer = { id: e.id + ":offer:" + id, sent: today, due };
@@ -973,7 +1000,11 @@ export function progress(w: World, e: Audition) {
   if (accepted + rejected) {
     if (e.companyId === w.playerCompanyId) p.repliesOn = today;
     const agenda = w.clock!.agenda.find(
-      (x) => x.id === e.id + ":answers:" + today,
+      (x) =>
+        x.id ===
+        e.id +
+          ":answers:" +
+          (e.source ? p.entries[e.candidateIds![0]].offer!.due : today),
     )!;
     agenda.title = e.source
       ? w.recruitment!.candidates[e.candidateIds![0]].legal +
@@ -1111,7 +1142,9 @@ export function command(w: World, key: string, c: Command): World {
             e.source,
             e.source === "星探發掘"
               ? "星探試鏡結果公布"
-              : "自主報名試鏡結果公布",
+              : e.source === marketChannel
+                ? "自由市場試鏡結果公布"
+                : "自主報名試鏡結果公布",
             e.id,
           );
         }

@@ -399,9 +399,11 @@ export function Prompt({ v, ...control }: Control & { v: View }) {
       const personalSource =
         alert.title === "星探試鏡結果公布"
           ? "星探發掘"
-          : alert.title === "自主報名試鏡結果公布"
-            ? "自主報名"
-            : undefined;
+          : alert.title === "自由市場試鏡結果公布"
+            ? "自由練習生市場"
+            : alert.title === "自主報名試鏡結果公布"
+              ? "自主報名"
+              : undefined;
       const isResult = !!personalSource || alert.title === "試鏡結果公布";
       const resultDate =
         v.recruitment.events.find((r) => r.id === alert.page)?.result ?? v.date;

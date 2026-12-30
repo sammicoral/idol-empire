@@ -16,7 +16,9 @@ export function intakeView(w: World) {
       const p = e?.process,
         a = p?.entries[l.talent];
       const status = a?.lost
-        ? "已與其他公司簽約"
+        ? l.source === marketChannel && age(t.birth, a.lost) >= 20
+          ? "已滿 20 歲，退出市場"
+          : "已與其他公司簽約"
         : a?.offer?.reply === "接受"
           ? "正式簽約"
           : a?.offer?.reply === "拒絕"
@@ -84,10 +86,60 @@ export function intakeView(w: World) {
     });
   return {
     reports,
+    market: marketView(w),
+    marketAuto: w.recruitment?.market?.auto,
     staff: staffView(w),
     offers: staffOffers(w),
     auto: w.intake?.auto,
     manager: w.recruitment?.supervisor !== undefined,
     alert: !w.clock?.pending ? w.intake?.alerts[0] : undefined,
   };
+}
+
+import {
+  availableMarket,
+  experience,
+  strengthEstimate,
+  cooldown,
+  marketChannel,
+} from "../engine/market";
+function marketView(w: World) {
+  const r = w.recruitment!;
+  return Object.entries(r?.market?.entries ?? {}).flatMap(([id, l]) => {
+    if (l.state !== "公開") return [];
+    const t = r.candidates[id],
+      looks = talentLooks(w, t);
+    const previous = w.intake?.reports
+      .filter(
+        (x) =>
+          x.source === marketChannel &&
+          x.company === w.playerCompanyId &&
+          x.talent === id,
+      )
+      .at(-1);
+    const history = l.history.map((p) => ({
+      ...p,
+      name: w.companies[p.company].name,
+      months: experience({ history: [p] }),
+    }));
+    return [
+      {
+        id,
+        name: t.legal,
+        gender: t.identity.gender,
+        nationality: t.identity.nationality,
+        age: age(t.birth, w.gameDate),
+        residence: t.residence,
+        height: l.femaleHeight ?? parseInt(looks.detail),
+        appearance: looks.actual,
+        history,
+        last: history.at(-1)!,
+        months: experience(l),
+        estimates: l.estimates,
+        overall: strengthEstimate(l.estimates),
+        eligible: availableMarket(w, id),
+        cool: previous ? cooldown(w, previous) : undefined,
+      },
+    ];
+  });
 }

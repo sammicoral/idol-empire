@@ -1,0 +1,35 @@
+.freeMarket {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.freeMarket :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.freeMarket .bounds,
+.freeMarket label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.freeMarket .bounds {
+  display: grid;
+  grid-template-columns: 5em 1fr 1fr;
+}
+.intake .freeMarket .leadSort {
+  grid-template-columns: 1fr 44px;
+}
+.freeMarket label select {
+  flex: 1;
+}
+.freeMarket article {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.freeMarket [type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}

@@ -11,7 +11,14 @@ import {
 import { age, plusDays, weekday } from "./calendar";
 import { talentLooks } from "./physique";
 
-export type Channel = "星探發掘" | "自主報名";
+import {
+  marketChannel,
+  marketWeek,
+  contact,
+  cooldown,
+  isTaken,
+} from "./market";
+export type Channel = typeof marketChannel | "星探發掘" | "自主報名";
 type Company = World["playerCompanyId"];
 export type Lead = {
   id: string;
@@ -67,6 +74,8 @@ export type Intake = {
   serial: number;
 };
 export type Input =
+  | { op: "market"; ids: string[] }
+  | { op: "marketAuto"; value: import("./market").Market["auto"] }
   | { op: "invite" | "drop"; ids: string[] }
   | {
       op: "schedule";
@@ -149,8 +158,9 @@ export function canInvite(w: World, l: Lead) {
   return (
     l.status === "待處理" &&
     l.until >= w.gameDate &&
-    !w.people[l.talent] &&
-    taken.size < 3 &&
+    !isTaken(w, l.talent) &&
+    (taken.size < 3 ||
+      (l.source === marketChannel && l.company === w.playerCompanyId)) &&
     !taken.has(l.company)
   );
 }
@@ -172,7 +182,7 @@ function arrange(
     !Number.isInteger(days) ||
     days < 1 ||
     days > 7 ||
-    w.people[l.talent]
+    isTaken(w, l.talent)
   )
     throw Error("試鏡安排無效");
   const r = w.recruitment!,
@@ -198,7 +208,14 @@ function arrange(
   const p = (e.process = screen(w, r, e));
   delete p.popup;
   if (l.company !== w.playerCompanyId) {
-    delete p.manager;
+    if (l.source === marketChannel) {
+      const supervisor = Object.values(w.contracts).find(
+        (c) => c.companyId === l.company && c.trainer && c.status === "active",
+      );
+      p.manager = supervisor
+        ? w.people[supervisor.personId].profile?.skills[0]
+        : undefined;
+    } else delete p.manager;
     delete p.managerId;
   }
   if (accompany && personal && p.manager !== undefined) p.accompany = true;
@@ -269,7 +286,22 @@ export function intakeCommand(w: World, input: Input) {
     intake: state,
   };
   const owned = state.reports.filter((l) => l.company === w.playerCompanyId);
-  if (input.op === "seen") state.alerts.shift();
+  if (input.op === "market" || input.op === "marketAuto") {
+    const market = next.recruitment.market;
+    if (!market) throw Error("市場尚未初始化");
+    next.recruitment.market = { ...market };
+    if (input.op === "marketAuto") {
+      if (
+        input.value &&
+        (next.recruitment.supervisor === undefined ||
+          !Number.isInteger(input.value.minimum) ||
+          input.value.minimum < 0 ||
+          input.value.minimum > 100)
+      )
+        throw Error("請確認主管及篩選條件");
+      next.recruitment.market.auto = input.value;
+    } else for (const id of input.ids) contact(next, id);
+  } else if (input.op === "seen") state.alerts.shift();
   else if (input.op === "auto") {
     if (input.value && w.recruitment?.supervisor === undefined)
       throw Error("需要培育部門主管");
@@ -301,58 +333,76 @@ export function intakeCommand(w: World, input: Input) {
 export function processIntake(w: World, opening = false) {
   if (!w.intake || !w.recruitment) return;
   w.intake = structuredClone(w.intake);
-  w.recruitment = { ...w.recruitment };
+  w.recruitment = {
+    ...w.recruitment,
+    market: w.recruitment.market ? { ...w.recruitment.market } : undefined,
+  };
   const date = w.gameDate,
     s = w.intake,
     r = w.recruitment;
+  const byEvent = new Map(r.events.map((e) => [e.id, e]));
   for (const l of s.reports) {
     const own = l.company === w.playerCompanyId;
-    const e = l.event ? r.events.find((e) => e.id === l.event) : undefined;
+    const e = l.event ? byEvent.get(l.event) : undefined;
     if (e?.process?.closed && !l.coolUntil) {
       const a = e.process.entries[l.talent];
       if (a.offer?.reply !== "接受")
-        l.coolUntil = plusDays(e.process.closed, a.waived ? 90 : 180);
+        l.coolUntil =
+          l.source === marketChannel
+            ? cooldown(w, l)
+            : plusDays(e.process.closed, a.waived ? 90 : 180);
     }
     if (!live(l)) continue;
-    if (w.people[l.talent]) {
+    if (isTaken(w, l.talent)) {
       l.status = "另簽他社";
       if (own)
         agenda(
           w,
           l.source,
           l.id,
-          talentById(w, l.talent)!.legal + " 已簽約，招募結束",
+          talentById(w, l.talent)!.legal +
+            (l.source === marketChannel
+              ? " 已與其他公司簽約，招募結束"
+              : " 已簽約，招募結束"),
           3,
         );
     } else if (l.status === "待處理" && date > l.until) {
       l.status = "已到期";
       l.coolUntil = plusDays(date, 90);
     } else if (l.status === "待回覆" && l.reply === date) {
-      if (draw(w, l.id + "/accept")(1, 10000) > l.chance * 100) {
+      if (
+        (l.source === marketChannel && seats(w, l.talent).size > 3) ||
+        draw(w, l.id + "/accept")(1, 10000) > l.chance * 100
+      ) {
         l.status = "拒絕試鏡";
         const t = talentById(w, l.talent)!;
         const replies =
-          draw(w, t.id + "/idol")(0, 100) < 35
+          l.source === marketChannel
             ? [
-                "我還沒想過要當偶像，這次先不去了。",
-                "想過之後，覺得舞台可能不是我想走的路。",
+                "謝謝邀請，我想再考慮一下接下來的方向。",
+                "這次先不參加試鏡，謝謝你們聯絡我。",
               ]
-            : t.support < 2
+            : draw(w, t.id + "/idol")(0, 100) < 35
               ? [
-                  "家裡還有些顧慮，暫時沒辦法參加。",
-                  "和家人談過了，現在不太方便去試鏡。",
+                  "我還沒想過要當偶像，這次先不去了。",
+                  "想過之後，覺得舞台可能不是我想走的路。",
                 ]
-              : l.chance < 55
+              : t.support < 2
                 ? [
-                    "我還沒準備好參加正式試鏡，謝謝你們。",
-                    "我想多練一段時間，這次就先婉拒了。",
+                    "家裡還有些顧慮，暫時沒辦法參加。",
+                    "和家人談過了，現在不太方便去試鏡。",
                   ]
-                : [
-                    "很謝謝你們邀請，我考慮後決定先不參加。",
-                    "抱歉，這次沒辦法赴約，謝謝你們願意給我機會。",
-                  ];
+                : l.chance < 55
+                  ? [
+                      "我還沒準備好參加正式試鏡，謝謝你們。",
+                      "我想多練一段時間，這次就先婉拒了。",
+                    ]
+                  : [
+                      "很謝謝你們邀請，我考慮後決定先不參加。",
+                      "抱歉，這次沒辦法赴約，謝謝你們願意給我機會。",
+                    ];
         l.refusal = replies[draw(w, l.id + "/reply")(0, 1)];
-        l.coolUntil = plusDays(date, 180);
+        l.coolUntil = plusDays(date, l.source === marketChannel ? 30 : 180);
         if (own)
           agenda(
             w,
@@ -399,6 +449,7 @@ export function processIntake(w: World, opening = false) {
   if (weekday(date) === 0 && s.last !== date) {
     s.last = date;
     receive(w, opening);
+    if (!opening) marketWeek(w);
   }
   finishTasks(w);
 }
@@ -419,7 +470,7 @@ export function closeRivals(w: World) {
     if (!original.process || original.process.closed) continue;
     const lost = Object.keys(original.process.entries).filter(
       (id) =>
-        Object.hasOwn(w.people, id) &&
+        isTaken(w, id) &&
         !original.process!.entries[id].lost &&
         original.process!.entries[id].offer?.reply !== "接受" &&
         !original.process!.entries[id].waived &&

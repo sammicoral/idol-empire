@@ -3,7 +3,7 @@ import { companySizes } from "./companySize";
 import { reserveScouts } from "./scouts";
 import { initializeIntake, processIntake } from "./intake";
 import { bodyView, generateBody, refreshBodies } from "./physique";
-import { initializeRecruitment } from "./recruitment";
+import { initializeRecruitment, openMarket } from "./recruitment";
 import { initialClock } from "./time";
 import { draftCohorts, pastSize, pastCareers, type CareerEnd } from "./past";
 import { activity as normalizeActivity, assignCareers } from "./careers";
@@ -883,6 +883,7 @@ export function generate(setup: Setup, seed: number): World {
       );
     }
   }
+  openMarket(w);
   initializeIntake(w);
   initializeNPC(w);
   // Mark the opening Sunday processed without generating reports.

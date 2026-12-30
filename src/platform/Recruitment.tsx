@@ -118,7 +118,7 @@ export function Recruitment({
         >
           公開選秀{active && <Lock size={16} aria-hidden />}
         </button>
-        {["星探發掘", "自主報名"].map((x) => (
+        {["星探發掘", "自主報名", "自由練習生市場"].map((x) => (
           <button key={x} onClick={() => (location.hash = link(x))}>
             {x}
             <small>
@@ -133,12 +133,6 @@ export function Recruitment({
                 ).length
               }
             </small>
-          </button>
-        ))}
-        {["自由練習生市場"].map((x) => (
-          <button disabled key={x}>
-            {x}
-            <small>尚未開放</small>
           </button>
         ))}
       </div>

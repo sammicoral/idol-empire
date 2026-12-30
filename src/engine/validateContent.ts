@@ -13,6 +13,7 @@ import { TitleIndex, era } from "./music";
 function verify(value: unknown, label: string): asserts value {
   if (!value) throw Error("世界資料異常：" + label);
 }
+import { formalMonths } from "./market";
 import { age, validDate, plusMonths } from "./calendar";
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -256,6 +257,14 @@ export function validateContent(w: World) {
   for (const p of Object.values(w.people)) {
     const c = contracts.get(p.id)!,
       group = c.groupId ? w.groups[c.groupId] : null;
+    const departure = w.recruitment?.market?.entries[p.id];
+    const released =
+      c.kind === "trainee" &&
+      ((departure?.state !== "簽約" &&
+        departure?.contracts?.at(-1)?.id === c.id) ||
+        (!p.debutOn &&
+          c.status === "ended" &&
+          age(p.birthDate, w.gameDate) >= 20));
     verify(
       validDate(p.birthDate) &&
         validDate(c.startOn) &&
@@ -263,13 +272,19 @@ export function validateContent(w: World) {
         c.startOn <= w.gameDate &&
         !!group === grouped.has(p.id) &&
         c.status ===
-          (p.archived || p.retired || p.scoutLeft ? "ended" : "active") &&
+          (released || p.archived || p.retired || p.scoutLeft
+            ? "ended"
+            : "active") &&
         c.endOn ===
-          (c.terms
-            ? plusMonths(c.startOn, 36)
-            : (group?.brand?.disbandedOn ??
-              p.retirement?.end ??
-              p.scoutLeft)) &&
+          (released
+            ? departure?.contracts?.at(-1)?.id === c.id
+              ? departure.history.at(-1)!.end
+              : plusMonths(p.birthDate, 240)
+            : c.terms
+              ? plusMonths(c.startOn, 36)
+              : (group?.brand?.disbandedOn ??
+                p.retirement?.end ??
+                p.scoutLeft)) &&
         (!p.retired ||
           (c.kind === "solo" &&
             !!c.endOn &&
@@ -289,7 +304,12 @@ export function validateContent(w: World) {
         p.id + " 藝名或日期",
       );
       stages.add(stage);
-      verify(plusMonths(p.trainingStartOn, 6) <= p.debutOn, p.id + " 訓練");
+      verify(
+        departure
+          ? formalMonths(w, p.id, p.trainingStartOn, p.debutOn) >= 6
+          : plusMonths(p.trainingStartOn, 6) <= p.debutOn,
+        p.id + " 訓練",
+      );
     }
     if (p.roles.includes("trainee"))
       verify(
