@@ -54,6 +54,8 @@ type Entry = {
     message?: string;
     reason?: string;
     guardian?: boolean;
+    deferred?: boolean;
+    decisionOn?: string;
   };
 };
 export type Process = {
@@ -942,8 +944,22 @@ export function progress(w: World, e: Audition) {
     const o = a.offer,
       t = w.recruitment!.candidates[id];
     if (a.lost) continue;
-    if (o && !o.reply && o.due === today) {
+    if (o && !o.reply && o.due <= today) {
+      if (
+        e.source === marketChannel &&
+        e.companyId !== w.playerCompanyId &&
+        protectedTrial(w, id)
+      ) {
+        // One week to schedule, next-day department result and seven decision days.
+        // Never turn a competing offer into a refusal while it is on hold.
+        o.deferred = true;
+        continue;
+      }
       if (isTaken(w, t.id)) continue;
+      if (o.deferred) {
+        delete o.deferred;
+        o.decisionOn = today;
+      }
       const minor = age(t.birth, today) < 19;
       if (minor) o.guardian = t.support >= 3;
       const interest = a.interest![p.allowance! / 500000];
@@ -951,9 +967,6 @@ export function progress(w: World, e: Audition) {
         age(t.birth, today) < 20 &&
         o.guardian !== false &&
         !isTaken(w, t.id) &&
-        (e.source !== marketChannel ||
-          e.companyId === w.playerCompanyId ||
-          !protectedTrial(w, t.id)) &&
         draw(w, e.id + id + "回覆")(1, 10000) <=
           100 * (a.publicCurve ? publicAcceptance(interest) : interest);
       o.reply = yes ? "接受" : "拒絕";
@@ -987,7 +1000,11 @@ export function progress(w: World, e: Audition) {
   if (accepted + rejected) {
     if (e.companyId === w.playerCompanyId) p.repliesOn = today;
     const agenda = w.clock!.agenda.find(
-      (x) => x.id === e.id + ":answers:" + today,
+      (x) =>
+        x.id ===
+        e.id +
+          ":answers:" +
+          (e.source ? p.entries[e.candidateIds![0]].offer!.due : today),
     )!;
     agenda.title = e.source
       ? w.recruitment!.candidates[e.candidateIds![0]].legal +

@@ -201,7 +201,7 @@ test("行程中斷與決策存檔均可續行，不重複結算", () => {
   expect(resumed.finance).toEqual(uninterrupted.finance);
   validate(resumed);
 });
-test("安全停止、跨年提醒一次且不退訓", () => {
+test("安全停止、跨年提醒一次且滿二十歲退訓", () => {
   const w = game();
   w.clock!.agenda = [
     {
@@ -228,7 +228,11 @@ test("安全停止、跨年提醒一次且不退訓", () => {
   for (const c of Object.values(w.contracts).filter(
     (c) => c.kind === "trainee",
   ))
-    expect(restarted.contracts[c.id]).toEqual(c);
+    expect(restarted.contracts[c.id]).toEqual({
+      ...c,
+      status: "ended",
+      endOn: plusMonths(w.people[c.personId].birthDate, 240),
+    });
   const additions = Object.values(restarted.people).filter(
     (p) => !w.people[p.id],
   );
@@ -249,7 +253,10 @@ test("安全停止、跨年提醒一次且不退訓", () => {
     expect(["星探發掘", "自主報名", "自由練習生市場"]).toContain(event.source);
     expect(event.process!.entries[p.id].offer).toMatchObject({
       reply: "接受",
-      due: c.startOn,
+      ...(event.source === "自由練習生市場" &&
+      event.process!.entries[p.id].offer!.decisionOn
+        ? { decisionOn: c.startOn }
+        : { due: c.startOn }),
     });
     expect(
       restarted.intake!.reports.some(

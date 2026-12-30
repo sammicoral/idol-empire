@@ -227,6 +227,7 @@ export function protectedTrial(w: World, id: string) {
       e.companyId === w.playerCompanyId &&
       e.candidateIds?.[0] === id &&
       e.process?.days &&
+      w.gameDate <= plusDays(e.process.days[0].date, 8) &&
       !e.process.closed,
   );
 }
@@ -253,6 +254,21 @@ export function resolveExit(w: World, t: Talent, l: Listing, reason: Reason) {
         ? "暫退"
         : "退出";
 }
+// Also used on load for legacy active contracts past the birthday.
+// Keep the person and original signing evidence. No termination payment.
+export function retireTrainees(w: World) {
+  let contracts = w.contracts;
+  for (const c of Object.values(w.contracts)) {
+    if (c.status !== "active" || c.kind !== "trainee") continue;
+    const p = w.people[c.personId];
+    if (p.debutOn) continue;
+    const endOn = plusMonths(p.birthDate, 240);
+    if (endOn > w.gameDate) continue;
+    if (contracts === w.contracts) contracts = { ...contracts };
+    contracts[c.id] = { ...c, status: "ended", endOn };
+  }
+  return contracts;
+}
 export function marketDay(w: World) {
   const r = w.recruitment!,
     today = w.gameDate;
@@ -267,17 +283,6 @@ export function marketDay(w: World) {
     if (old.state === "退出") continue;
     const years = age(t.birth, today);
     if (years >= 20) {
-      if (old.state === "簽約") {
-        const c = Object.values(w.contracts).find(
-          (c) =>
-            c.personId === id && c.status === "active" && c.kind === "trainee",
-        );
-        if (c)
-          w.contracts = {
-            ...w.contracts,
-            [c.id]: { ...c, status: "ended", endOn: today },
-          };
-      }
       m.entries[id] = { ...old, state: "退出" };
       for (const l of w.intake!.reports.filter(
         (l) => l.talent === id && l.source === marketChannel,
@@ -442,7 +447,8 @@ export function rankOffers(w: World, events: Recruitment["events"]) {
     if (e.source !== marketChannel || e.process?.closed) continue;
     const id = e.candidateIds![0],
       a = e.process!.entries[id];
-    if (a.offer?.due !== w.gameDate || a.offer.reply) continue;
+    if (!a.offer || a.offer.due > w.gameDate || a.offer.reply || a.lost)
+      continue;
     const interest = a.interest![e.process!.allowance! / 500000];
     scores.set(
       e.id,

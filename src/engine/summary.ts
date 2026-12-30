@@ -26,7 +26,9 @@ export function summary(w: World) {
       其中獨唱藝人: people.filter(
         (p) => p.roles.includes("soloist") && !p.retired && !p.archived,
       ).length,
-      練習生: people.filter((p) => p.roles.includes("trainee")).length,
+      練習生: contracts.filter(
+        (c) => c.kind === "trainee" && c.status === "active",
+      ).length,
       核心員工: people.filter((p) => p.roles.includes("staff")).length,
       歷史歌曲: Object.keys(w.songs).length,
     },
@@ -53,6 +55,16 @@ export function validate(w: World) {
     artists !== mode.artists ||
     trainees !==
       mode.trainees -
+        Object.values(w.contracts).filter(
+          (c) =>
+            c.companyId === w.playerCompanyId &&
+            c.kind === "trainee" &&
+            !c.terms &&
+            c.status === "ended" &&
+            !w.recruitment?.market?.entries[c.personId]?.contracts?.some(
+              (old) => old.id === c.id,
+            ),
+        ).length -
         Object.values(w.recruitment?.market?.entries ?? {}).filter((l) =>
           l.contracts?.some(
             (c) => c.companyId === w.playerCompanyId && !c.terms,

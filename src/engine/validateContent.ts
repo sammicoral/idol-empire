@@ -260,10 +260,11 @@ export function validateContent(w: World) {
     const departure = w.recruitment?.market?.entries[p.id];
     const released =
       c.kind === "trainee" &&
-      departure &&
-      departure.state !== "簽約" &&
-      (departure.contracts?.at(-1)?.id === c.id ||
-        age(p.birthDate, w.gameDate) >= 20);
+      ((departure?.state !== "簽約" &&
+        departure?.contracts?.at(-1)?.id === c.id) ||
+        (!p.debutOn &&
+          c.status === "ended" &&
+          age(p.birthDate, w.gameDate) >= 20));
     verify(
       validDate(p.birthDate) &&
         validDate(c.startOn) &&
@@ -276,7 +277,7 @@ export function validateContent(w: World) {
             : "active") &&
         c.endOn ===
           (released
-            ? departure.contracts?.at(-1)?.id === c.id
+            ? departure?.contracts?.at(-1)?.id === c.id
               ? departure.history.at(-1)!.end
               : plusMonths(p.birthDate, 240)
             : c.terms

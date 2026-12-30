@@ -16,8 +16,9 @@ import {
   cooldown,
   marketChannel,
   rankOffers,
+  retireTrainees,
 } from "../src/engine/market";
-import { releaseTrainee } from "../src/engine/recruitment";
+import { releaseTrainee, trainedSkill } from "../src/engine/recruitment";
 import { intakeCommand } from "../src/engine/intake";
 import { intakeView } from "../src/platform/intakeView";
 import { begin, runner } from "../src/engine/time";
@@ -194,6 +195,20 @@ test("試鏡、放棄、拒絕與簽約冷卻，跨公司年資及有限保護",
   const c = Object.values(signed.contracts).find((c) => c.personId === id)!;
   expect(c.endOn).toBe(plusMonths(c.startOn, 36));
   const after = day(signed);
+  const original = structuredClone(after.recruitment!.candidates[id]);
+  const history = structuredClone(entries(after)[id].history);
+  for (const reason of exits.slice(0, 3)) {
+    const copy = { ...after };
+    releaseTrainee(copy, c.id, reason);
+    expect(copy.recruitment!.candidates[id]).toEqual({
+      ...original,
+      until: copy.gameDate,
+    });
+    expect(entries(copy)[id].history).toEqual([
+      ...history,
+      { company: c.companyId, start: c.startOn, end: copy.gameDate, reason },
+    ]);
+  }
   releaseTrainee(after, c.id, "自願離開");
   validate(after);
   expect(entries(after)[id].history.length).toBe(
@@ -240,13 +255,11 @@ test("手機自由市場履歷、多選及邀請", async ({ page }) => {
     exportedAt: new Date().toISOString(),
     checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
   };
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "market.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(file)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "market.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
   await page.getByRole("button", { name: "讀取存檔", exact: true }).click();
   await page.locator(".datebar").waitFor();
   await page.evaluate(
@@ -295,26 +308,8 @@ test("同日多家公司競爭以意願決定順序，玩家試鏡保護至回�
   let next = command(w, key, { type: "decide", pass: true });
   next = intakeCommand(next, { op: "seen" });
   next = command(next, key, { type: "invite", ids: [id], allowance: 500000 });
-  const original = next.recruitment!.events.find((e) => e.id === key)!;
-  original.process!.entries[id].interest![1] = 100;
-  for (const company of ["company-1", "company-2"] as const) {
-    const l = structuredClone(leads(next)[0]),
-      e = structuredClone(original);
-    l.id = "lead-market-" + ++next.recruitment!.market!.serial;
-    l.company = e.companyId = company;
-    l.event = e.id = "direct:" + company + ":" + l.id;
-    e.process!.entries[id].offer!.id = e.id + ":offer:" + id;
-    next.intake!.reports.push(l);
-    next.recruitment!.events.push(e);
-    for (const a of next.clock!.agenda.filter((a) =>
-      a.id.startsWith(key + ":"),
-    ))
-      next.clock!.agenda.push({
-        ...a,
-        id: a.id.replace(key, e.id),
-        companyId: company,
-      });
-  }
+  for (const company of ["company-1", "company-2"] as const)
+    rival(next, key, id, company);
   const due = { ...next, gameDate: plusDays(w.gameDate, 1) };
   const events = next.recruitment!.events.filter(
     (e) => e.source === marketChannel,
@@ -412,4 +407,134 @@ test("市場簽約滿二十歲停止合約且不刪除人物，未邀者期限�
   expect(
     protectedTrial(day(resolveSigning(waiting, second.key, false)), second.id),
   ).toBe(false);
+});
+
+function rival(
+  next: W,
+  key: string,
+  id: string,
+  company: "company-1" | "company-2",
+) {
+  const original = next.recruitment!.events.find((e) => e.id === key)!;
+  original.process!.entries[id].interest![1] = 100;
+
+  const l = structuredClone(leads(next)[0]),
+    e = structuredClone(original);
+  l.id = "lead-market-" + ++next.recruitment!.market!.serial;
+  l.company = e.companyId = company;
+  l.event = e.id = "direct:" + company + ":" + l.id;
+  e.process!.entries[id].offer!.id = e.id + ":offer:" + id;
+  next.intake!.reports.push(l);
+  next.recruitment!.events.push(e);
+  for (const a of next.clock!.agenda.filter((a) => a.id.startsWith(key + ":")))
+    next.clock!.agenda.push({
+      ...a,
+      id: a.id.replace(key, e.id),
+      companyId: company,
+    });
+
+  return e.id;
+}
+test("保護只暫緩其他公司邀約，解除後按原意願判斷且只簽一次", () => {
+  const { w, key, id } = scheduled();
+  const pass = intakeCommand(command(w, key, { type: "decide", pass: true }), {
+    op: "seen",
+  });
+  const next = command(pass, key, {
+    type: "invite",
+    ids: [id],
+    allowance: 500000,
+  });
+  const other = rival(next, key, id, "company-1");
+  const process = (v: W, k: string) =>
+    v.recruitment!.events.find((e) => e.id === k)!.process!;
+  const offer = (v: W) => process(v, other).entries[id].offer!;
+  // Only the rival has issued an offer. The player has not decided.
+  delete process(next, key).entries[id].offer;
+  delete process(next, key).allowance;
+  next.clock!.agenda = next.clock!.agenda.filter(
+    (a) => !a.id.startsWith(key + ":answers:"),
+  );
+  const due = offer(next).due;
+  const held = day(next);
+  expect(offer(held)).toMatchObject({ deferred: true, due });
+  expect(offer(held).reply).toBeUndefined();
+  expect(offer(held).guardian).toBeUndefined();
+  const saved = migrate(JSON.parse(JSON.stringify(held)));
+  const waiting = day(saved);
+  expect(offer(waiting).reply).toBeUndefined();
+  const released = command(waiting, key, { type: "waive", id });
+  expect(protectedTrial(released, id)).toBe(false);
+  for (const interest of [0, 100]) {
+    process(released, other).entries[id].interest![1] = interest;
+    const result = day(released);
+    expect(offer(result)).toMatchObject({
+      due,
+      decisionOn: result.gameDate,
+      reply: interest ? "接受" : "拒絕",
+    });
+    expect(offer(result).deferred).toBeUndefined();
+    const end = day(migrate(result));
+    expect(
+      Object.values(end.contracts).filter((c) => c.personId === id),
+    ).toHaveLength(interest ? 1 : 0);
+  }
+});
+test("玩家與 NPC 各管道在生日免責退訓，已出道者不受影響", () => {
+  const w = game();
+  for (const own of [true, false]) {
+    const c = Object.values(w.contracts).find(
+      (c) =>
+        c.kind === "trainee" && (c.companyId === w.playerCompanyId) === own,
+    )!;
+    const p = w.people[c.personId];
+    p.birthDate = plusMonths(plusDays(w.gameDate, 1), -240);
+    for (const source of [
+      undefined,
+      "公開選秀",
+      "星探發掘",
+      "自主報名",
+      marketChannel,
+    ]) {
+      const item = {
+        ...c,
+        terms: source
+          ? {
+              source,
+              allowance: 500000,
+              dorm: true as const,
+              dating: false as const,
+              guaranteed: false as const,
+            }
+          : undefined,
+      };
+      const current = { ...w, contracts: { [c.id]: item } };
+      expect(retireTrainees(current)).toBe(current.contracts);
+      const birthday = { ...current, gameDate: plusDays(w.gameDate, 1) };
+      const ended = retireTrainees(birthday);
+      expect(ended[c.id]).toEqual({
+        ...item,
+        status: "ended",
+        endOn: birthday.gameDate,
+      });
+      expect(retireTrainees({ ...birthday, contracts: ended })).toBe(ended);
+      expect(
+        retireTrainees({
+          ...birthday,
+          people: { [p.id]: { ...p, debutOn: w.gameDate } },
+        }),
+      ).toBe(current.contracts);
+    }
+  }
+  const result = day(w);
+  const legacy = { ...result, contracts: w.contracts };
+  const loaded = migrate(legacy);
+  expect(loaded.contracts).toEqual(result.contracts);
+  expect(loaded.finance).toEqual(result.finance);
+  validate(loaded);
+});
+test("效率跨段連續遞減且不是硬上限", () => {
+  expect(
+    [55, 60, 72, 90, 150, 400, 600].map((n) => trainedSkill(n, 60)),
+  ).toEqual([55, 60, 63, 65, 69, 74, 77]);
 });

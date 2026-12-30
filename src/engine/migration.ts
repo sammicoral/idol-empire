@@ -1,3 +1,4 @@
+import { retireTrainees } from "./market";
 import { correctPayroll } from "./scouts";
 import { initializeIntake } from "./intake";
 import { refreshBodies } from "./physique";
@@ -28,6 +29,8 @@ export function migrate(input: World) {
     initializeIntake(world);
   } else world = correctPayroll(world);
   if (previous !== world.contracts) syncPayroll(world, previous, !input.npc);
+  const contracts = retireTrainees(world);
+  if (contracts !== world.contracts) world = { ...world, contracts };
   if (!world.clock?.target) return world;
   const clock = { ...world.clock };
   if (clock.pending || world.recruitment?.events.some((e) => e.process?.popup))

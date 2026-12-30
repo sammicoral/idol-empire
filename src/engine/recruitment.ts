@@ -1,5 +1,6 @@
 import {
   marketDay,
+  retireTrainees,
   checkMarket,
   marketChannel,
   rankOffers,
@@ -9,6 +10,7 @@ import {
   resolveExit,
   type Market,
 } from "./market";
+import { companySizes } from "./companySize";
 import { processIntake, talentById, closeRivals, seats } from "./intake";
 import { refreshBodies, talentLooks } from "./physique";
 import {
@@ -531,6 +533,7 @@ export function recruitmentDay(w: World) {
   }
   if (w.intake) w.intake = structuredClone(w.intake);
   w.recruitment = r = { ...r };
+  w.contracts = retireTrainees(w);
   marketDay(w);
   for (const e of rankOffers(w, r.events)) {
     if (
@@ -852,7 +855,7 @@ export function validateRecruitment(w: World) {
       c.kind !== "trainee" ||
       c.companyId !== e?.companyId ||
       offer?.reply !== "接受" ||
-      c.startOn !== offer.due ||
+      c.startOn !== (offer.decisionOn ?? offer.due) ||
       c.terms.allowance !== e?.process?.allowance ||
       signed.has(c.personId)
     )
@@ -1015,7 +1018,24 @@ export function validateRecruitment(w: World) {
             o.sent > p.deadline! ||
             o.id !== e.id + ":offer:" + id ||
             o.due !== plusDays(o.sent, 1) ||
-            (!a.lost && !!o.reply !== o.due <= w.gameDate) ||
+            (o.decisionOn !== undefined &&
+              (!o.reply ||
+                e.source !== marketChannel ||
+                e.companyId === w.playerCompanyId ||
+                !validDate(o.decisionOn) ||
+                o.decisionOn <= o.due ||
+                o.decisionOn > w.gameDate ||
+                o.decisionOn > plusDays(o.due, 16))) ||
+            (!a.lost &&
+              !!o.reply !==
+                (o.due <= w.gameDate &&
+                  !(
+                    o.deferred &&
+                    !o.reply &&
+                    e.source === marketChannel &&
+                    e.companyId !== w.playerCompanyId &&
+                    w.gameDate < plusDays(o.due, 16)
+                  ))) ||
             (o.reply === "接受" && !signed.has(id))))
       )
         fail();
@@ -1131,6 +1151,40 @@ const tenureWeights = (() => {
     });
   });
 })();
+// Consume full-efficiency training points, integrating the linear efficiency
+// curve exactly across each band. No potential or gift is rerolled.
+export function trainedSkill(raw: number, potential: number) {
+  let budget = raw - potential;
+  if (budget <= 0) return clamp(raw);
+  let extra = 0,
+    rate = 0.3;
+  for (const [end, next] of [
+    [3, 0.2],
+    [5, 0.1],
+    [10, 0.03],
+    [15, 0.01],
+  ]) {
+    const slope = (next - rate) / (end - extra);
+    const cost = Math.log(next / rate) / slope;
+    if (budget <= cost)
+      return clamp(
+        potential + extra + (rate * Math.expm1(slope * budget)) / slope,
+      );
+    budget -= cost;
+    extra = end;
+    rate = next;
+  }
+  return clamp(potential + extra + budget * rate);
+}
+
+// Longer histories are more likely to end with a cancelled project.
+// Centre on 21 months among non-expiry histories. Keep the other odds 25:15.
+function earlyExit(int: Draw, duration: number) {
+  const cancel = Math.round(2500 + 65 * (duration - 21));
+  const other = 6500 - cancel;
+  const released = Math.round((other * 25) / 40);
+  return exits[pick(int, [released, cancel, other - released])];
+}
 // Separate seed stream: never consume ordinary pool draws.
 export function openMarket(w: World) {
   const old = w.recruitment!;
@@ -1187,7 +1241,9 @@ export function openMarket(w: World) {
       const reason =
         n === 36 && complete && history.length === 0
           ? exits[3]
-          : exits[pick(int, [25, 25, 15])];
+          : history.length
+            ? exits[pick(int, [25, 25, 15])]
+            : earlyExit(int, duration);
       history.unshift({ company, start, end: until, reason });
     }
     period(end, duration - split);
@@ -1207,14 +1263,45 @@ export function openMarket(w: World) {
         t.coreGift = j;
     }
     const quality = pick(int, [5, 30, 43, 19, 3]);
+    const last = history.at(-1)!;
+    const cancelled = last.reason === exits[1];
+    const scale =
+      history.reduce(
+        (sum, h) =>
+          sum +
+          months(h.start, h.end) *
+            Math.max(
+              0,
+              companySizes.indexOf(w.companies[h.company].profile?.size ?? ""),
+            ),
+        0,
+      ) / duration;
+    // Convert cohort targets into pre-attenuation training budgets. Longer
+    // careers spend a larger share of practice above individual thresholds.
+    const target = [54, 62, 70, 76, 81, 84, 86][band];
+    const practice = [1, 2, 4, 8, 13, 19, 24][band];
+    const reason = [-3, 6, 0, 1, 0][exits.indexOf(last.reason)];
     const base =
-      [50, 57, 63, 69, 73, 76, 78][band] +
+      target +
+      practice +
       [-17, -6, 0, 9, 16][quality] +
-      int(-8, 8) -
-      (history.at(-1)!.reason === exits[0] ? 2 : 0);
+      int(-8, 8) +
+      (scale - 1) +
+      (reason * select(50, 150)) / 100;
     const center = t.skills.slice(0, 4).reduce((s, x) => s + x / 4, 0);
-    for (let j = 0; j < 4; j++)
-      t.skills[j] = clamp(base + (t.skills[j] - center) * 0.9 + int(-6, 6));
+    const focus = cancelled ? select(0, 3) : -1;
+    for (let j = 0; j < 4; j++) {
+      const emphasis = cancelled
+        ? (j === focus ? 5 : -2) + (j === 3 ? 1 : 0)
+        : 0;
+      t.skills[j] = trainedSkill(
+        base + (t.skills[j] - center) * 0.9 + int(-6, 6) + emphasis,
+        t.potentials[j],
+      );
+    }
+    t.skills[5] = trainedSkill(t.skills[5], t.potentials[4]);
+    if (t.creation !== null)
+      t.creation = trainedSkill(t.creation, t.creationPotential!);
     r.candidates[t.id] = t;
     market.entries[t.id] = { ...listing(w, t, history), quality };
   }
