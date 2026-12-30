@@ -198,7 +198,7 @@ function talent(
 }
 // Only pair newly drawn values within one intake and one skill. Never
 // move a core gift below its qualifying grade or consume the identity RNG.
-function pairPotential(batch: Talent[], int: Draw) {
+export function pairPotential(batch: Talent[]) {
   for (const [i, slot] of [0, 1, 2, 3, 5, null].entries()) {
     const value = (t: Talent) => (slot === null ? t.creation! : t.skills[slot]);
     const get = (t: Talent) =>
@@ -222,10 +222,9 @@ function pairPotential(batch: Talent[], int: Draw) {
         set(t, get(donor));
         set(donor, old);
       } else {
-        // Conditional draw from the original distribution for unmatched tails.
-        let v = potential(int);
-        while (v < value(t)) v = potential(int);
-        set(t, v);
+        // No compatible swap. Only the untrained starting skill can move.
+        if (slot === null) t.creation = old;
+        else t.skills[slot] = old;
       }
     }
   }
@@ -247,7 +246,7 @@ function arrivals(r: Recruitment, date: string, first = false) {
         first ? 1 + Math.floor(i / 24) : 24,
       ),
     );
-  pairPotential(pool.slice(start), random(rng.state() ^ 0x239).int);
+  pairPotential(pool.slice(start));
   return { ...r, serial, month: date.slice(0, 7), pool, state: rng.state() };
 }
 export function initializeRecruitment(w: World) {

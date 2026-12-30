@@ -18,7 +18,12 @@ import {
   rankOffers,
   retireTrainees,
 } from "../src/engine/market";
-import { releaseTrainee, trainedSkill } from "../src/engine/recruitment";
+import {
+  ownedInsight,
+  pairPotential,
+  releaseTrainee,
+  trainedSkill,
+} from "../src/engine/recruitment";
 import { intakeCommand } from "../src/engine/intake";
 import { intakeView } from "../src/platform/intakeView";
 import { begin, runner } from "../src/engine/time";
@@ -336,7 +341,26 @@ test("實際離社、暫退回歸及永久退出，週期不補員", () => {
     (c) => c.companyId === w.playerCompanyId && c.kind === "trainee",
   )!;
   const prior = structuredClone(w.people[c.personId]);
+  const insight = ownedInsight(w, prior);
   releaseTrainee(w, c.id, "出道企劃取消");
+  const returned = w.recruitment!.candidates[prior.id];
+  expect(returned).toMatchObject({
+    id: prior.id,
+    identity: prior.identity,
+    birth: prior.birthDate,
+    legal: prior.legalName,
+    creation: prior.profile!.creation ?? null,
+    trainedOn: c.startOn,
+  });
+  expect(ownedInsight(w, prior)).toEqual(insight);
+  expect(entries(w)[prior.id].history).toEqual([
+    {
+      company: c.companyId,
+      start: c.startOn,
+      end: w.gameDate,
+      reason: "出道企劃取消",
+    },
+  ]);
   validate(w);
   expect(w.recruitment!.candidates[c.personId].skills).toEqual(
     prior.profile!.skills,
@@ -537,4 +561,20 @@ test("效率跨段連續遞減且不是硬上限", () => {
   expect(
     [55, 60, 72, 90, 150, 400, 600].map((n) => trainedSkill(n, 60)),
   ).toEqual([55, 60, 63, 65, 69, 74, 77]);
+});
+
+test("未受訓者無可配對對象時保留原潛力、天賦及外貌", () => {
+  const t = game().recruitment!.pool[0];
+  t.skills = [98, 42, 70, 80, 100, 90];
+  t.potentials = [95, 55, 60, 80, 72];
+  t.coreGift = 0;
+  t.creation = 75;
+  t.creationPotential = 40;
+  const original = structuredClone(t);
+  pairPotential([t]);
+  expect(t).toEqual({
+    ...original,
+    skills: [95, 42, 60, 80, 100, 72],
+    creation: 40,
+  });
 });
