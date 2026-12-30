@@ -32,7 +32,6 @@ type Listing = {
   drive: number;
   health: number;
   quality?: number;
-  femaleHeight?: number;
 };
 export type Market = {
   entries: Record<string, Listing>;
@@ -73,7 +72,6 @@ export function listing(w: World, t: Talent, history: Period[]): Listing {
     estimates,
     drive: int(45, 100),
     health: int(55, 100),
-    femaleHeight: t.identity.gender === "女" ? int(152, 174) : undefined,
   };
 }
 export function checkMarket(w: World, linked: Set<string>) {

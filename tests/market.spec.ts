@@ -119,6 +119,19 @@ test("舊檔僅初始化一次，投影與他社接觸隔離，自動邀請須�
     next.recruitment!.market,
   );
   const before = intakeView(next).market;
+  const female = before.find((x) => x.gender === "女")!;
+  expect(female).not.toHaveProperty("height");
+  expect(female.body).toMatch(/^(過輕|苗條|適中|微肉|肥胖)$/);
+  const male = before.find((x) => x.gender === "男")!;
+  expect(male.body).toBe(male.height + " cm");
+  expect(JSON.stringify(entries(next))).not.toContain("femaleHeight");
+  const legacy = structuredClone(next);
+  Object.assign(entries(legacy)[female.id], { femaleHeight: 168 });
+  const clean = migrate(legacy);
+  expect(entries(legacy)[female.id]).toHaveProperty("femaleHeight", 168);
+  expect(entries(clean)).toEqual(entries(next));
+  expect(clean.bodies).toEqual(next.bodies);
+  expect(intakeView(migrate(clean)).market).toEqual(before);
   contact(next, ids(next)[0], "company-1", true);
   expect(intakeView(next).market).toEqual(before);
   expect(JSON.stringify(before)).not.toMatch(
@@ -276,6 +289,23 @@ test("手機自由市場履歷、多選及邀請", async ({ page }) => {
   await card.locator("summary").click();
   await expect(card).toContainText("正式培訓履歷");
   await page.getByText("篩選 ·", { exact: false }).first().click();
+  const female = intakeView(world).market.find((x) => x.gender === "女")!;
+  const girl = page
+    .locator(".freeMarket article")
+    .filter({ hasText: female.name })
+    .first();
+  if (
+    !(await girl
+      .locator("details")
+      .first()
+      .evaluate((d) => d.hasAttribute("open")))
+  )
+    await girl.locator("summary").click();
+  await expect(girl).toContainText("身材 " + female.body);
+  await expect(girl).not.toContainText(/身高| cm/);
+  await page.getByLabel("身高上限").fill("199");
+  await expect(girl).toHaveCount(0);
+  await page.getByLabel("身高上限").clear();
   await page.getByLabel("歌唱下限").fill("40");
   await expect(page.locator(".freeMarket article").first()).toBeVisible();
   expect(

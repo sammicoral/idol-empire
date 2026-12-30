@@ -18,6 +18,23 @@ export function migrate(input: World) {
   if (!world.recruitment?.market) {
     world = { ...world };
     openMarket(world);
+  } else {
+    // Discard only the obsolete market-specific height, without mutating the save.
+    const market = world.recruitment.market;
+    const stale = Object.entries(market.entries).filter(([, row]) =>
+      Object.hasOwn(row, "femaleHeight"),
+    );
+    if (stale.length) {
+      const entries = { ...market.entries };
+      for (const [id, row] of stale) {
+        entries[id] = { ...row };
+        Reflect.deleteProperty(entries[id], "femaleHeight");
+      }
+      world = {
+        ...world,
+        recruitment: { ...world.recruitment, market: { ...market, entries } },
+      };
+    }
   }
   if (!world.bodies) {
     world = { ...world };

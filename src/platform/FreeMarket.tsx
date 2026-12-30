@@ -16,7 +16,7 @@ const numeric: Record<string, (x: Row) => number> = {
   外貌: (x) => x.appearance,
   綜合實力: (x) => x.overall,
   練習月數: (x) => x.months,
-  身高: (x) => x.height,
+  身高: (x) => x.height ?? Number.NaN,
 };
 skills
   .slice(0, 5)
@@ -64,15 +64,18 @@ export function FreeMarket({
             (!value(k + "上限") || f(x) <= +value(k + "上限")),
         ),
     )
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      if (sort === "身高" && (a.height == null || b.height == null))
+        return Number(a.height == null) - Number(b.height == null);
+      return (
         (asc ? 1 : -1) *
         (sort === "姓名"
           ? a.name.localeCompare(b.name, "zh-TW")
           : sort === "最近離社日期"
             ? a.last.end.localeCompare(b.last.end)
-            : numeric[sort](a) - numeric[sort](b)),
-    );
+            : numeric[sort](a) - numeric[sort](b))
+      );
+    });
   const available = list.filter((x) => x.eligible).map((x) => x.id),
     ids = available.filter((x) => batch.includes(x));
   const invite = async (ids: string[]) => {
@@ -236,7 +239,9 @@ export function FreeMarket({
                 </span>
               </summary>
               <p>
-                現居地 {x.residence} · 身高 {x.height} cm
+                現居地 {x.residence}
+                {x.body &&
+                  ` · ${x.gender === "男" ? "身高" : "身材"} ${x.body}`}
               </p>
               <div className="leadData">
                 {Object.entries(x.estimates).map(([i, r]) => (

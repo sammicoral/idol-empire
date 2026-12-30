@@ -1382,7 +1382,6 @@ export function releaseTrainee(
   if (prior) {
     l.drive = prior.drive;
     l.health = prior.health;
-    l.femaleHeight = prior.femaleHeight;
   }
   l.state = resolveExit(w, current, l, reason);
   w.contracts = {
