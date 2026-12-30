@@ -246,7 +246,20 @@ function arrivals(r: Recruitment, date: string, first = false) {
         first ? 1 + Math.floor(i / 24) : 24,
       ),
     );
-  pairPotential(pool.slice(start));
+  // A qualified, untrained creator must be able to start at 50. Condition
+  // only on eligibility, never on the rolled skill or on later training.
+  const eligible = random(rng.state() ^ 0x239).int;
+  const newcomers = pool.slice(start);
+  for (const t of newcomers) {
+    if (t.creationPotential === null || t.creationPotential >= 50) continue;
+    // Original potential distribution conditional on >=50 (half of 40–59).
+    const i = pick(eligible, [25, 140, 240, 260, 200, 28, 24, 19, 14, 10, 5]);
+    t.creationPotential =
+      i >= 5
+        ? 90 + i
+        : eligible([50, 60, 70, 80, 90][i], [59, 69, 79, 89, 94][i]);
+  }
+  pairPotential(newcomers);
   return { ...r, serial, month: date.slice(0, 7), pool, state: rng.state() };
 }
 export function initializeRecruitment(w: World) {
@@ -1300,7 +1313,7 @@ export function openMarket(w: World) {
     }
     t.skills[5] = trainedSkill(t.skills[5], t.potentials[4]);
     if (t.creation !== null)
-      t.creation = trainedSkill(t.creation, t.creationPotential!);
+      t.creation = Math.max(50, trainedSkill(t.creation, t.creationPotential!));
     r.candidates[t.id] = t;
     market.entries[t.id] = { ...listing(w, t, history), quality };
   }

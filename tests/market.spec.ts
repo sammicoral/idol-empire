@@ -70,6 +70,7 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
         n = experience(l),
         years = age(t.birth, w.gameDate);
       if (years < 12 || years >= 20 || n < 1) throw Error("年齡或資歷不符");
+      if (t.creation !== null && t.creation < 50) throw Error("創作資格異常");
       if (l.history.length > 1) multi++;
       ages[years - 12]++;
       quality[l.quality!]++;
@@ -564,17 +565,25 @@ test("效率跨段連續遞減且不是硬上限", () => {
 });
 
 test("未受訓者無可配對對象時保留原潛力、天賦及外貌", () => {
-  const t = game().recruitment!.pool[0];
+  const pool = game().recruitment!.pool;
+  expect(
+    pool.every(
+      (t) =>
+        t.creation === null ||
+        (t.creation >= 50 && t.creation <= t.creationPotential!),
+    ),
+  ).toBe(true);
+  const t = pool[0];
   t.skills = [98, 42, 70, 80, 100, 90];
   t.potentials = [95, 55, 60, 80, 72];
   t.coreGift = 0;
   t.creation = 75;
-  t.creationPotential = 40;
+  t.creationPotential = 55;
   const original = structuredClone(t);
   pairPotential([t]);
   expect(t).toEqual({
     ...original,
     skills: [95, 42, 60, 80, 100, 72],
-    creation: 40,
+    creation: 55,
   });
 });
