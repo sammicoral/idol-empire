@@ -75,7 +75,6 @@ export type Intake = {
 };
 export type Input =
   | { op: "market"; ids: string[] }
-  | { op: "marketAuto"; value: import("./market").Market["auto"] }
   | { op: "invite" | "drop"; ids: string[] }
   | {
       op: "schedule";
@@ -286,21 +285,11 @@ export function intakeCommand(w: World, input: Input) {
     intake: state,
   };
   const owned = state.reports.filter((l) => l.company === w.playerCompanyId);
-  if (input.op === "market" || input.op === "marketAuto") {
+  if (input.op === "market") {
     const market = next.recruitment.market;
     if (!market) throw Error("市場尚未初始化");
     next.recruitment.market = { ...market };
-    if (input.op === "marketAuto") {
-      if (
-        input.value &&
-        (next.recruitment.supervisor === undefined ||
-          !Number.isInteger(input.value.minimum) ||
-          input.value.minimum < 0 ||
-          input.value.minimum > 100)
-      )
-        throw Error("請確認主管及篩選條件");
-      next.recruitment.market.auto = input.value;
-    } else for (const id of input.ids) contact(next, id);
+    for (const id of input.ids) contact(next, id);
   } else if (input.op === "seen") state.alerts.shift();
   else if (input.op === "auto") {
     if (input.value && w.recruitment?.supervisor === undefined)

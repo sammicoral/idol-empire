@@ -145,6 +145,64 @@ function potentials(t: Pick<Talent, "potentials" | "creationPotential">) {
 }
 const focusIndex = (e: Audition) =>
   ["Vocal", "Dance", "Rap", "", "", "創作"].indexOf(e.focus);
+export function nervesFactor(months: number) {
+  return months < 6
+    ? 0.85
+    : months < 12
+      ? 0.7
+      : months < 24
+        ? 0.55
+        : months < 36
+          ? 0.4
+          : 0.3;
+}
+// Keep the original severity when the candidate still feels nervous.
+function auditionTraits(w: World, t: Talent, e: Audition) {
+  const original = traits(w, t);
+  const listing = w.recruitment?.market?.entries[t.id];
+  if (
+    e.source === marketChannel &&
+    listing &&
+    draw(w, t.id + "/受訓經驗")(1, 100) >
+      100 * nervesFactor(experience(listing))
+  )
+    return { ...original, n: 0 };
+  return original;
+}
+export function guardianRefusal(support: number) {
+  return support < 3 ? 0.5 : 0;
+}
+function departureAnswer(w: World, id: string) {
+  const last = w.recruitment!.market!.entries[id].history.at(-1)!;
+  const lines = {
+    "公司解約／淘汰": [
+      "上次公司沒讓我繼續留下來。我想先把自己還不穩的地方練好。",
+      "那次不是我自己想走的。聽到不能再留下來的時候，真的有點難受。",
+      "公司決定結束培訓了。細節我想先留在那裡。",
+    ],
+    出道企劃取消: [
+      "原本在準備的企劃停了。我還想站上舞台，所以才來試鏡。",
+      "那個企劃後來沒有繼續。說不失望是假的，不過練過的東西還在。",
+      "當時的出道計畫取消了，其他細節我不太方便說。",
+    ],
+    自願離開: [
+      "是我自己提出來的。我想換個環境，再看看自己能走多遠。",
+      "考慮了一段時間，最後還是我自己決定離開的。",
+      "我想試試不同的練習方式，所以主動離開了。",
+    ],
+    合約到期未續約: [
+      "三年的合約走完了，後來沒續。我還是想再試一次。",
+      "上一份合約到期後就沒再簽了。我想把那三年學的東西用在下一個舞台。",
+      "我們沒有續約。那三年對我很重要，至於其他的，我想先不多談。",
+    ],
+    公司停業: [
+      "之前的公司停業了，我只好重新找地方練習。",
+      "公司沒再營運了。雖然得離開，我還是想繼續練下去。",
+      "公司停業後，原本的練習就停了。我想找個地方重新開始。",
+    ],
+  };
+  return lines[last.reason][draw(w, id + last.end + "/離社")(0, 2)];
+}
 export function traits(w: World, t: Talent) {
   const int = draw(w, t.id + "/個性");
   const list = values(t);
@@ -286,7 +344,7 @@ function act(w: World, e: Audition, id: string, k: string) {
     a = p.entries[id],
     t = w.recruitment!.candidates[id];
   if (!options(a, p, t).includes(k)) throw Error("尚未符合試鏡條件");
-  const { style, n, best, team } = traits(w, t),
+  const { style, n, best, team } = auditionTraits(w, t, e),
     list = values(t);
   const retry = a.retry === k,
     int = draw(w, e.id + id + k + retry);
@@ -305,6 +363,10 @@ function act(w: World, e: Audition, id: string, k: string) {
         c.status === "active" &&
         (c.kind === "artist" || c.kind === "solo"),
     ).length;
+    if (q === 1 && e.source === marketChannel) {
+      a.log[k] = departureAnswer(w, id);
+      return;
+    }
     if (q === 1 && e.source === "星探發掘") {
       const idol = draw(w, t.id + "/idol")(0, 100);
       a.log[k] =
@@ -659,7 +721,7 @@ function delegate(w: World, e: Audition, keep: string[], date = w.gameDate) {
       grade(v, p.manager ?? 0, int(0, 999999) / 10000, !!int(0, 1)),
     );
     reconcile(w, id, a);
-    const { style, team, n } = traits(w, t);
+    const { style, team, n } = auditionTraits(w, t, e);
     const attitude = 65 + (team ? 5 : 0) + (style === "好奇" ? 5 : 0) - n * 4;
     a.log.個性評估 =
       style +
@@ -781,7 +843,13 @@ function interestFor(w: World, e: Audition) {
     );
   };
 }
-import { isTaken, marketChannel, protectedTrial, markSigned } from "./market";
+import {
+  experience,
+  isTaken,
+  marketChannel,
+  protectedTrial,
+  markSigned,
+} from "./market";
 function sign(w: World, e: Audition, t: Talent) {
   const id = t.id,
     date = w.gameDate;
@@ -961,7 +1029,10 @@ export function progress(w: World, e: Audition) {
         o.decisionOn = today;
       }
       const minor = age(t.birth, today) < 19;
-      if (minor) o.guardian = t.support >= 3;
+      if (minor)
+        o.guardian =
+          draw(w, e.id + id + "/監護人")(1, 100) >
+          100 * guardianRefusal(t.support);
       const interest = a.interest![p.allowance! / 500000];
       const yes =
         age(t.birth, today) < 20 &&

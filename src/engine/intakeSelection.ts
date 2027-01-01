@@ -86,7 +86,7 @@ export function discovery(
   const grade =
     (street ? [70, 75, 80, 90] : [60, 65, 75, 85]).filter((n) => score >= n)
       .length - 1;
-  return { grade: (street ? looks : specialty) < 75 ? -1 : grade, score };
+  return { grade: (street ? looks < 80 : specialty < 75) ? -1 : grade, score };
 }
 export function fallback<T>(groups: T[][], grade: number) {
   while (grade >= 0 && !groups[grade].length) grade--;

@@ -27,7 +27,13 @@ import {
 import { intakeCommand } from "../src/engine/intake";
 import { intakeView } from "../src/platform/intakeView";
 import { begin, runner } from "../src/engine/time";
-import { command } from "../src/engine/audition";
+import {
+  progress,
+  draw,
+  nervesFactor,
+  guardianRefusal,
+  command,
+} from "../src/engine/audition";
 import { createHash } from "node:crypto";
 import { href } from "../src/platform/routes";
 const game = (seed = 42) =>
@@ -57,9 +63,12 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
     ages = Array(8).fill(0),
     quality = Array(5).fill(0),
     reasons = Array(5).fill(0),
+    senior = Array(5).fill(0),
+    duration = Array(5).fill(0),
+    strength = Array(5).fill(0),
     groups: number[][] = Array.from({ length: 7 }, () => []);
   let multi = 0;
-  for (let seed = 41; seed <= 50; seed++) {
+  for (let seed = 41; seed <= 70; seed++) {
     const w = game(seed);
     validate(w);
     const size = ids(w).length;
@@ -74,9 +83,14 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
       if (l.history.length > 1) multi++;
       ages[years - 12]++;
       quality[l.quality!]++;
+      const avg = t.skills.slice(0, 4).reduce((a, b) => a + b / 4, 0);
       groups[[6, 12, 24, 36, 48, 60, Infinity].findIndex((b) => n < b)].push(
-        t.skills.slice(0, 4).reduce((a, b) => a + b / 4, 0),
+        avg,
       );
+      const reason = exits.indexOf(l.history.at(-1)!.reason);
+      if (n >= 36) senior[reason]++;
+      duration[reason] += n;
+      strength[reason] += avg;
       for (const [i, p] of l.history.entries()) {
         if (
           p.start < w.companies[p.company].foundedOn ||
@@ -93,12 +107,33 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
   }
   expect(reasons[4]).toBe(0);
   expect(multi).toBeGreaterThan(0);
+  expect(senior[3]).toBe(reasons[3]);
+  for (const count of senior.slice(0, 4)) expect(count).toBeGreaterThan(0);
+  expect(duration[1] / reasons[1]).toBeGreaterThan(duration[0] / reasons[0]);
+  expect(strength[1] / reasons[1]).toBeGreaterThan(strength[0] / reasons[0]);
+  const targets = [
+    [48, 60],
+    [57, 67],
+    [65, 75],
+    [71, 81],
+    [76, 86],
+    [79, 89],
+    [81, 91],
+  ];
+  groups.forEach((values, i) => {
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    expect(mean).toBeGreaterThanOrEqual(targets[i][0]);
+    expect(mean).toBeLessThanOrEqual(targets[i][1]);
+  });
   console.log(
     JSON.stringify({
       sizes,
       ages,
       quality,
       reasons,
+      senior,
+      duration,
+      strength,
       multi,
       tenure: groups.map((g) => [
         g.length,
@@ -107,7 +142,7 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
     }),
   );
 });
-test("舊檔僅初始化一次，投影與他社接觸隔離，自動邀請須主管", () => {
+test("舊檔僅初始化一次，投影與他社接觸隔離，舊主管設定失效", () => {
   const w = game();
   for (const id of ids(w)) {
     delete w.recruitment!.candidates[id];
@@ -137,27 +172,16 @@ test("舊檔僅初始化一次，投影與他社接觸隔離，自動邀請須�
   expect(JSON.stringify(before)).not.toMatch(
     /potentials|skills|support|quality|chance|health|drive|coreGift/,
   );
-  const auto = {
-    op: "marketAuto",
-    value: { gender: "女", minimum: 60 },
-  } as const;
-  delete next.recruitment!.supervisor;
-  expect(() => intakeCommand(next, auto)).toThrow();
   next.recruitment!.supervisor = 60;
-  const on = intakeCommand(next, auto);
-  marketWeek(on);
-  const off = intakeCommand(on, { op: "marketAuto", value: undefined });
-  const own = leads(off).filter((l) => l.company === off.playerCompanyId);
-  expect(own.length).toBeGreaterThan(0);
-  expect(
-    own.every(
-      (l) =>
-        l.auto &&
-        before.some(
-          (x) => x.id === l.talent && x.gender === "女" && x.overall >= 60,
-        ),
-    ),
-  ).toBe(true);
+  next.recruitment!.market!.auto = { gender: "不限", minimum: 0 };
+  const off = migrate(next);
+  expect(off.recruitment!.market!.auto).toBeUndefined();
+  for (const v of [next, off]) {
+    marketWeek(v);
+    expect(
+      leads(v).filter((l) => l.company === v.playerCompanyId),
+    ).toHaveLength(0);
+  }
 });
 function scheduled() {
   let w = game();
@@ -301,7 +325,27 @@ test("手機自由市場履歷、多選及邀請", async ({ page }) => {
       .evaluate((d) => d.hasAttribute("open")))
   )
     await girl.locator("summary").click();
-  await expect(girl).toContainText("身材 " + female.body);
+  await expect(girl.locator("dt")).toHaveText([
+    "出生日期",
+    "出生地／成長地",
+    "母語",
+    "現居地",
+    "身材",
+  ]);
+  await expect(girl.locator("dd").last()).toHaveText(female.body!);
+  await expect(girl.locator("summary")).toContainText(
+    "外貌 " + female.looks.text,
+  );
+  await expect(
+    page.locator(".freeMarket .leadSort option", { hasText: "身高" }),
+  ).toHaveCount(0);
+  await expect(page.locator(".freeMarket .autoInvite")).toHaveCount(0);
+  for (const width of [320, 1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
   await expect(girl).not.toContainText(/身高| cm/);
   await page.getByLabel("身高上限").fill("199");
   await expect(girl).toHaveCount(0);
@@ -616,4 +660,79 @@ test("未受訓者無可配對對象時保留原潛力、天賦及外貌", () =>
     skills: [95, 42, 60, 80, 100, 72],
     creation: 55,
   });
+});
+
+test("市場提問沿用操作鍵、依履歷作答，緊張及監護機率邊界", () => {
+  expect([0, 5, 6, 11, 12, 23, 24, 35, 36, 70].map(nervesFactor)).toEqual([
+    0.85, 0.85, 0.7, 0.7, 0.55, 0.55, 0.4, 0.4, 0.3, 0.3,
+  ]);
+  expect([0, 1, 2, 3, 4].map(guardianRefusal)).toEqual([0.5, 0.5, 0.5, 0, 0]);
+  const { w, id, key } = scheduled();
+  const action = "選擇公司的原因";
+  for (const [i, reason] of exits.entries()) {
+    const last = entries(w)[id].history.at(-1)!;
+    last.reason = reason;
+    const answer = () =>
+      command(w, key, { type: "act", action }).recruitment!.events.find(
+        (e) => e.id === key,
+      )!.process!.entries[id].log[action];
+    expect(answer()).toMatch(
+      [/公司|留下來/, /企劃|計畫/, /自己|主動/, /續|合約/, /停業|營運/][i],
+    );
+    expect(answer()).toBe(answer());
+  }
+});
+
+test("四管道及兩種公司共用監護條件，本人仍可拒簽", () => {
+  const { w, key, id } = scheduled();
+  const next = command(
+    intakeCommand(command(w, key, { type: "decide", pass: true }), {
+      op: "seen",
+    }),
+    key,
+    { type: "invite", ids: [id], allowance: 500000 },
+  );
+  const original = next.recruitment!.events.find((e) => e.id === key)!;
+  next.gameDate = plusDays(next.gameDate, 1);
+  const t = next.recruitment!.candidates[id];
+  for (const source of [
+    undefined,
+    "星探發掘",
+    "自主報名",
+    marketChannel,
+  ] as const)
+    for (const companyId of [next.playerCompanyId, "company-1"] as const)
+      for (const years of [18, 19])
+        for (const support of [2, 3]) {
+          const e = { ...structuredClone(original), source, companyId };
+          const a = e.process!.entries[id];
+          delete a.publicCurve;
+          a.interest![1] = 0;
+          t.birth = plusMonths(next.gameDate, -years * 12);
+          t.support = support;
+          next.recruitment!.events = [e];
+          progress(next, e);
+          expect(a.offer!.guardian).toBe(
+            years === 19
+              ? undefined
+              : support === 3 || draw(next, key + id + "/監護人")(1, 100) > 50,
+          );
+          expect(a.offer!.reply).toBe("拒絕");
+        }
+});
+test("舊市場自動邀請已送出者保留，停用後仍能委派", () => {
+  const w = game();
+  const id = ids(w)[0];
+  contact(w, id, w.playerCompanyId, true);
+  leads(w)[0].chance = 100;
+  w.recruitment!.market!.auto = { minimum: 0, gender: "不限" };
+  w.recruitment!.supervisor = 60;
+  const old = migrate(w);
+  expect(leads(old)[0].status).toBe("待回覆");
+  const accepted = day(old);
+  expect(leads(accepted)[0].status).toBe("已安排");
+  expect(
+    accepted.recruitment!.events.find((e) => e.id === leads(accepted)[0].event)!
+      .process!.days![0].personal,
+  ).toEqual([]);
 });

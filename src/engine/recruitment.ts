@@ -1149,8 +1149,9 @@ const tenureBands = [
   [48, 59],
   [60, 72],
 ];
+const tenureShares = [5, 10, 25, 25, 22, 9, 4];
 const tenureWeights = (() => {
-  const remaining = [5, 10, 25, 25, 22, 9, 4];
+  const remaining = [...tenureShares];
   return ageWeights.map((mass, i) => {
     const feasible = remaining.map((n, j) =>
       tenureBands[j][0] <= (i + 1) * 12 - 1 ? n : 0,
@@ -1189,12 +1190,32 @@ export function trainedSkill(raw: number, potential: number) {
   return clamp(potential + extra + budget * rate);
 }
 
-// Longer histories are more likely to end with a cancelled project.
-// Centre on 21 months among non-expiry histories. Keep the other odds 25:15.
+// Initial histories only. There are no closed companies in the opening world.
+const initialExits = {
+  released: 35,
+  cancelled: 15,
+  voluntary: 15,
+  expired: 30,
+  closed: 5,
+};
+const beforeExpiry = [
+  initialExits.released,
+  initialExits.cancelled,
+  initialExits.voluntary,
+];
+const shortWeight = beforeExpiry.reduce((a, b) => a + b, 0);
+const eligibleShare = tenureShares.reduce(
+  (sum, share, i) => sum + (tenureBands[i][0] >= 36 ? share : 0),
+  0,
+);
 function earlyExit(int: Draw, duration: number) {
-  const cancel = Math.round(2500 + 65 * (duration - 21));
-  const other = 6500 - cancel;
-  const released = Math.round((other * 25) / 40);
+  // Keep the existing one percentage point per month tilt around 21 months.
+  const cancel = initialExits.cancelled * 100 + shortWeight * (duration - 21);
+  const other = shortWeight * 100 - cancel;
+  const released = Math.round(
+    (other * initialExits.released) /
+      (initialExits.released + initialExits.voluntary),
+  );
   return exits[pick(int, [released, cancel, other - released])];
 }
 // Separate seed stream: never consume ordinary pool draws.
@@ -1223,9 +1244,11 @@ export function openMarket(w: World) {
     const latestBirth = plusMonths(end, -144 - min);
     if (t.birth > latestBirth) t.birth = latestBirth;
     const max = months(plusMonths(t.birth, 144), end);
-    // 35% have at least three years. No closed companies, so 30/95
-    // of the population should have a completed final three-year term.
-    const complete = band >= 4 && int(1, 35 * 95) <= 3000;
+    // P(expiry | eligible) = (30 / 95) / (35 / 100).
+    const complete =
+      min >= 36 &&
+      int(1, eligibleShare * (100 - initialExits.closed)) <=
+        initialExits.expired * 100;
     const duration =
       complete && band === 4 ? 36 : int(min, Math.min(max, high));
     const split = complete
@@ -1254,7 +1277,7 @@ export function openMarket(w: World) {
         n === 36 && complete && history.length === 0
           ? exits[3]
           : history.length
-            ? exits[pick(int, [25, 25, 15])]
+            ? exits[pick(int, beforeExpiry)]
             : earlyExit(int, duration);
       history.unshift({ company, start, end: until, reason });
     }
