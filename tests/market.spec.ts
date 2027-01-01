@@ -63,6 +63,9 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
     ages = Array(8).fill(0),
     quality = Array(5).fill(0),
     reasons = Array(5).fill(0),
+    senior = Array(5).fill(0),
+    duration = Array(5).fill(0),
+    strength = Array(5).fill(0),
     groups: number[][] = Array.from({ length: 7 }, () => []);
   let multi = 0;
   for (let seed = 41; seed <= 70; seed++) {
@@ -80,9 +83,14 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
       if (l.history.length > 1) multi++;
       ages[years - 12]++;
       quality[l.quality!]++;
+      const avg = t.skills.slice(0, 4).reduce((a, b) => a + b / 4, 0);
       groups[[6, 12, 24, 36, 48, 60, Infinity].findIndex((b) => n < b)].push(
-        t.skills.slice(0, 4).reduce((a, b) => a + b / 4, 0),
+        avg,
       );
+      const reason = exits.indexOf(l.history.at(-1)!.reason);
+      if (n >= 36) senior[reason]++;
+      duration[reason] += n;
+      strength[reason] += avg;
       for (const [i, p] of l.history.entries()) {
         if (
           p.start < w.companies[p.company].foundedOn ||
@@ -99,12 +107,33 @@ test("自由市場固定種子履歷、年齡、能力與實際分布", () => {
   }
   expect(reasons[4]).toBe(0);
   expect(multi).toBeGreaterThan(0);
+  expect(senior[3]).toBe(reasons[3]);
+  for (const count of senior.slice(0, 4)) expect(count).toBeGreaterThan(0);
+  expect(duration[1] / reasons[1]).toBeGreaterThan(duration[0] / reasons[0]);
+  expect(strength[1] / reasons[1]).toBeGreaterThan(strength[0] / reasons[0]);
+  const targets = [
+    [48, 60],
+    [57, 67],
+    [65, 75],
+    [71, 81],
+    [76, 86],
+    [79, 89],
+    [81, 91],
+  ];
+  groups.forEach((values, i) => {
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    expect(mean).toBeGreaterThanOrEqual(targets[i][0]);
+    expect(mean).toBeLessThanOrEqual(targets[i][1]);
+  });
   console.log(
     JSON.stringify({
       sizes,
       ages,
       quality,
       reasons,
+      senior,
+      duration,
+      strength,
       multi,
       tenure: groups.map((g) => [
         g.length,
