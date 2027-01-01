@@ -87,7 +87,6 @@ export function intakeView(w: World) {
   return {
     reports,
     market: marketView(w),
-    marketAuto: w.recruitment?.market?.auto,
     staff: staffView(w),
     offers: staffOffers(w),
     auto: w.intake?.auto,
@@ -130,6 +129,12 @@ function marketView(w: World) {
         nationality: t.identity.nationality,
         age: age(t.birth, w.gameDate),
         residence: t.residence,
+        portrait: "portrait:" + t.id,
+        birth: t.birth,
+        born: t.identity.born,
+        raised: t.identity.raised,
+        native: t.identity.native,
+        looks,
         body: looks.detail,
         ...(t.identity.gender === "男" && looks.detail
           ? { height: parseInt(looks.detail, 10) }

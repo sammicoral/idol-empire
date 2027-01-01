@@ -19,12 +19,12 @@ export function migrate(input: World) {
     world = { ...world };
     openMarket(world);
   } else {
-    // Discard only the obsolete market-specific height, without mutating the save.
+    // Discard obsolete market auto-invite settings and female heights, without mutating the save.
     const market = world.recruitment.market;
     const stale = Object.entries(market.entries).filter(([, row]) =>
       Object.hasOwn(row, "femaleHeight"),
     );
-    if (stale.length) {
+    if (stale.length || market.auto) {
       const entries = { ...market.entries };
       for (const [id, row] of stale) {
         entries[id] = { ...row };
@@ -32,7 +32,10 @@ export function migrate(input: World) {
       }
       world = {
         ...world,
-        recruitment: { ...world.recruitment, market: { ...market, entries } },
+        recruitment: {
+          ...world.recruitment,
+          market: { serial: market.serial, last: market.last, entries },
+        },
       };
     }
   }

@@ -124,9 +124,11 @@ function Interaction({
   source?: string;
 }) {
   const question =
-    source === "星探發掘" && k === "選擇公司的原因"
-      ? "為什麼願意接受這次試鏡邀約？"
-      : questions[actions.提問.indexOf(k)];
+    source === "自由練習生市場" && k === "選擇公司的原因"
+      ? "為什麼離開上一間公司？"
+      : source === "星探發掘" && k === "選擇公司的原因"
+        ? "為什麼願意接受這次試鏡邀約？"
+        : questions[actions.提問.indexOf(k)];
   return (
     <div className="exchange">
       <b>{question ?? k}</b>
@@ -373,7 +375,9 @@ function Trial({ e, busy, send }: Props) {
                     {k === "選擇公司的原因"
                       ? e.source === "星探發掘"
                         ? "接受試鏡邀約的原因"
-                        : "選擇本公司的原因"
+                        : e.source === "自由練習生市場"
+                          ? "離開上一間公司的原因"
+                          : "選擇本公司的原因"
                       : k}
                     {a.retry === k ? " · 重新表演" : a.log[k] ? " ✓" : ""}
                   </button>

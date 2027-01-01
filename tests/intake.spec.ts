@@ -571,7 +571,7 @@ test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
     const limits = street ? [70, 75, 80, 90] : [60, 65, 75, 85];
     limits.forEach((v, i) => {
       const looks = street
-        ? Math.max(75, v)
+        ? Math.max(80, v)
         : (v * 100 - 35 * 80 - 20 * 60 - 15 * 60) / 30;
       const charm = street ? (v * 100 - 70 * looks) / 30 : 60;
       expect(discovery(street, looks, charm, 60, 80).grade).toBe(i);
@@ -581,7 +581,11 @@ test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
   for (const [looks, charm, grade] of [
     [74, 100, -1],
     [74.99, 100, -1],
-    [75, 60, 0],
+    [75, 60, -1],
+    [79, 100, -1],
+    [79.99, 100, -1],
+    [80, 50, 0],
+    [80, 40, -1],
     [75, 50, -1],
     [90, 30, 0],
   ])
@@ -594,6 +598,7 @@ test("發掘只採現場分數，空檔不得向上或突破門檻", () => {
     discovery(false, 70, 65, (82 + 76 + 40 + 40) / 4, 76).grade,
   ).toBeGreaterThanOrEqual(0);
   expect(discovery(false, 100, 100, 93.5, 74).grade).toBe(-1);
+  expect(discovery(false, 100, 100, 90, 75).grade).toBeGreaterThanOrEqual(0);
   expect(discovery(false, 20, 20, 30, 75).grade).toBe(-1);
   expect(fallback([[], [1], [], []], 3)).toBe(1);
   expect(fallback([[], [1], [], []], 0)).toBe(-1);
@@ -999,13 +1004,11 @@ test("星探捷徑直接試鏡並於當日顯示結果及簽約入口", async ({
     exportedAt: new Date().toISOString(),
     checksum: createHash("sha256").update(JSON.stringify(world)).digest("hex"),
   };
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "scout.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(file)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "scout.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click({ timeout: 8000 });
   await click("讀取存檔");
@@ -1027,4 +1030,30 @@ test("星探捷徑直接試鏡並於當日顯示結果及簽約入口", async ({
     page.getByRole("button", { name: "發出簽約邀約" }),
   ).toBeEnabled();
   await expect(page.getByRole("button", { name: "推進一日" })).toBeEnabled();
+});
+
+test("街頭看修正後外貌，男女加扣分標示與專業門檻獨立", () => {
+  const figure = {
+    kind: "figure",
+    index: 35,
+    category: 1,
+    build: 4,
+    stability: 0,
+    month: "2020-01",
+  } as const;
+  const height = { kind: "height", adult: 190, curve: 2 } as const;
+  for (const [body, raw, text, actual] of [
+    [figure, 75, "75（身材額外+5）", 80],
+    [{ ...figure, category: 3 }, 84, "84（身材額外−5）", 79],
+    [height, 75, "75（身高額外+5）", 80],
+    [{ ...height, adult: 172 }, 83, "83（身高額外−4）", 79],
+    [{ ...height, adult: 176 }, 80, 80, 80],
+    [{ ...figure, category: 2 }, 79, 79, 79],
+  ] as const) {
+    const v = bodyView(body, "2001-01-01", "2020-01-05", raw);
+    expect(v).toMatchObject({ actual, text });
+    expect(discovery(true, v.actual, 100, 100, 100).grade >= 0).toBe(
+      actual >= 80,
+    );
+  }
 });

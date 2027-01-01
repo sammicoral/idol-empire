@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { skills } from "../engine/audition";
-import { midpoint, type Market } from "../engine/market";
+import { midpoint } from "../engine/market";
 import type { Input } from "../engine/intake";
 import type { View } from "./view";
 import { gameDateText as date } from "./format";
-import { Portrait } from "./Directory";
+import { CandidateBio, CandidateFacts } from "./CandidateBio";
 import { Disclosure } from "./Disclosure";
 import { SortDirection } from "./SortDirection";
 import { useVisitState } from "./visit";
@@ -37,13 +37,14 @@ export function FreeMarket({
   busy: boolean;
   act: (a: Input) => Promise<void>;
 }) {
-  const { market, marketAuto: auto, manager } = v.intake;
+  const { market } = v.intake;
   const [filters, set] = useVisitState<Record<string, string>>(
     "marketFilters",
     {},
   );
-  const [sort, order] = useVisitState("marketSort", "最近離社日期"),
+  const [storedSort, order] = useVisitState("marketSort", "最近離社日期"),
     [asc, toggle] = useVisitState("marketAsc", false);
+  const sort = storedSort === "身高" ? "最近離社日期" : storedSort;
   const [batch, select] = useState<string[]>([]);
   const value = (key: string) => filters[key] ?? "";
   const field = (k: string) => ({
@@ -65,8 +66,6 @@ export function FreeMarket({
         ),
     )
     .sort((a, b) => {
-      if (sort === "身高" && (a.height == null || b.height == null))
-        return Number(a.height == null) - Number(b.height == null);
       return (
         (asc ? 1 : -1) *
         (sort === "姓名"
@@ -82,59 +81,8 @@ export function FreeMarket({
     await act({ op: "market", ids });
     select([]);
   };
-  const configure = (value: Market["auto"]) => act({ op: "marketAuto", value });
   return (
     <section className="freeMarket">
-      <Disclosure className="autoInvite">
-        <summary>
-          部門自動邀請 <b>{auto && manager ? "開啟" : "關閉"}</b>
-        </summary>
-        {!manager && <p>需新人培育部門主管</p>}
-        <label>
-          <input
-            type="checkbox"
-            checked={!!auto}
-            disabled={busy || (!manager && !auto)}
-            onChange={(e) =>
-              configure(
-                e.target.checked ? { gender: "不限", minimum: 65 } : undefined,
-              )
-            }
-          />
-          每週日依預估綜合實力邀請並安排部門試鏡
-        </label>
-        {auto && manager && (
-          <div className="channels">
-            <select
-              aria-label="自動邀約性別"
-              disabled={busy}
-              value={auto.gender}
-              onChange={(e) =>
-                configure({
-                  ...auto,
-                  gender: e.target.value as typeof auto.gender,
-                })
-              }
-            >
-              {["不限", "男", "女"].map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-            <select
-              aria-label="自動邀約最低綜合實力"
-              disabled={busy}
-              value={auto.minimum}
-              onChange={(e) => configure({ ...auto, minimum: +e.target.value })}
-            >
-              {Array.from({ length: 101 }, (_, n) => (
-                <option key={n} value={n}>
-                  {n} 分以上
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </Disclosure>
       <input
         type="search"
         placeholder="搜尋姓名"
@@ -181,7 +129,11 @@ export function FreeMarket({
           value={sort}
           onChange={(e) => order(e.target.value)}
         >
-          {["最近離社日期", "姓名", ...Object.keys(numeric)].map((s) => (
+          {[
+            "最近離社日期",
+            "姓名",
+            ...Object.keys(numeric).filter((k) => k !== "身高"),
+          ].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
@@ -216,15 +168,7 @@ export function FreeMarket({
           <article className="panel" key={x.id} data-disclosure-row="">
             <Disclosure>
               <summary>
-                <span className="candidateBio">
-                  <Portrait id={"portrait:" + x.id} size="screen" />
-                  <span>
-                    <b>{x.name}</b>
-                    {x.gender} · {x.age} 歲 · {x.nationality}
-                    <br />
-                    外貌 {x.appearance}
-                  </span>
-                </span>
+                <CandidateBio l={x} />
                 <span className="leadData">
                   <span>累計練習</span>
                   <b>{x.months} 個月</b>
@@ -238,11 +182,7 @@ export function FreeMarket({
                   <b>{x.last.reason}</b>
                 </span>
               </summary>
-              <p>
-                現居地 {x.residence}
-                {x.body &&
-                  ` · ${x.gender === "男" ? "身高" : "身材"} ${x.body}`}
-              </p>
+              <CandidateFacts l={x} />
               <div className="leadData">
                 {Object.entries(x.estimates).map(([i, r]) => (
                   <span className="leadDatum" key={i}>

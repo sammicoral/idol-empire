@@ -11,7 +11,7 @@ import { plusDays } from "../engine/calendar";
 import { skills } from "../engine/audition";
 import type { Input, Channel } from "../engine/intake";
 import type { View } from "./view";
-import { Portrait } from "./Directory";
+import { CandidateBio, CandidateFacts } from "./CandidateBio";
 import { Details, type Control } from "./Audition";
 
 type Row = View["intake"]["reports"][number];
@@ -489,15 +489,7 @@ export function Channels({
                   )}
                   <Disclosure>
                     <summary>
-                      <span className="candidateBio">
-                        <Portrait id={l.portrait} size="screen" />
-                        <span>
-                          <b>{l.name}</b>
-                          {l.gender} · {l.age} 歲 · {l.nationality}
-                          <br />
-                          外貌 {l.looks.text}
-                        </span>
-                      </span>
+                      <CandidateBio l={l} />
                       <span className="leadData">
                         <span>狀態</span>
                         <b>{l.stage}</b>
@@ -553,20 +545,7 @@ export function Channels({
                       <Details t={t!} e={event!} />
                     ) : (
                       <>
-                        <dl className="applicantFacts">
-                          <dt>出生日期</dt>
-                          <dd>{date(l.birth)}</dd>
-                          <dt>出生地／成長地</dt>
-                          <dd>
-                            {l.born}／{l.raised}
-                          </dd>
-                          <dt>母語</dt>
-                          <dd>{l.native}</dd>
-                          <dt>現居地</dt>
-                          <dd>{l.residence}</dd>
-                          <dt>{l.looks.label}</dt>
-                          <dd>{l.looks.detail}</dd>
-                        </dl>
+                        <CandidateFacts l={l} />
                         {market ? null : scout ? (
                           <>
                             <h4>發掘資訊</h4>

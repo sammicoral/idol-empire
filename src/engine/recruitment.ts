@@ -1192,8 +1192,8 @@ export function trainedSkill(raw: number, potential: number) {
 // Longer histories are more likely to end with a cancelled project.
 // Centre on 21 months among non-expiry histories. Keep the other odds 25:15.
 function earlyExit(int: Draw, duration: number) {
-  const cancel = Math.round(2500 + 65 * (duration - 21));
-  const other = 6500 - cancel;
+  const cancel = Math.round(1500 + 55 * (duration - 21));
+  const other = 5500 - cancel;
   const released = Math.round((other * 25) / 40);
   return exits[pick(int, [released, cancel, other - released])];
 }
@@ -1223,9 +1223,9 @@ export function openMarket(w: World) {
     const latestBirth = plusMonths(end, -144 - min);
     if (t.birth > latestBirth) t.birth = latestBirth;
     const max = months(plusMonths(t.birth, 144), end);
-    // 35% have at least three years. No closed companies, so 30/95
-    // of the population should have a completed final three-year term.
-    const complete = band >= 4 && int(1, 35 * 95) <= 3000;
+    // Only 35% can complete a three-year term. Keep the original tenure
+    // weights even when 40/95 exceeds the eligible share (no closed firms).
+    const complete = band >= 4 && int(1, 35 * 95) <= 40 * 100;
     const duration =
       complete && band === 4 ? 36 : int(min, Math.min(max, high));
     const split = complete
@@ -1254,7 +1254,7 @@ export function openMarket(w: World) {
         n === 36 && complete && history.length === 0
           ? exits[3]
           : history.length
-            ? exits[pick(int, [25, 25, 15])]
+            ? exits[pick(int, [25, 15, 15])]
             : earlyExit(int, duration);
       history.unshift({ company, start, end: until, reason });
     }

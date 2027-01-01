@@ -339,17 +339,6 @@ export function marketWeek(w: World) {
     (id) => m.entries[id].state === "公開",
   );
   if (!pool.length) return;
-  const auto = m.auto;
-  if (auto && r.supervisor !== undefined)
-    for (const id of pool) {
-      const t = r.candidates[id];
-      if (
-        (auto.gender === "不限" || auto.gender === t.identity.gender) &&
-        strengthEstimate(m.entries[id].estimates) >= auto.minimum &&
-        availableMarket(w, id)
-      )
-        contact(w, id, w.playerCompanyId, true);
-    }
   const staff = new Map<string, number>();
   for (const c of Object.values(w.contracts))
     if (c.kind === "staff" && c.status === "active")
